@@ -1,6 +1,6 @@
 // A demó v2.6 hibajavításai: B-021 (a felvétel hangerő-minősítése), B-022 (milliliter = ml)
 import { describe, expect, it } from 'vitest'
-import { summaryLevel } from '../app/utils/dict/audio'
+import { levelState, summaryLevel } from '../app/utils/dict/audio'
 import { abbreviateUnits, canonTokens, wordAccuracy } from '../app/utils/dict/quality'
 import { wrongTerms } from '../app/utils/dict/train'
 
@@ -51,5 +51,26 @@ describe('B-022: a mértékegység kiírt és rövidített alakja azonos', () =>
     expect(abbreviateUnits('2 mililiter, 5 köbcenti')).toBe('2 ml, 5 ml')
     expect(abbreviateUnits('A milliliter mértékegység')).toBe('A milliliter mértékegység')
     expect(abbreviateUnits('3,6 ml öblítő oldat.')).toBe('3,6 ml öblítő oldat.')
+  })
+})
+
+describe('B-021: élő hangerőjelzés – a csend nem „halk”', () => {
+  const run = (parts: [number, number][]) => {
+    const h: { t: number; rms: number; peak: number }[] = []; let t = 0
+    for (const [n, r] of parts) for (let i = 0; i < n; i++) { t += 100; h.push({ t, rms: r, peak: r * 6 }) }
+    return levelState(h.slice(-80), t)
+  }
+  it('beszéd előtti 4 s háttérzaj (szoba): nem „halk”', () => {
+    expect(run([[40, 0.004]])).toBe('ok')
+    expect(run([[40, 0.008]])).toBe('ok')
+  })
+  it('beszéd utáni 3 s szünet: nem „halk”', () => {
+    expect(run([[30, 0.004], [30, 0.05], [30, 0.004]])).toBe('ok')
+  })
+  it('halk beszéd csendes szobában: „halk”', () => {
+    expect(run([[20, 0.002], [30, 0.008]])).toBe('quiet')
+  })
+  it('teljes csend (nincs jel) 4 s: „nincs hang”', () => {
+    expect(run([[45, 0.0005]])).toBe('none')
   })
 })

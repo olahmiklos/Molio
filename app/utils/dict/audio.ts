@@ -75,7 +75,15 @@ export function levelState(hist: { t: number; rms: number; peak: number }[], now
   if (l4.length >= 20 && l4.every(h => h.rms < 0.002)) return 'none'
   const l25 = last(2500)
   if (l25.length >= 12 && l25.every(h => h.peak > 0.985)) return 'loud'
-  if (l25.length >= 12 && l25.every(h => h.rms < 0.012)) return 'quiet'
+  // B-021 (élő jelzés): a „halk” csak akkor, ha beszéd van, de halk. A csend (a beszéd előtt / után, szünetben) a háttérzaj szintjén van,
+  // ezért a zajszint (az eddigi szintek alsó 20%-a) fölötti, beszédnek látszó részeket nézzük; ha ilyen nincs, csend van, nem „halk”.
+  if (l25.length >= 12) {
+    const sorted = hist.map(h => h.rms).sort((a, b) => a - b)
+    const floor = sorted[Math.floor(sorted.length * 0.2)] ?? 0
+    const thr = Math.max(0.004, floor * 2)
+    const sp = l25.filter(h => h.rms > thr).map(h => h.rms).sort((a, b) => a - b)
+    if (sp.length >= 5 && sp[Math.floor(sp.length / 2)]! < 0.012) return 'quiet'
+  }
   return 'ok'
 }
 
