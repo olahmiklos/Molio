@@ -143,6 +143,9 @@ describe('9. pont: bizonytalan szavak – kevesebb téves kiemelés', () => {
   })
   it('a fogászati adatban (szám) vagy ismeretlen szóban eltérő szó kiemelt', () => {
     expect(uncertainWords2('Polírpasztával 5 darab, 2 szúri.', 'Polír pasztaa 5 darab kék szuri.')).toContain('2')
-    expect(uncertainWords2('Fogharminchat, jobbventhatos.', 'Fok 36 fok, jobb fent 6-os.').length).toBeGreaterThan(0)
+    expect(uncertainWords2('Fog 37, jobbventhatos.', 'Fok 36 fok, jobb fent 6-os.')).toContain('37,')
+  })
+  it('B-027 (v2.7 2. pont): az egybeírt, de helyes „Fogharminchat” a szóhatár-javítás után nem kiemelt', () => {
+    expect(uncertainWords2('Fogharminchat, jobbventhatos.', 'Fok 36 fok, jobb fent 6-os.')).toEqual([])
   })
 })

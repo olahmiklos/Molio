@@ -13,9 +13,11 @@ import { useUiStore } from '~/stores/ui'
 import { useVoiceStore, type DictOpts, type DictResult, type DictDiag } from '~/stores/voice'
 import { TRAIN_SECTIONS } from '~/utils/dict/train'
 import { PROMPT_STYLES, type PromptStyle } from '~/utils/dict/prompt'
-import { canonTokens, uncertaintyStats, whisperVerdict, wordAccuracy, wordDiff } from '~/utils/dict/quality'
-import { dataAccuracy, MERGE_METHODS, uncertainWords2 as uncertainWords, type MergeMethod } from '~/utils/v26'
+import { canonTokens, charAccuracy, uncertaintyStats, whisperVerdict, wordAccuracy, wordDiff } from '~/utils/dict/quality'
+import { C_RUNS_DEFAULT, dataAccuracy, MERGE_METHODS, uncertainWords2 as uncertainWords, type MergeMethod } from '~/utils/v26'
 import { correctionPairs } from '~/utils/dict/learn'
+import { splitFogNumber } from '~/utils/dict/base'
+import { norm } from '~/utils/dates'
 import { shortUA } from '~/utils/visit'
 import { buildInfo } from '~/utils/meta'
 import { scrub } from '~/stores/dict'
@@ -29,13 +31,17 @@ const mode = ref<'sec' | 'own' | 'free'>('sec')
 const secId = ref(TRAIN_SECTIONS[0]!.id)
 const own = ref('')
 const refText = computed(() => (mode.value === 'sec' ? TRAIN_SECTIONS.find(s => s.id === secId.value)!.text : mode.value === 'own' ? own.value : ''))
-const o = reactive<DictOpts>({ noise: dict.s.prefs.noise, resample: 'uj', promptStyle: 'mondat', vad: true, recognizer: 'whisper', method: 'A', runs: 1 })
+const o = reactive<DictOpts>({ noise: dict.s.prefs.noise, resample: 'uj', promptStyle: 'mondat', vad: true, recognizer: 'whisper', method: 'A', runs: C_RUNS_DEFAULT, fallback: false })
 /** v2.6 2. pont 5.: kitalált „tervezett kezelés” a szakszó-szöveg alkalmi részének kiméréséhez */
 const planType = ref(''), planTooth = ref<number | null>(null)
 const promptFn = (st?: PromptStyle) => tx.promptText(st, planType.value ? { types: [planType.value], teeth: planTooth.value ? [planTooth.value] : [] } : undefined)
 const cur = ref('')
 
-interface Trial { id: string; at: string; ref: string; opts: DictOpts; text: string; whisper: string; browser: string; used: string; fallback: boolean; reason: string; accW: number | null; accB: number | null; accUsed: number | null; garbage: boolean; level: string; speech: number; peak: number; seconds: number; unc: string[]; uncStats: ReturnType<typeof uncertaintyStats> | null; rerun: boolean; segments: boolean; dataUsed?: number | null; plan?: string; pick?: string }
+interface Trial { id: string; at: string; ref: string; opts: DictOpts; text: string; whisper: string; browser: string; used: string; fallback: boolean; reason: string; accW: number | null; accB: number | null; accUsed: number | null; garbage: boolean; level: string; speech: number; peak: number; seconds: number; unc: string[]; uncStats: ReturnType<typeof uncertaintyStats> | null; rerun: boolean; segments: boolean; dataUsed?: number | null; plan?: string; pick?: string
+  /** v2.7 1. pont (B-023): a módszer kimenete és pontossága, a C futtatásai, tartalék lett volna / felülírta */
+  methodOut?: string; accMethod?: number | null; dataMethod?: number | null; runs?: string[]; wouldFallback?: boolean; overridden?: boolean
+  /** v2.7 2. pont (B-027): betűszintű pontosság (Whisper, böngésző, módszer, végső) és a szóhatár-javítás */
+  chW?: number | null; chB?: number | null; chMethod?: number | null; chUsed?: number | null; split?: string[] }
 const trials = ref<Trial[]>([])
 const last = computed(() => trials.value[0] || null)
 
@@ -45,9 +51,13 @@ function toTrial(r: DictResult, d: DictDiag | null, rerun: boolean): Trial {
   const b = r.browserFinal || r.live || ''
   const acc = (h: string) => (ref0 && h.trim() ? Math.round(wordAccuracy(ref0, h).ratio * 100) : null)
   const unc = uncertainWords(w, b)
+  const ch = (h: string | undefined) => (ref0 && h?.trim() ? (() => { const x = charAccuracy(ref0, h); return x === null ? null : Math.round(x * 100) })() : null)
   return { id: Math.random().toString(36).slice(2, 9), at: new Date().toISOString(), ref: ref0, opts: { ...(d?.opts || o) }, text: r.text, whisper: w, browser: b, used: r.recognizer, fallback: r.fallback, reason: d?.fallbackReason || '', accW: acc(w), accB: acc(b), accUsed: acc(r.text),
     garbage: !!w && !whisperVerdict(w, b, r.seconds).usable, level: d?.audio?.level || 'ok', speech: d?.audio?.speechRatio ?? 0, peak: d?.audio?.peak ?? 0, seconds: r.seconds, unc, uncStats: ref0 && w ? uncertaintyStats(ref0, w, unc) : null, rerun, segments: !!d?.worker?.segments,
-    dataUsed: ref0 && r.text.trim() ? (() => { const x = dataAccuracy(ref0, r.text); return x === null ? null : Math.round(x * 100) })() : null, plan: planType.value ? `${planType.value}${planTooth.value ? ' ' + planTooth.value : ''}` : '', pick: d?.pick || '' }
+    dataUsed: ref0 && r.text.trim() ? (() => { const x = dataAccuracy(ref0, r.text); return x === null ? null : Math.round(x * 100) })() : null, plan: planType.value ? `${planType.value}${planTooth.value ? ' ' + planTooth.value : ''}` : '', pick: r.pick || d?.pick || '',
+    methodOut: r.methodOut ?? '', accMethod: r.methodOut !== undefined ? acc(r.methodOut) : null, dataMethod: ref0 && r.methodOut?.trim() ? (() => { const x = dataAccuracy(ref0, r.methodOut!); return x === null ? null : Math.round(x * 100) })() : null,
+    runs: r.runs || [], wouldFallback: !!r.wouldFallback, overridden: !!r.overridden,
+    chW: ch(w), chB: ch(b), chMethod: ch(r.methodOut), chUsed: ch(r.text), split: splitFogNumber(norm(r.text)).hits.map(h => `${h.from} → ${h.to}`) }
 }
 async function record() {
   if (voice.recording) { voice.stop(); return }
@@ -62,14 +72,14 @@ async function rerun() {
 }
 const quality = (t: Trial) => (t.level === 'none' || t.peak < 0.01 ? 'nincs hang' : t.level === 'quiet' ? 'halk' : t.level === 'loud' || t.peak > 0.98 ? 'túlvezérelt' : 'megfelelő')
 const pctTxt = (x: number | null) => (x === null ? '–' : x + '%')
-const optTxt = (x: DictOpts) => `${x.recognizer} · ${PROMPT_STYLES[x.promptStyle]} · vad ${x.vad ? 'be' : 'ki'} · zajszűrés ${x.noise ? 'be' : 'ki'} · átalakítás ${x.resample} · módszer ${x.method || 'A'}${(x.method === 'C' || x.method === 'BC') ? ' ×' + (x.runs || 1) : ''}`
+const optTxt = (x: DictOpts) => `${x.recognizer} · ${PROMPT_STYLES[x.promptStyle]} · vad ${x.vad ? 'be' : 'ki'} · zajszűrés ${x.noise ? 'be' : 'ki'} · átalakítás ${x.resample} · módszer ${x.method || 'A'}${(x.method === 'C' || x.method === 'BC') ? ' ×' + (x.runs || C_RUNS_DEFAULT) : ''} · tartalék ${x.fallback === false ? 'ki' : 'be'}`
 
 /* ---------- próbanapló (KV, csak teszt) ---------- */
 const central = ref<(Trial & { key?: string })[]>([])
 const loading = ref(false)
 async function saveTrial(t: Trial) {
   try {
-    await fetch('/api/diktalas/proba', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...t, ref: scrub(t.ref), text: scrub(t.text), whisper: scrub(t.whisper), browser: scrub(t.browser), device: shortUA(navigator.userAgent), branch: buildInfo().branch, commit: buildInfo().short }) })
+    await fetch('/api/diktalas/proba', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...t, ref: scrub(t.ref), text: scrub(t.text), whisper: scrub(t.whisper), browser: scrub(t.browser), methodOut: scrub(t.methodOut || ''), runs: (t.runs || []).map(scrub), device: shortUA(navigator.userAgent), branch: buildInfo().branch, commit: buildInfo().short }) })
   } catch { /* a próbanapló hibája nem zavarja a labort */ }
 }
 async function load() {
@@ -91,7 +101,7 @@ const topWrong = computed(() => {
 })
 function exportData(kind: 'csv' | 'json') {
   const rows = all.value
-  const body = kind === 'json' ? JSON.stringify(rows, null, 1) : ['idő;beállítás;felolvasandó;whisper;böngésző;végső szöveg;használt;whisper %;böngésző %;végső %;fogászati adat %;értelmetlen;tartalék;ok;választás oka;tervezett kezelés;hangerő;beszéd-arány'].concat(rows.map(t => [t.at, optTxt(t.opts), t.ref, t.whisper, t.browser, t.text, t.used, t.accW ?? '', t.accB ?? '', t.accUsed ?? '', t.dataUsed ?? '', t.garbage ? 'igen' : 'nem', t.fallback ? 'igen' : 'nem', t.reason, t.pick || '', t.plan || '', t.level, Math.round(t.speech * 100)].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'))).join('\n')
+  const body = kind === 'json' ? JSON.stringify(rows, null, 1) : ['idő;beállítás;módszer;futtatások száma;tartalékra váltás;felolvasandó;whisper;whisper futtatások;böngésző;módszer kimenete;végső szöveg;használt;whisper %;böngésző %;módszer %;végső %;whisper betű %;böngésző betű %;módszer betű %;végső betű %;szóhatár-javítás;módszer fogászati adat %;fogászati adat %;értelmetlen;tartalék lett volna;tartalék felülírta;ok;választás oka;tervezett kezelés;hangerő;beszéd-arány'].concat(rows.map(t => [t.at, optTxt(t.opts), t.opts.method || 'A', (t.opts.method === 'C' || t.opts.method === 'BC') ? (t.runs?.length || t.opts.runs || '') : '', t.opts.fallback === false ? 'ki' : 'be', t.ref, t.whisper, (t.runs || []).join(' | '), t.browser, t.methodOut ?? '', t.text, t.used, t.accW ?? '', t.accB ?? '', t.accMethod ?? '', t.accUsed ?? '', t.chW ?? '', t.chB ?? '', t.chMethod ?? '', t.chUsed ?? '', (t.split || []).join(' | '), t.dataMethod ?? '', t.dataUsed ?? '', t.garbage ? 'igen' : 'nem', t.wouldFallback ? 'igen' : 'nem', t.overridden ? 'igen' : 'nem', t.reason, t.pick || '', t.plan || '', t.level, Math.round(t.speech * 100)].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'))).join('\n')
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([kind === 'csv' ? '﻿' + body : body], { type: kind === 'csv' ? 'text/csv' : 'application/json' })); a.download = `molio-proba-naplo.${kind}`; a.click()
 }
 /* a labor javaslatai a betanítás mintájára jóváhagyhatók (nem lesznek automatikusan tanult szabályok) */
@@ -117,13 +127,14 @@ function approve(a: string, b: string) { dict.addPersonal(a, b, 'betanitas', 'wh
       </div>
       <div class="grid3">
         <div class="field"><label class="f">Módszer (v2.6 3. pont)</label><select v-model="o.method" class="inp" data-test="labor-modszer"><option v-for="(l, k) in MERGE_METHODS" :key="k" :value="k">{{ l }}</option></select></div>
-        <div v-if="o.method === 'C' || o.method === 'BC'" class="field"><label class="f">Futtatások száma</label><select v-model.number="o.runs" class="inp"><option :value="2">2</option><option :value="3">3</option></select></div>
+        <div v-if="o.method === 'C' || o.method === 'BC'" class="field"><label class="f">Futtatások száma</label><select v-model.number="o.runs" class="inp" data-test="labor-futtatasok"><option :value="2">2</option><option :value="3">3</option><option :value="5">5</option></select></div>
         <div class="field"><label class="f">Tervezett kezelés (kitalált, 2. pont)</label><select v-model="planType" class="inp"><option value="">– nincs –</option><option v-for="t in dbTypes" :key="t.id" :value="t.id">{{ t.name }}</option></select></div>
         <div v-if="planType" class="field"><label class="f">Tervezett fog</label><input v-model.number="planTooth" class="inp" type="number" min="11" max="85" placeholder="pl. 36"></div>
       </div>
       <div class="row" style="gap:10px 20px">
         <label class="switch" :class="{ on: o.vad }" @click.prevent="o.vad = !o.vad"><i />Beszédészlelés (vad)</label>
         <label class="switch" :class="{ on: o.noise }" @click.prevent="o.noise = !o.noise"><i />Zajszűrés</label>
+        <label class="switch" :class="{ on: o.fallback }" data-test="labor-tartalek" title="Kikapcsolva (mérés) a módszer kimenete lesz a végső szöveg; a próba jelzi, ha tartalékkal a böngészőé lett volna" @click.prevent="o.fallback = !o.fallback"><i />Tartalékra váltás</label>
         <div class="spacer" />
         <button class="mic" :class="{ rec: voice.recording }" :disabled="voice.processing" data-test="labor-felvetel" @click="record"><AppIcon :name="voice.recording ? 'stop' : 'mic'" :size="16" />{{ voice.recording ? `Leállítás (${voice.remaining} s)` : 'Felolvasás' }}</button>
         <button class="btn" :disabled="voice.processing || voice.recording || !voice.hasRecording()" title="Ugyanaz a felvétel, a fenti beállításokkal (a zajszűrés a mikrofon-beállítást nem változtatja meg, csak az előkészítést)" @click="rerun">Újrafuttatás ugyanazzal a felvétellel</button>
@@ -138,13 +149,17 @@ function approve(a: string, b: string) { dict.addPersonal(a, b, 'betanitas', 'wh
         <span class="badge b-gray">beszéd-arány: {{ Math.round(last.speech * 100) }}%</span><span class="badge b-gray">csúcs: {{ last.peak.toFixed(2) }}</span><span class="badge b-gray">{{ last.seconds.toFixed(1) }} s</span>
         <span class="badge" :class="last.garbage ? 'b-red' : 'b-green'">{{ last.garbage ? 'Whisper: értelmetlen' : 'Whisper: használható' }}</span>
         <span v-if="last.fallback" class="badge b-yellow">tartalék: {{ last.reason }}</span>
+        <span v-else-if="last.wouldFallback" class="badge b-yellow" data-test="labor-tartalek-lett-volna">tartalék lett volna (kikapcsolva)</span>
+        <span v-if="last.overridden" class="badge b-red">a tartalék felülírta a módszert</span>
         <span class="badge b-gray">megbízhatósági adat a modelltől: {{ last.segments ? 'van (szakaszonként)' : 'nincs' }}</span>
       </div>
       <div class="lab-grid">
         <div v-if="last.ref"><div class="f">Felolvasandó</div><div>{{ last.ref }}</div></div>
-        <div><div class="f">Whisper <b>{{ pctTxt(last.accW) }}</b></div><div><span v-for="(w, i) in wordDiff(last.ref || last.browser, last.whisper)" :key="i" :class="{ 'wdiff-bad': last.ref && !w.ok, 'wdiff-unc': last.unc.includes(w.word) }">{{ w.word }} </span><span v-if="!last.whisper" class="muted">–</span></div></div>
-        <div><div class="f">Böngésző <b>{{ pctTxt(last.accB) }}</b></div><div><span v-for="(w, i) in wordDiff(last.ref || last.whisper, last.browser)" :key="i" :class="{ 'wdiff-bad': last.ref && !w.ok }">{{ w.word }} </span><span v-if="!last.browser" class="muted">–</span></div></div>
-        <div data-test="labor-vegso"><div class="f">Végső szöveg ({{ last.opts.method || 'A' }}) <b>{{ pctTxt(last.accUsed) }}</b> · fogászati adat <b>{{ pctTxt(last.dataUsed ?? null) }}</b></div><div>{{ last.text || '–' }}</div><div v-if="last.pick" class="small muted">{{ last.pick }}</div></div>
+        <div><div class="f">Whisper <b>{{ pctTxt(last.accW) }}</b> · betűszinten {{ pctTxt(last.chW ?? null) }}</div><div><span v-for="(w, i) in wordDiff(last.ref || last.browser, last.whisper)" :key="i" :class="{ 'wdiff-bad': last.ref && !w.ok, 'wdiff-unc': last.unc.includes(w.word) }">{{ w.word }} </span><span v-if="!last.whisper" class="muted">–</span></div></div>
+        <div><div class="f">Böngésző <b>{{ pctTxt(last.accB) }}</b> · betűszinten {{ pctTxt(last.chB ?? null) }}</div><div><span v-for="(w, i) in wordDiff(last.ref || last.whisper, last.browser)" :key="i" :class="{ 'wdiff-bad': last.ref && !w.ok }">{{ w.word }} </span><span v-if="!last.browser" class="muted">–</span></div></div>
+        <div v-if="last.methodOut !== undefined" data-test="labor-modszer-kimenet"><div class="f">Módszer kimenete ({{ last.opts.method || 'A' }}) <b>{{ pctTxt(last.accMethod ?? null) }}</b> · betűszinten {{ pctTxt(last.chMethod ?? null) }} · fogászati adat <b>{{ pctTxt(last.dataMethod ?? null) }}</b></div><div>{{ last.methodOut || '–' }}</div>
+          <div v-if="last.runs?.length" class="small muted"><div v-for="(r, i) in last.runs" :key="i">{{ i + 1 }}. futtatás: {{ r || '(sikertelen)' }}</div></div></div>
+        <div data-test="labor-vegso"><div class="f">Végső szöveg ({{ last.opts.method || 'A' }}) <b>{{ pctTxt(last.accUsed) }}</b> · betűszinten {{ pctTxt(last.chUsed ?? null) }} · fogászati adat <b>{{ pctTxt(last.dataUsed ?? null) }}</b></div><div>{{ last.text || '–' }}</div><div v-if="last.split?.length" class="small muted" data-test="labor-szohatar">szóhatár-javítás: {{ last.split.join(', ') }}</div><div v-if="last.pick" class="small muted">{{ last.pick }}</div></div>
       </div>
       <div class="small muted" style="margin-top:6px">Piros: eltér a felolvasott szövegtől · sárga, szaggatott: bizonytalan (a két felismerő eltér). <template v-if="last.uncStats">Bizonytalan-jelölés: találati arány {{ last.uncStats.precision === null ? '–' : Math.round(last.uncStats.precision * 100) + '%' }}, lefedettség {{ last.uncStats.coverage === null ? '–' : Math.round(last.uncStats.coverage * 100) + '%' }}, jelölt arány {{ Math.round(last.uncStats.share * 100) }}%.</template></div>
       <template v-if="props2.length">

@@ -25,3 +25,21 @@ export function fuseNumbers(t: string): string {
   t = t.replace(/(?<![a-z0-9])fel(?![a-z0-9])(?!\s+ev)/g, ' qxayf ')
   return t
 }
+
+/* ---------- v2.7 2. pont (B-027): szám → kimondott alak (ékezet nélkül) ---------- */
+const UNIT_W = ['nulla', 'egy', 'ketto', 'harom', 'negy', 'ot', 'hat', 'het', 'nyolc', 'kilenc']
+const TENS_W = ['', 'tiz', 'husz', 'harminc', 'negyven', 'otven', 'hatvan', 'hetven', 'nyolcvan', 'kilencven']
+const TENS_P = ['', 'tizen', 'huszon', 'harminc', 'negyven', 'otven', 'hatvan', 'hetven', 'nyolcvan', 'kilencven']
+/** egész szám (0–99) kimondott alakja ékezet nélkül: 36 → „harminchat”, 12 → „tizenketto”; tizedes: 3.6 → „harom egesz hat”; nagyobb szám: számjegyek */
+export function numberWord(x: number | string): string {
+  const s = String(x)
+  const dec = /^(\d+)\.(\d+)$/.exec(s)
+  if (dec) return `${numberWord(dec[1]!)} egesz ${numberWord(dec[2]!)}`
+  const n = Number(s)
+  if (!Number.isInteger(n) || n < 0 || n > 99) return s
+  if (n < 10) return UNIT_W.at(n)!
+  const t = Math.floor(n / 10), u = n % 10
+  return u === 0 ? TENS_W.at(t)! : TENS_P.at(t)! + UNIT_W.at(u)!
+}
+/** az FDI-fogszámok (maradó és tejfog) */
+export const FDI_TEETH: number[] = [1, 2, 3, 4].flatMap(q => [1, 2, 3, 4, 5, 6, 7, 8].map(p => q * 10 + p)).concat([5, 6, 7, 8].flatMap(q => [1, 2, 3, 4, 5].map(p => q * 10 + p)))

@@ -6,8 +6,8 @@
 import { defineStore } from 'pinia'
 import { DICTATION_LIMIT_S, DEV_TOOLS } from '~/utils/meta'
 import { levelState, prepareAudio, summaryLevel, startCapture, toWav, type AudioStats, type Capture, type LevelState, type ResampleMode } from '~/utils/dict/audio'
-import { abbreviateUnits, whisperVerdict } from '~/utils/dict/quality'
-import { mergeWords, pickText, voteTexts, type MergeMethod } from '~/utils/v26'
+import { abbreviateUnits } from '~/utils/dict/quality'
+import { clampRuns, decideText, type MergeMethod } from '~/utils/v26'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { useDictStore } from './dict'
 
@@ -18,9 +18,11 @@ export interface DictResult {
   netFail?: boolean
   /** a Whisper nyers szövege (a fejlesztői nézethez és a laborhoz), a böngésző élő és végső szövege */
   whisper?: string; browserFinal?: string
+  /** v2.7 1. pont (B-023): a módszer kimenete, a C futtatásai, és hogy a tartalék lett volna / felülírta-e */
+  methodOut?: string; runs?: string[]; wouldFallback?: boolean; overridden?: boolean; pick?: string
 }
 /** a próbabeállítások (v2.4 12. pont D: a Diktálás-laborban kapcsolhatók; a main ágon rögzítettek) */
-export interface DictOpts { noise: boolean; resample: ResampleMode; promptStyle: PromptStyle; vad: boolean; recognizer: 'whisper' | 'browser'; /** v2.6 3. pont: a két felismerő szövegének kezelése (A: jobbik, B: összefésülés, C: többszöri futtatás) – a laborban választható */ method?: MergeMethod; runs?: number }
+export interface DictOpts { noise: boolean; resample: ResampleMode; promptStyle: PromptStyle; vad: boolean; recognizer: 'whisper' | 'browser'; /** v2.6 3. pont: a két felismerő szövegének kezelése (A: jobbik, B: összefésülés, C: többszöri futtatás) – a laborban választható */ method?: MergeMethod; runs?: number; /** v2.7 1. pont: tartalékra váltás (alapból be; a laborban a méréshez alapból ki) */ fallback?: boolean }
 export interface StartCtx { prompt: (style?: PromptStyle) => string; onDone?: (r: DictResult) => void; opts?: Partial<DictOpts> }
 /** a fejlesztői diagnosztika (v2.4 4. és 12. pont D): hang, felismerők, döntések – a teszt ágon jelenik meg */
 export interface DictDiag {
@@ -35,6 +37,10 @@ export interface DictDiag {
   method?: MergeMethod
   pick?: string
   runs?: string[]
+  /** v2.7 1. pont (B-023): a módszer kimenete, és hogy a tartalék lett volna / felülírta-e */
+  methodOut?: string
+  wouldFallback?: boolean
+  overridden?: boolean
   browserLive: string
   browserFinal: string
   used: 'whisper' | 'browser' | 'none'
@@ -269,49 +275,36 @@ export const useVoiceStore = defineStore('voice', () => {
         d.worker = j?.diag
         if (!r.ok || !j?.ok) return fallbackResult(seconds, d, `a Worker hibát adott: ${j?.error || r.status}${j?.limited ? ' (kéréskorlát)' : ''}`)
         whisperOk.value = true; canRetry.value = false
-        let text = (j.text || '').trim()
+        const first = (j.text || '').trim()
         const lv = live.value
         const method: MergeMethod = opts.method || 'A'
         d.method = method
-        // v2.6 3. pont C: ugyanaz a felvétel többször a Whisperre, a többségi változat marad (csak a laborban választható)
-        if ((method === 'C' || method === 'BC') && (opts.runs || 1) > 1) {
-          const all = [text]
-          for (let k = 1; k < Math.min(3, opts.runs || 1); k++) {
+        // v2.6 3. pont C, v2.7 1. pont (B-024): ugyanaz a felvétel 2–5-ször (alapból 3) a Whisperre, minden futtatás külön hívás; a szövegek egyenként a naplóba
+        const runs = [first]
+        if (method === 'C' || method === 'BC') {
+          const n = clampRuns(opts.runs)
+          for (let k = 1; k < n; k++) {
             try {
-              const r2 = await fetch('/api/diktalas/atiras', { method: 'POST', body: wav as unknown as BodyInit, headers: { 'content-type': 'audio/wav', 'x-molio-prompt': encodeURIComponent(prompt), 'x-molio-device': dict.s.deviceId, 'x-molio-vad': opts.vad ? '1' : '0' } })
+              const r2 = await fetch('/api/diktalas/atiras', { method: 'POST', cache: 'no-store', body: wav as unknown as BodyInit, headers: { 'content-type': 'audio/wav', 'x-molio-prompt': encodeURIComponent(prompt), 'x-molio-device': dict.s.deviceId, 'x-molio-vad': opts.vad ? '1' : '0' } })
               const j2 = await r2.json().catch(() => null) as { ok?: boolean; text?: string } | null
-              if (r2.ok && j2?.ok && j2.text) all.push(j2.text.trim())
-            } catch { /* a többi futtatás nem kötelező */ }
+              runs.push(r2.ok && j2?.ok ? (j2.text || '').trim() : '')
+            } catch { runs.push('') /* a sikertelen futtatás üresként látszik a naplóban */ }
           }
-          d.runs = all; text = voteTexts(all) || text
+          d.runs = runs
         }
-        d.whisper = text; d.model = j.model || ''; d.browserLive = lv; d.browserFinal = finalText.trim()
-        // v2.4 5. pont: értelmetlen Whisper-szöveg → automatikus váltás a böngésző szövegére (a végleges szöveg mindig egy felismerő szövege)
+        // v2.7 1. pont (B-023): előbb a módszer kimenete; az értelmetlenség-vizsgálat a Whisper nyers szövegét minősíti; a tartalék csak bekapcsolva írja felül
         const browserText = (finalText.trim() || lv).trim()
-        const v = whisperVerdict(text, browserText, seconds)
-        d.ratio = v.ratio
-        if (!v.usable && browserText) {
-          d.used = 'browser'; d.fallbackReason = v.reason
-          used.value = 'browser'; fallbackNote.value = SWITCH_NOTE; canRetry.value = false
-          return { text: browserText, recognizer: 'browser', live: lv, seconds, noSpeech: false, fallback: true, differs: false, whisper: text, browserFinal: finalText.trim() }
-        }
-        if (!v.usable && !text) { d.fallbackReason = v.reason; return { text: '', recognizer: 'none', live: lv, seconds, noSpeech: true, fallback: false, differs: false, whisper: text } }
-        // v2.6 3. pont B: szavankénti összefésülés; különben (A, alap) 1. pont 2. alpont: az a szöveg, amelyből több fogászati adat érthető
-        if (browserText && (method === 'B' || method === 'BC')) {
-          const merged = mergeWords(text, browserText)
-          d.pick = 'szavankénti összefésülés (B)'
-          used.value = 'whisper'; fallbackNote.value = ''; d.used = 'whisper'; d.fallbackReason = v.reason
-          return { text: merged, recognizer: 'whisper', live: lv, seconds, noSpeech: false, fallback: false, differs: merged !== text, whisper: text, browserFinal: finalText.trim() }
-        }
-        const pk = browserText ? pickText(text, browserText) : null
-        if (pk) d.pick = pk.reason
-        if (pk?.use === 'browser') {
-          used.value = 'browser'; fallbackNote.value = ''; d.used = 'browser'; d.fallbackReason = pk.reason
-          return { text: browserText, recognizer: 'browser', live: lv, seconds, noSpeech: false, fallback: false, differs: true, whisper: text, browserFinal: finalText.trim() }
-        }
-        used.value = 'whisper'; fallbackNote.value = ''; d.used = 'whisper'; d.fallbackReason = v.reason
-        const differs = v.ratio !== null && v.ratio < 0.75
-        return { text, recognizer: 'whisper', live: lv, seconds, noSpeech: false, fallback: false, differs, whisper: text, browserFinal: finalText.trim() }
+        const dec = decideText({ runs, browser: browserText, method, seconds, fallback: opts.fallback !== false })
+        d.whisper = dec.whisper; d.model = j.model || ''; d.browserLive = lv; d.browserFinal = finalText.trim()
+        d.ratio = dec.verdict.ratio; d.pick = dec.pick; d.methodOut = dec.methodOut; d.wouldFallback = dec.wouldFallback; d.overridden = dec.overridden
+        const extra = { whisper: dec.whisper, browserFinal: finalText.trim(), methodOut: dec.methodOut, runs: d.runs, wouldFallback: dec.wouldFallback, overridden: dec.overridden, pick: dec.pick }
+        if (dec.recognizer === 'none') { d.used = 'none'; d.fallbackReason = dec.verdict.reason; return { text: '', recognizer: 'none', live: lv, seconds, noSpeech: true, fallback: false, differs: false, ...extra } }
+        const fellBack = opts.fallback !== false && dec.wouldFallback
+        used.value = dec.recognizer; d.used = dec.recognizer
+        d.fallbackReason = fellBack ? dec.verdict.reason : dec.recognizer === 'browser' ? dec.pick : dec.verdict.reason
+        fallbackNote.value = fellBack ? SWITCH_NOTE : ''
+        if (fellBack) canRetry.value = false
+        return { text: dec.text, recognizer: dec.recognizer, live: lv, seconds, noSpeech: false, fallback: fellBack, differs: dec.differs, ...extra }
       } catch (e) {
         const aborted = (e as Error)?.name === 'AbortError'
         // v2.4 18. pont: kapcsolatvesztés → legfeljebb kb. 15 másodpercig újrapróbálja; időtúllépés → tartalék (böngésző)

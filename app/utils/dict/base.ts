@@ -2,6 +2,8 @@
 // A táblázat sorai (SZ-001…SZ-132) betöltéskor szinonimaszabályokká válnak; a demóban mind a 132 sor működik, ellenőrzési állapot nélkül.
 import { norm } from '../dates'
 import { BASE_RAW } from './baseData'
+import { FDI_TEETH, numberWord } from './numbers'
+import { similarity } from './similar'
 
 export interface BaseRow { id: string; cat: string; forms: string[]; official: string; code: string; note: string }
 export const BASE_VERSION = { version: 'v0.2', date: '2026. 11. 30.', rows: 132 }
@@ -90,10 +92,43 @@ export function fuseTeeth(t: string): string {
 export interface BaseHit { from: string; to: string }
 /** „fok” (ragozva: fokon, fokot, foknal) után fogszám: számjegyes FDI-szám (11–48, 51–85), tízes számnév, vagy „jobb / bal felső / alsó” */
 const FOK_RE = /(^|[^a-z0-9])fok(?:on|ot|nal|ra)?(\s+)(?=(?:[1-4][1-8]|[5-8][1-5])(?![0-9])|(?:tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan)|(?:jobb|bal)\s+(?:felso|also|fent|lent))/g
+/** v2.7 2. pont (B-027): a „fog” után egybeírt, esetleg torzult fogszám-számnév („fogharminshat”, „fogharminshatos”) */
+const FOG_GLUED_RE = /(^|[^a-z0-9])fog([a-z]{4,})(?![a-z0-9])/g
+const NUM_TAIL = /(odik|edik|adik|ost|est|ast|os|es|as|ot|et|at|t)$/
+/** a hasonlósági küszöb a torzult számnévre (v2.3 10. pont; a mérés után felülvizsgálandó) */
+export const FOG_SPLIT_MIN = 0.8
+let toothWords: { n: number; w: string }[] | null = null
+/** a legközelebbi fogszám-számnév és a megmaradó rag; nincs elég közeli → null */
+export function nearestToothWord(rest: string): { n: number; word: string; tail: string; score: number } | null {
+  toothWords ??= FDI_TEETH.map(n => ({ n, w: numberWord(n) }))
+  const stem = rest.replace(NUM_TAIL, '')
+  let best: { n: number; word: string; tail: string; score: number } | null = null
+  for (const cand of stem !== rest && stem.length >= 4 ? [rest, stem] : [rest]) {
+    for (const t of toothWords) {
+      const sc = similarity(cand, t.w)
+      if (sc >= FOG_SPLIT_MIN && (!best || sc > best.score)) best = { n: t.n, word: t.w, tail: rest.slice(cand.length), score: sc }
+    }
+  }
+  return best
+}
+/** „fog” + egybeírt (torzult) számnév szétbontása és a számnév kijavítása: „fogharminshatos” → „fog harminchatos”; egyelőre csak a „fog” + számnév esetre */
+export function splitFogNumber(text: string): { text: string; hits: BaseHit[] } {
+  const hits: BaseHit[] = []
+  const t = text.replace(FOG_GLUED_RE, (m, pre: string, rest: string) => {
+    const b = nearestToothWord(rest)
+    if (!b) return m
+    const to = `fog ${b.word}${b.tail}`
+    hits.push({ from: `fog${rest}`, to })
+    return pre + to
+  })
+  return { text: t, hits }
+}
 /** az alapszótár szabályainak alkalmazása a (kisbetűs, ékezet nélküli) szövegen; visszaadja a változásokat is */
 export function applyBase(text: string): { text: string; hits: BaseHit[] } {
   const hits: BaseHit[] = []
-  let t = ' ' + fuseTeeth(text) + ' '
+  // v2.7 2. pont (B-027): szóhatár-javítás az értelmezés előtt
+  const sp = splitFogNumber(text); hits.push(...sp.hits)
+  let t = ' ' + fuseTeeth(sp.text) + ' '
   // v2.6 10. pont (SZ-132): a böngésző felismerője a „fog”-ot fogszám előtt „fok”-nak hallja; csak fogszám (számjegy vagy számnév, pozíciónév) előtt javít
   t = t.replace(FOK_RE, (_m, pre: string, sp: string) => { hits.push({ from: 'fok', to: 'fog' }); return pre + 'fog' + sp })
   const c = compile()

@@ -15,7 +15,7 @@ import { useUiStore } from '~/stores/ui'
 import { useVoiceStore, type DictResult } from '~/stores/voice'
 import { buildVocab } from '~/utils/dict/vocab'
 import { CATS, TRAIN_SECTIONS, facts, pct, sameWrong, score, wrongTerms, type Wrong } from '~/utils/dict/train'
-import { canonTokens, rating, reliableSuggestion, sameWord, veryDifferent, wordAccuracy } from '~/utils/dict/quality'
+import { canonTokens, charAccuracy, rating, reliableSuggestion, sameWord, veryDifferent, wordAccuracy } from '~/utils/dict/quality'
 import { DEV_TOOLS } from '~/utils/meta'
 import { fmtDT, norm } from '~/utils/dates'
 const DevDiag = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DevDiag.vue')) : null
@@ -46,6 +46,8 @@ async function rec(id: string) {
 }
 
 const ref_ = (id: string) => TRAIN_SECTIONS.find(s => s.id === id)!.text
+/** v2.7 2. pont (B-027): betűszintű pontosság a szavankénti mellé (a felismert szakaszok átlaga) */
+const charPct = computed(() => { const v = Object.values(parts).filter(p => p && !p.noSpeech).map(p => charAccuracy(ref_(p.id), p.text)).filter((x): x is number => x !== null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) : null })
 // a mérés a javítások NÉLKÜL fut (különben a már elfogadott szabályok elfednék a felismerő hibáit)
 const evalOf = (id: string, heard: string) => score(facts(ref_(id), ctx()), facts(heard, ctx()))
 const pctOf = (id: string, heard: string) => { const e = evalOf(id, heard); return pct(e.ok, e.total) }
@@ -170,7 +172,7 @@ const ratingCls = (r: string) => (r === 'jó' ? 'b-green' : r === 'közepes' ? '
         </div>
         <p style="margin:4px 0">{{ allWrong.length }} rosszul felismert kifejezés, {{ proposals.length }} javítási javaslat – a jóváhagyott javítások a következő diktálásoknál automatikusan lefutnak.</p>
         <div v-if="DEV_TOOLS" class="row small" style="margin-bottom:8px">
-          <span class="badge b-blue">Használt felismerő: {{ totals.main.pct }}%</span><span class="badge b-gray">Whisper: {{ totals.whisper.total ? totals.whisper.pct + '%' : '–' }}</span><span class="badge b-gray">böngésző: {{ totals.browser.total ? totals.browser.pct + '%' : '–' }}</span>
+          <span class="badge b-blue">Használt felismerő: {{ totals.main.pct }}%</span><span v-if="charPct !== null" class="badge b-gray" title="kisbetűsítve, ékezet, szóköz és írásjel nélkül, a számok szóalakban">betűszinten: {{ charPct }}%</span><span class="badge b-gray">Whisper: {{ totals.whisper.total ? totals.whisper.pct + '%' : '–' }}</span><span class="badge b-gray">böngésző: {{ totals.browser.total ? totals.browser.pct + '%' : '–' }}</span>
           <span v-for="c in CATS" :key="c" class="badge b-gray">{{ c }}: {{ totals.main.by[c]!.total ? pct(totals.main.by[c]!.ok, totals.main.by[c]!.total) + '%' : '–' }}</span>
         </div>
       </template>

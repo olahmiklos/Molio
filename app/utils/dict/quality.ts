@@ -4,7 +4,8 @@
 // – a betanítás szabályjavaslatainak szűrése („nagyon eltér” → nincs javaslat, ismétlést kér).
 import { norm } from '../dates'
 import { collapseRepeats, filterHallucinations, tooDense } from './filters'
-import { similarity } from './similar'
+import { lev, similarity } from './similar'
+import { numberWord } from './numbers'
 
 const UNITS: Record<string, number> = { egy: 1, ket: 2, ketto: 2, harom: 3, negy: 4, ot: 5, hat: 6, het: 7, nyolc: 8, kilenc: 9 }
 const TENS: [string, number][] = [['tizen', 10], ['tiz', 10], ['huszon', 20], ['husz', 20], ['harminc', 30], ['negyven', 40], ['otven', 50], ['hatvan', 60], ['hetven', 70], ['nyolcvan', 80], ['kilencven', 90]]
@@ -125,7 +126,19 @@ export function overlapRatio(whisper: string, browser: string): number | null {
 }
 /** a váltás küszöbe (spec v2.4 5. pont: kb. 30%, később felülvizsgálandó) */
 export const SWITCH_THRESHOLD = 0.3
-export interface WhisperVerdict { usable: boolean; ratio: number | null; reason: string }
+/** v2.7 2. pont (B-027): a betűszintű egyezés küszöbe (kezdetben 60%, a labor mérései alapján felülvizsgálandó) */
+export const CHAR_THRESHOLD = 0.6
+/** betűszintű kulcs: kisbetű, ékezet, szóköz és írásjel nélkül, a számok kimondott alakban („Fog 36-os” → „fogharminchat”) */
+export function charKey(text: string): string {
+  return canonTokens(text).map(k => (NUMKEY.test(k) ? numberWord(k).replace(/\s+/g, '') : k)).join('')
+}
+/** betűszintű egyezés (0–1): 1 − szerkesztési távolság / hosszabb hossz; ha valamelyik üres: null */
+export function charRatio(a: string, b: string): number | null {
+  const A = charKey(a), B = charKey(b)
+  if (!A || !B) return null
+  return 1 - lev(A, B) / Math.max(A.length, B.length)
+}
+export interface WhisperVerdict { usable: boolean; ratio: number | null; reason: string; /** v2.7 2. pont: betűszintű egyezés a böngésző szövegével */ charRatio?: number | null }
 /** használható-e a Whisper szövege (5. pont): ha a böngészőével vett közös szavak aránya < 30%, vagy a kitaláció-szűrők elbuktatják, nem */
 export function whisperVerdict(whisper: string, browser: string, seconds = 0, o: { threshold?: number; filterList?: string[] } = {}): WhisperVerdict {
   const w = (whisper || '').trim()
@@ -138,8 +151,14 @@ export function whisperVerdict(whisper: string, browser: string, seconds = 0, o:
   const ratio = overlapRatio(w, browser)
   if (ratio === null) return { usable: true, ratio: null, reason: 'a böngésző szövege nem áll rendelkezésre – összevetés nem lehetséges' }
   const th = o.threshold ?? SWITCH_THRESHOLD
-  if (canonTokens(browser).length >= 2 && ratio < th) return { usable: false, ratio, reason: `a két felismerő szövegének egyezése ${Math.round(ratio * 100)}% (küszöb: ${Math.round(th * 100)}%)` }
-  return { usable: true, ratio, reason: `egyezés a böngésző szövegével: ${Math.round(ratio * 100)}%` }
+  const cr = charRatio(w, browser)
+  const pc = (x: number | null) => (x === null ? '–' : Math.round(x * 100) + '%')
+  // v2.7 2. pont (B-027): csak akkor értelmetlen, ha a szavankénti ÉS a betűszintű egyezés is a küszöb alatt van (az egybeírt, hangzásra jó szöveg nem kerül tartalékra)
+  if (canonTokens(browser).length >= 2 && ratio < th) {
+    if (cr !== null && cr >= CHAR_THRESHOLD) return { usable: true, ratio, charRatio: cr, reason: `szavankénti egyezés ${pc(ratio)} (küszöb: ${Math.round(th * 100)}%), de betűszinten ${pc(cr)} (küszöb: ${Math.round(CHAR_THRESHOLD * 100)}%) – használható` }
+    return { usable: false, ratio, charRatio: cr, reason: `a két felismerő szövegének egyezése ${pc(ratio)} (küszöb: ${Math.round(th * 100)}%), betűszinten ${pc(cr)} (küszöb: ${Math.round(CHAR_THRESHOLD * 100)}%)` }
+  }
+  return { usable: true, ratio, charRatio: cr, reason: `egyezés a böngésző szövegével: ${pc(ratio)} (betűszinten ${pc(cr)})` }
 }
 
 /** szó-szintű egyezés a várt szöveghez (LCS a kanonikus szavakon): az egyező szavak aránya a várt szöveg szavaihoz */
@@ -151,6 +170,8 @@ export function wordAccuracy(expected: string, heard: string): { ratio: number; 
   const ok = dp[A.length]![B.length]!
   return { ratio: ok / A.length, ok, total: A.length }
 }
+/** v2.7 2. pont: betűszintű pontosság a várt szöveghez (0–1); a szavankénti mellé írandó ki */
+export function charAccuracy(expected: string, heard: string): number | null { return heard.trim() ? charRatio(expected, heard) : null }
 /** a kiadás előtti tesztfelvétel megfelelőségi küszöbe (5. pont: kb. 80% szó-szintű egyezés) */
 export const RELEASE_THRESHOLD = 0.8
 
