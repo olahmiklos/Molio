@@ -42,6 +42,22 @@ describe('B-024: a C legalább 2, alapból 3, legfeljebb 5 futtatás', () => {
   })
   it('a C oka megadja a futtatások és a különböző szövegek számát, a sikertelent is', () => {
     const d = decideText({ runs: ['Fog 36 extrakció', 'Fog 36 extrakció', ''], browser: 'Fok 36 extrakció', method: 'C', seconds: 3, fallback: false })
-    expect(d.pick).toMatch(/^C: 3 futtatásból .*1 különböző szöveg, 1 futtatás sikertelen/)
+    expect(d.pick).toMatch(/^C-átirat: 3 futtatásból .*1 különböző szöveg, 1 futtatás sikertelen/)
+  })
+})
+
+describe('v2.7 1. pont: C-szó (szavankénti többség) és C-átirat egyaránt választható', () => {
+  it('C-szó: minden helyen a többségi szó', async () => {
+    const { voteWords, decideText: dt } = await import('../app/utils/v26')
+    expect(voteWords(['Fog 36 MO tömés', 'Fog 37 MO tömés', 'Fog 36 MOD tömés'])).toBe('Fog 36 MO tömés')
+    expect(voteWords(['Fog 36', 'Fog 36'])).toBe('Fog 36')
+    const d = dt({ runs: ['Fog 36 MO tömés', 'Fog 37 MO tömés', 'Fog 36 MOD tömés'], browser: 'Fok 36 MO tömés', method: 'CS', seconds: 3, fallback: false })
+    expect(d.methodOut).toBe('Fog 36 MO tömés'); expect(d.pick).toMatch(/^C-szó: 3 futtatás/)
+  })
+  it('a két C különbözik: az átirat egész szöveget választ, a C-szó helyenként szavaz', async () => {
+    const { voteWords, voteTexts } = await import('../app/utils/v26')
+    const runs = ['Fog 36 extrakció tampon', 'Fog 46 extrakció tampon', 'Fog 36 extrakció tapon']
+    expect(voteWords(runs)).toBe('Fog 36 extrakció tampon')
+    expect(runs).toContain(voteTexts(runs))
   })
 })

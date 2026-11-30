@@ -45,7 +45,7 @@ export interface LabTrial {
   meta?: LabMeta
 }
 const yn = (b: boolean | undefined) => (b === undefined ? '' : b ? 'igen' : 'nem')
-const isC = (m?: string) => m === 'C' || m === 'BC'
+const isC = (m?: string) => m === 'C' || m === 'CS' || m === 'BC'
 const sum = (l: number[]) => l.reduce((a, b) => a + b, 0)
 
 /** az oszlopok: [fejléc, érték] párok – egy helyen, hogy a fejléc és az érték ne csússzon el */
@@ -103,6 +103,6 @@ export function methodSummary(rows: LabTrial[]): MethodRow[] {
   const a = out.find(r => r.method === 'A')?.ms.mean ?? null
   const best = Math.max(...out.map(r => r.data.mean ?? -1))
   out.forEach(r => { r.bestData = r.data.mean !== null && r.data.mean === best; if (a && r.ms.mean !== null) { r.msVsA = Math.round(r.ms.mean / a * 100) / 100; r.msOk = r.msVsA <= 1.5 } })
-  const order = ['A', 'B', 'C', 'BC']
+  const order = ['A', 'B', 'C', 'CS', 'BC']
   return out.sort((x, y) => order.indexOf(x.method) - order.indexOf(y.method))
 }

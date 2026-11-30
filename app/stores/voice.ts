@@ -7,7 +7,7 @@ import { defineStore } from 'pinia'
 import { DICTATION_LIMIT_S, DEV_TOOLS } from '~/utils/meta'
 import { levelState, levelsDb, prepareAudio, summaryLevel, startCapture, toWav, type AudioStats, type Capture, type LevelState, type ResampleMode } from '~/utils/dict/audio'
 import { abbreviateUnits } from '~/utils/dict/quality'
-import { clampRuns, decideText, type MergeMethod } from '~/utils/v26'
+import { clampRuns, decideText, isMultiRun, type MergeMethod } from '~/utils/v26'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { useDictStore } from './dict'
 
@@ -312,7 +312,7 @@ export const useVoiceStore = defineStore('voice', () => {
         const runs = [first]
         const infos: RunInfo[] = [firstInfo]
         let neurons = j.neurons ?? 0
-        if (method === 'C' || method === 'BC') {
+        if (isMultiRun(method)) {
           const n = clampRuns(opts.runs)
           for (let k = 1; k < n; k++) {
             const t2 = Date.now()

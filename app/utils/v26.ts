@@ -101,8 +101,46 @@ export function voteTexts(texts: string[]): string {
   T.forEach((t, n) => { const s = T.reduce((acc, u, m) => acc + (m === n ? 0 : sim(t, u)), 0); if (s > bestS) { bestS = s; best = n } })
   return T[best]!
 }
-export type MergeMethod = 'A' | 'B' | 'C' | 'BC'
-export const MERGE_METHODS: Record<MergeMethod, string> = { A: 'A – jobbik szöveg (alap)', B: 'B – szavankénti összefésülés', C: 'C – többszöri futtatás', BC: 'B + C' }
+/** v2.7 1. pont: C = C-átirat (a többihez leginkább hasonló teljes átirat), CS = C-szó (szavankénti többségi szavazás); a mérés dönti el, melyik marad */
+export type MergeMethod = 'A' | 'B' | 'C' | 'CS' | 'BC'
+export const MERGE_METHODS: Record<MergeMethod, string> = { A: 'A – jobbik szöveg (alap)', B: 'B – szavankénti összefésülés', C: 'C-átirat – többszöri futtatás, a leginkább hasonló átirat', CS: 'C-szó – többszöri futtatás, szavankénti többség', BC: 'B + C (C-átirat + összefésülés)' }
+/** többszöri futtatású módszer-e (C-átirat, C-szó, B + C) */
+export const isMultiRun = (m?: string) => m === 'C' || m === 'CS' || m === 'BC'
+/**
+ * C-szó (v2.7 1. pont): a középső (a többihez leginkább hasonló) átirat szavaihoz a többi futtatás szavait illeszti (LCS, eltérésnél 1:1 csere),
+ * és minden helyen a többségi szót tartja meg; egyenlőségnél a középső átiraté marad. A középső átirat szerkezete (szószáma) megmarad.
+ */
+export function voteWords(texts: string[]): string {
+  const T = texts.map(t => t.trim()).filter(Boolean)
+  if (T.length <= 2) return T[0] || ''
+  const center = voteTexts(T)
+  const C = center.split(/\s+/).filter(Boolean), kc = C.map(key)
+  const cand: string[][] = C.map(w => [w])
+  T.filter((_, i) => i !== T.indexOf(center)).forEach(t => {
+    const O = t.split(/\s+/).filter(Boolean), ko = O.map(key)
+    const eq = (i: number, j: number) => !!kc[i] && !!ko[j] && (kc[i] === ko[j] || sameWord(kc[i]!, ko[j]!))
+    const dp: number[][] = Array.from({ length: C.length + 1 }, () => new Array(O.length + 1).fill(0))
+    for (let i = C.length - 1; i >= 0; i--) for (let j = O.length - 1; j >= 0; j--) dp[i]![j] = eq(i, j) ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!)
+    let i = 0, j = 0, gc: number[] = [], go: string[] = []
+    const flush = () => { if (gc.length && gc.length === go.length) gc.forEach((ci, n) => cand[ci]!.push(go[n]!)); gc = []; go = [] }
+    while (i < C.length && j < O.length) {
+      if (eq(i, j)) { flush(); cand[i]!.push(O[j]!); i++; j++ }
+      else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) gc.push(i++)
+      else go.push(O[j++]!)
+    }
+    while (i < C.length) gc.push(i++)
+    while (j < O.length) go.push(O[j++]!)
+    flush()
+  })
+  return cand.map(l => {
+    const cnt = new Map<string, { n: number; w: string }>()
+    l.forEach(w => { const k = key(w) || w; const c = cnt.get(k); if (c) c.n++; else cnt.set(k, { n: 1, w }) })
+    const first = cnt.get(key(l[0]!) || l[0]!)!
+    let best = first
+    cnt.forEach(c => { if (c.n > best.n) best = c })
+    return best.w
+  }).join(' ')
+}
 
 /* ---------- v2.7 1. pont (B-023, B-024): a módszer a tartalékra váltás előtt fut ---------- */
 /** a C módszer futtatásainak száma: legalább 2, alapértelmezetten 3, legfeljebb 5 */
@@ -133,8 +171,8 @@ export interface Decision {
  */
 export function decideText(o: { runs: string[]; browser: string; method: MergeMethod; seconds: number; fallback: boolean; extra?: (w: string) => boolean }): Decision {
   const runs = o.runs.map(t => (t || '').trim())
-  const multi = (o.method === 'C' || o.method === 'BC') && runs.filter(Boolean).length > 1
-  const whisper = multi ? voteTexts(runs) : (runs[0] || '')
+  const multi = isMultiRun(o.method) && runs.filter(Boolean).length > 1
+  const whisper = multi ? (o.method === 'CS' ? voteWords(runs) : voteTexts(runs)) : (runs[0] || '')
   const browser = (o.browser || '').trim()
   const verdict = whisperVerdict(whisper, browser, o.seconds)
   let methodOut = whisper, pick = '', fromB: number | null = null
@@ -144,7 +182,9 @@ export function decideText(o: { runs: string[]; browser: string; method: MergeMe
   } else if (o.method === 'B') {
     if (browser) { const m = mergeWordsInfo(whisper, browser, o.extra); methodOut = m.text; fromB = m.fromBrowser; pick = `B: ${m.fromBrowser} szó a böngészőből, a többi a Whisperből` } else pick = 'B: a böngésző szövege nem áll rendelkezésre – nincs mit összefésülni'
   } else if (o.method === 'C') {
-    pick = `C: ${cInfo()}`
+    pick = `C-átirat: ${cInfo()}`
+  } else if (o.method === 'CS') {
+    const ok = runs.filter(Boolean); pick = `C-szó: ${runs.length} futtatás szavankénti többsége (${new Set(ok.map(t => canonTokens(t).join(' '))).size} különböző szöveg${ok.length < runs.length ? `, ${runs.length - ok.length} futtatás sikertelen` : ''})`
   } else {
     if (browser) { const m = mergeWordsInfo(whisper, browser, o.extra); methodOut = m.text; fromB = m.fromBrowser; pick = `B+C: ${cInfo()}, összefésülve a böngészőével (${m.fromBrowser} szó a böngészőből)` } else pick = `B+C: ${cInfo()}; a böngésző szövege nem áll rendelkezésre`
   }

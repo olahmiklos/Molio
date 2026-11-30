@@ -16,7 +16,7 @@ import { buildVocab } from '~/utils/dict/vocab'
 import { buildCsv, catStats, methodSummary, type LabTrial } from '~/utils/labExport'
 import { PROMPT_STYLES, type PromptStyle } from '~/utils/dict/prompt'
 import { canonTokens, charAccuracy, charRatio, overlapRatio, uncertaintyStats, whisperVerdict, wordAccuracy, wordDiff } from '~/utils/dict/quality'
-import { C_RUNS_DEFAULT, dataAccuracy, MERGE_METHODS, uncertainWords2 as uncertainWords, type MergeMethod } from '~/utils/v26'
+import { C_RUNS_DEFAULT, dataAccuracy, isMultiRun, MERGE_METHODS, uncertainWords2 as uncertainWords, type MergeMethod } from '~/utils/v26'
 import { correctionPairs } from '~/utils/dict/learn'
 import { applyBase, splitFogNumber } from '~/utils/dict/base'
 import { norm } from '~/utils/dates'
@@ -84,7 +84,7 @@ async function rerun() {
 }
 const quality = (t: Trial) => (t.level === 'none' || t.peak < 0.01 ? 'nincs hang' : t.level === 'quiet' ? 'halk' : t.level === 'loud' || t.peak > 0.98 ? 'túlvezérelt' : 'megfelelő')
 const pctTxt = (x: number | null) => (x === null ? '–' : x + '%')
-const optTxt = (x: DictOpts) => `${x.recognizer} · ${PROMPT_STYLES[x.promptStyle]} · vad ${x.vad ? 'be' : 'ki'} · zajszűrés ${x.noise ? 'be' : 'ki'} · átalakítás ${x.resample} · módszer ${x.method || 'A'}${(x.method === 'C' || x.method === 'BC') ? ' ×' + (x.runs || C_RUNS_DEFAULT) : ''} · tartalék ${x.fallback === false ? 'ki' : 'be'}`
+const optTxt = (x: DictOpts) => `${x.recognizer} · ${PROMPT_STYLES[x.promptStyle]} · vad ${x.vad ? 'be' : 'ki'} · zajszűrés ${x.noise ? 'be' : 'ki'} · átalakítás ${x.resample} · módszer ${x.method || 'A'}${isMultiRun(x.method) ? ' ×' + (x.runs || C_RUNS_DEFAULT) : ''} · tartalék ${x.fallback === false ? 'ki' : 'be'}`
 
 /* ---------- próbanapló (KV, csak teszt) ---------- */
 const central = ref<(Trial & { key?: string })[]>([])
@@ -143,7 +143,7 @@ function approve(a: string, b: string) { dict.addPersonal(a, b, 'betanitas', 'wh
       </div>
       <div class="grid3">
         <div class="field"><label class="f">Módszer (v2.6 3. pont)</label><select v-model="o.method" class="inp" data-test="labor-modszer"><option v-for="(l, k) in MERGE_METHODS" :key="k" :value="k">{{ l }}</option></select></div>
-        <div v-if="o.method === 'C' || o.method === 'BC'" class="field"><label class="f">Futtatások száma</label><select v-model.number="o.runs" class="inp" data-test="labor-futtatasok"><option :value="2">2</option><option :value="3">3</option><option :value="5">5</option></select></div>
+        <div v-if="isMultiRun(o.method)" class="field"><label class="f">Futtatások száma</label><select v-model.number="o.runs" class="inp" data-test="labor-futtatasok"><option :value="2">2</option><option :value="3">3</option><option :value="5">5</option></select></div>
         <div class="field"><label class="f">Tervezett kezelés (kitalált, 2. pont)</label><select v-model="planType" class="inp"><option value="">– nincs –</option><option v-for="t in dbTypes" :key="t.id" :value="t.id">{{ t.name }}</option></select></div>
         <div v-if="planType" class="field"><label class="f">Tervezett fog</label><input v-model.number="planTooth" class="inp" type="number" min="11" max="85" placeholder="pl. 36"></div>
       </div>
