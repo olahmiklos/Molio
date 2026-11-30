@@ -11,20 +11,25 @@ import { useDataStore } from '~/stores/data'
 import { useTreatmentStore } from '~/stores/treatment'
 import { useUiStore } from '~/stores/ui'
 import { useVoiceStore, type DictOpts, type DictResult, type DictDiag } from '~/stores/voice'
-import { TRAIN_SECTIONS } from '~/utils/dict/train'
+import { TRAIN_SECTIONS, facts, wrongTerms } from '~/utils/dict/train'
+import { buildVocab } from '~/utils/dict/vocab'
+import { buildCsv, catStats, methodSummary, type LabTrial } from '~/utils/labExport'
 import { PROMPT_STYLES, type PromptStyle } from '~/utils/dict/prompt'
-import { canonTokens, charAccuracy, uncertaintyStats, whisperVerdict, wordAccuracy, wordDiff } from '~/utils/dict/quality'
+import { canonTokens, charAccuracy, charRatio, overlapRatio, uncertaintyStats, whisperVerdict, wordAccuracy, wordDiff } from '~/utils/dict/quality'
 import { C_RUNS_DEFAULT, dataAccuracy, MERGE_METHODS, uncertainWords2 as uncertainWords, type MergeMethod } from '~/utils/v26'
 import { correctionPairs } from '~/utils/dict/learn'
-import { splitFogNumber } from '~/utils/dict/base'
+import { applyBase, splitFogNumber } from '~/utils/dict/base'
 import { norm } from '~/utils/dates'
 import { shortUA } from '~/utils/visit'
-import { buildInfo } from '~/utils/meta'
+import { APP_VERSION, buildInfo, SPEC } from '~/utils/meta'
 import { scrub } from '~/stores/dict'
 import DevDiag from './DevDiag.vue'
 
 const dict = useDictStore(), voice = useVoiceStore(), tx = useTreatmentStore(), ui = useUiStore()
 const dbTypes = computed(() => useDataStore().db.types)
+const labVocab = computed(() => { const db = useDataStore().db; return buildVocab({ items: db.items, types: db.types, statusDict: db.settings.statusDict }) })
+/** a betanítás mérésével azonos kategóriás kinyerés (fogszám, felszín, művelet, anyag, mennyiség) – javítások nélkül */
+const labCtx = () => { const db = useDataStore().db; return { items: db.items, types: db.types, vocab: labVocab.value } }
 onMounted(() => dict.init())
 onBeforeUnmount(() => { if (voice.recording) voice.stop() })
 const mode = ref<'sec' | 'own' | 'free'>('sec')
@@ -37,11 +42,8 @@ const planType = ref(''), planTooth = ref<number | null>(null)
 const promptFn = (st?: PromptStyle) => tx.promptText(st, planType.value ? { types: [planType.value], teeth: planTooth.value ? [planTooth.value] : [] } : undefined)
 const cur = ref('')
 
-interface Trial { id: string; at: string; ref: string; opts: DictOpts; text: string; whisper: string; browser: string; used: string; fallback: boolean; reason: string; accW: number | null; accB: number | null; accUsed: number | null; garbage: boolean; level: string; speech: number; peak: number; seconds: number; unc: string[]; uncStats: ReturnType<typeof uncertaintyStats> | null; rerun: boolean; segments: boolean; dataUsed?: number | null; plan?: string; pick?: string
-  /** v2.7 1. pont (B-023): a módszer kimenete és pontossága, a C futtatásai, tartalék lett volna / felülírta */
-  methodOut?: string; accMethod?: number | null; dataMethod?: number | null; runs?: string[]; wouldFallback?: boolean; overridden?: boolean
-  /** v2.7 2. pont (B-027): betűszintű pontosság (Whisper, böngésző, módszer, végső) és a szóhatár-javítás */
-  chW?: number | null; chB?: number | null; chMethod?: number | null; chUsed?: number | null; split?: string[] }
+/** egy labor-próba: a v2.7 3. pont szerinti exportmezők (LabTrial) + a képernyő mezői */
+interface Trial extends LabTrial { opts: DictOpts; runs?: string[]; unc: string[]; uncStats: ReturnType<typeof uncertaintyStats> | null; rerun: boolean; segments: boolean }
 const trials = ref<Trial[]>([])
 const last = computed(() => trials.value[0] || null)
 
@@ -51,13 +53,23 @@ function toTrial(r: DictResult, d: DictDiag | null, rerun: boolean): Trial {
   const b = r.browserFinal || r.live || ''
   const acc = (h: string) => (ref0 && h.trim() ? Math.round(wordAccuracy(ref0, h).ratio * 100) : null)
   const unc = uncertainWords(w, b)
+  const ctx = labCtx(), refF = ref0 ? facts(ref0, ctx) : null
+  const cs = (h: string | undefined) => (refF && h?.trim() ? catStats(refF, facts(h, ctx)) : null)
+  const csU = cs(r.text), csM = r.methodOut !== undefined ? cs(r.methodOut) : null
+  const vd = w ? whisperVerdict(w, b, r.seconds) : null
+  const pc = (x: number | null) => (x === null ? null : Math.round(x * 100))
   const ch = (h: string | undefined) => (ref0 && h?.trim() ? (() => { const x = charAccuracy(ref0, h); return x === null ? null : Math.round(x * 100) })() : null)
   return { id: Math.random().toString(36).slice(2, 9), at: new Date().toISOString(), ref: ref0, opts: { ...(d?.opts || o) }, text: r.text, whisper: w, browser: b, used: r.recognizer, fallback: r.fallback, reason: d?.fallbackReason || '', accW: acc(w), accB: acc(b), accUsed: acc(r.text),
     garbage: !!w && !whisperVerdict(w, b, r.seconds).usable, level: d?.audio?.level || 'ok', speech: d?.audio?.speechRatio ?? 0, peak: d?.audio?.peak ?? 0, seconds: r.seconds, unc, uncStats: ref0 && w ? uncertaintyStats(ref0, w, unc) : null, rerun, segments: !!d?.worker?.segments,
     dataUsed: ref0 && r.text.trim() ? (() => { const x = dataAccuracy(ref0, r.text); return x === null ? null : Math.round(x * 100) })() : null, plan: planType.value ? `${planType.value}${planTooth.value ? ' ' + planTooth.value : ''}` : '', pick: r.pick || d?.pick || '',
     methodOut: r.methodOut ?? '', accMethod: r.methodOut !== undefined ? acc(r.methodOut) : null, dataMethod: ref0 && r.methodOut?.trim() ? (() => { const x = dataAccuracy(ref0, r.methodOut!); return x === null ? null : Math.round(x * 100) })() : null,
     runs: r.runs || [], wouldFallback: !!r.wouldFallback, overridden: !!r.overridden,
-    chW: ch(w), chB: ch(b), chMethod: ch(r.methodOut), chUsed: ch(r.text), split: splitFogNumber(norm(r.text)).hits.map(h => `${h.from} → ${h.to}`) }
+    chW: ch(w), chB: ch(b), chMethod: ch(r.methodOut), chUsed: ch(r.text), split: splitFogNumber(norm(r.text)).hits.map(h => `${h.from} → ${h.to}`),
+    secNo: mode.value === 'sec' ? TRAIN_SECTIONS.findIndex(s => s.id === secId.value) + 1 : null, normalized: applyBase(norm(r.text)).text, garbageWhy: vd && !vd.usable ? vd.reason : '', fromBrowser: r.fromBrowser ?? null,
+    agreeWord: w && b ? pc(overlapRatio(w, b)) : null, agreeChar: w && b ? pc(charRatio(w, b)) : null,
+    wrongWords: ref0 && r.text.trim() ? wrongTerms(ref0, r.text).map(x => `${x.said} → ${x.heard}`) : [],
+    cats: csU?.byCat, catPct: csU?.pct ?? null, catPctMethod: csM?.pct ?? null,
+    device: typeof navigator !== 'undefined' ? shortUA(navigator.userAgent) : '', version: `demó ${APP_VERSION} · spec ${SPEC.version}`, commit: buildInfo().short, branch: buildInfo().branch, meta: r.meta }
 }
 async function record() {
   if (voice.recording) { voice.stop(); return }
@@ -101,9 +113,13 @@ const topWrong = computed(() => {
 })
 function exportData(kind: 'csv' | 'json') {
   const rows = all.value
-  const body = kind === 'json' ? JSON.stringify(rows, null, 1) : ['idő;beállítás;módszer;futtatások száma;tartalékra váltás;felolvasandó;whisper;whisper futtatások;böngésző;módszer kimenete;végső szöveg;használt;whisper %;böngésző %;módszer %;végső %;whisper betű %;böngésző betű %;módszer betű %;végső betű %;szóhatár-javítás;módszer fogászati adat %;fogászati adat %;értelmetlen;tartalék lett volna;tartalék felülírta;ok;választás oka;tervezett kezelés;hangerő;beszéd-arány'].concat(rows.map(t => [t.at, optTxt(t.opts), t.opts.method || 'A', (t.opts.method === 'C' || t.opts.method === 'BC') ? (t.runs?.length || t.opts.runs || '') : '', t.opts.fallback === false ? 'ki' : 'be', t.ref, t.whisper, (t.runs || []).join(' | '), t.browser, t.methodOut ?? '', t.text, t.used, t.accW ?? '', t.accB ?? '', t.accMethod ?? '', t.accUsed ?? '', t.chW ?? '', t.chB ?? '', t.chMethod ?? '', t.chUsed ?? '', (t.split || []).join(' | '), t.dataMethod ?? '', t.dataUsed ?? '', t.garbage ? 'igen' : 'nem', t.wouldFallback ? 'igen' : 'nem', t.overridden ? 'igen' : 'nem', t.reason, t.pick || '', t.plan || '', t.level, Math.round(t.speech * 100)].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'))).join('\n')
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([kind === 'csv' ? '﻿' + body : body], { type: kind === 'csv' ? 'text/csv' : 'application/json' })); a.download = `molio-proba-naplo.${kind}`; a.click()
+  // v2.7 3. pont (B-025): egyetlen széles CSV (egy sor = egy próba); a JSON a nyers adat
+  const body = kind === 'json' ? JSON.stringify(rows, null, 1) : buildCsv(rows)
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' })); a.download = `molio-proba-naplo.${kind}`; a.click()
 }
+/** v2.7 3. pont: módszerenkénti összesítő (átlag ± szórás), a v2.6 3. pont döntési feltételeivel */
+const methodRows = computed(() => methodSummary(all.value))
+const ms = (x: { mean: number | null; sd: number | null }, unit = '') => (x.mean === null ? '–' : `${x.mean}${unit} ± ${x.sd}`)
 /* a labor javaslatai a betanítás mintájára jóváhagyhatók (nem lesznek automatikusan tanult szabályok) */
 const props2 = computed(() => (last.value?.ref && last.value.whisper ? correctionPairs(last.value.whisper, last.value.ref).filter(([a, b]) => canonTokens(a).join() !== canonTokens(b).join()) : []))
 function approve(a: string, b: string) { dict.addPersonal(a, b, 'betanitas', 'whisper'); ui.toast(`Javítás jóváhagyva: „${a}” → „${b}”`) }
@@ -177,6 +193,11 @@ function approve(a: string, b: string) { dict.addPersonal(a, b, 'betanitas', 'wh
       <div class="scroll-x"><table class="t ss"><thead><tr><th>Beállítás</th><th>Próbák</th><th>Whisper</th><th>Böngésző</th><th>Végső</th><th>Fogászati adat</th><th>Értelmetlen Whisper</th><th>Tartalékra váltás</th><th class="hide-m">Bizonytalan: találat / lefedettség / arány</th></tr></thead>
         <tbody><tr v-for="r in summary" :key="r.k"><td class="small">{{ r.k }}</td><td>{{ r.n }}</td><td><b>{{ pctTxt(r.w) }}</b></td><td>{{ pctTxt(r.b) }}</td><td><b>{{ pctTxt(r.u) }}</b></td><td>{{ pctTxt(r.dat) }}</td><td>{{ r.garbage }}%</td><td>{{ r.fb }}</td><td class="small hide-m">{{ pctTxt(r.unc.p) }} / {{ pctTxt(r.unc.c) }} / {{ pctTxt(r.unc.share) }}</td></tr>
           <tr v-if="!summary.length"><td colspan="7" class="muted">Még nincs próba.</td></tr></tbody></table></div>
+      <h3 style="margin-top:14px">Módszerenkénti összesítő (v2.6 3. pont döntési feltételei)</h3>
+      <div class="scroll-x"><table class="t ss" data-test="labor-modszer-osszesito"><thead><tr><th>Módszer</th><th>Próbák</th><th>Pontosság (szó)</th><th>Betűszinten</th><th>Fogászati adat</th><th>Teljes idő</th><th>× az A-hoz</th><th>Keret / próba</th><th>Próba / nap az ingyenes keretből</th></tr></thead>
+        <tbody><tr v-for="r in methodRows" :key="r.method"><td><b>{{ r.method }}</b></td><td>{{ r.n }}</td><td>{{ ms(r.acc, '%') }}</td><td>{{ ms(r.ch, '%') }}</td><td :class="{ 'b-green': r.bestData }">{{ ms(r.data, '%') }}{{ r.bestData ? ' · legtöbb' : '' }}</td><td>{{ ms(r.ms, ' ms') }}</td><td :class="{ 'b-red': r.msOk === false }">{{ r.msVsA ?? '–' }}{{ r.msOk === false ? ' (> 1,5)' : '' }}</td><td>{{ ms(r.neurons) }}</td><td>{{ r.perDay ?? '–' }}</td></tr>
+          <tr v-if="!methodRows.length"><td colspan="9" class="muted">Még nincs próba.</td></tr></tbody></table></div>
+      <p class="small muted">A keret a Worker által könyvelt érték (hívásonként 55 neuron); a Workers AI hívásonként pontos neuron-értéket nem ad vissza – a pontos érték csak a Cloudflare felületén látszik.</p>
       <div v-if="topWrong.length" class="small" style="margin-top:8px"><b>Leggyakrabban rosszul felismert (Whisper):</b> {{ topWrong.map(([w, n]) => `${w} (${n})`).join(', ') }}</div>
     </div>
   </div>

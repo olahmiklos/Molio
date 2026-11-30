@@ -5,7 +5,7 @@
 // legfeljebb kb. 15 másodpercig, 3 alkalommal újrapróbálja, utána „A kapcsolat megszakadt – a diktálás nem készült el, mondja újra.”
 import { defineStore } from 'pinia'
 import { DICTATION_LIMIT_S, DEV_TOOLS } from '~/utils/meta'
-import { levelState, prepareAudio, summaryLevel, startCapture, toWav, type AudioStats, type Capture, type LevelState, type ResampleMode } from '~/utils/dict/audio'
+import { levelState, levelsDb, prepareAudio, summaryLevel, startCapture, toWav, type AudioStats, type Capture, type LevelState, type ResampleMode } from '~/utils/dict/audio'
 import { abbreviateUnits } from '~/utils/dict/quality'
 import { clampRuns, decideText, type MergeMethod } from '~/utils/v26'
 import type { PromptStyle } from '~/utils/dict/prompt'
@@ -19,7 +19,21 @@ export interface DictResult {
   /** a Whisper nyers szövege (a fejlesztői nézethez és a laborhoz), a böngésző élő és végső szövege */
   whisper?: string; browserFinal?: string
   /** v2.7 1. pont (B-023): a módszer kimenete, a C futtatásai, és hogy a tartalék lett volna / felülírta-e */
-  methodOut?: string; runs?: string[]; wouldFallback?: boolean; overridden?: boolean; pick?: string
+  methodOut?: string; runs?: string[]; wouldFallback?: boolean; overridden?: boolean; pick?: string; fromBrowser?: number | null
+  /** v2.7 3. pont (B-025): a labor-export mérési adatai */
+  meta?: LabMeta
+}
+/** egy Whisper-futtatás: szöveg, válaszidő (a kliens és a Worker szerint), a hívás azonosítója, gyorsítótárból jött-e */
+export interface RunInfo { text: string; ms: number; workerMs: number | null; call: string; cached: boolean }
+export interface LabMeta {
+  /** a felvétel ujjlenyomata (a nyers hang SHA-256-ja, 12 jegy) és időpontja – az újrafuttatások ugyanazt kapják */
+  recId: string; recAt: string
+  prepMs: number; totalMs: number
+  runs: RunInfo[]
+  /** a Worker által könyvelt keret-felhasználás (neuron); a Workers AI hívásonként pontos értéket nem ad → neuronsExact: false */
+  neurons: number; neuronsExact: boolean
+  model: string; prompt: string
+  levels: { speechDb: number | null; noiseDb: number | null; clipPct: number }
 }
 /** a próbabeállítások (v2.4 12. pont D: a Diktálás-laborban kapcsolhatók; a main ágon rögzítettek) */
 export interface DictOpts { noise: boolean; resample: ResampleMode; promptStyle: PromptStyle; vad: boolean; recognizer: 'whisper' | 'browser'; /** v2.6 3. pont: a két felismerő szövegének kezelése (A: jobbik, B: összefésülés, C: többszöri futtatás) – a laborban választható */ method?: MergeMethod; runs?: number; /** v2.7 1. pont: tartalékra váltás (alapból be; a laborban a méréshez alapból ki) */ fallback?: boolean }
@@ -60,6 +74,10 @@ export const NET_FAIL_MSG = 'A kapcsolat megszakadt – a diktálás nem készü
 export const OFFLINE_MSG = 'Nincs hálózati kapcsolat – a diktálás most nem érhető el. A kezelést kézzel is rögzítheti.'
 export const SWITCH_NOTE = 'Alap felismerés – a pontos felismerés most nem adott használható szöveget.'
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+/** v2.7 3. pont: a felvétel ujjlenyomata (a hang nem kerül a naplóba, csak ez) */
+async function fingerprint(x: Float32Array): Promise<string> {
+  try { const h = await crypto.subtle.digest('SHA-256', x.slice().buffer); return [...new Uint8Array(h)].slice(0, 6).map(b => b.toString(16).padStart(2, '0')).join('') } catch { return '' }
+}
 
 export const useVoiceStore = defineStore('voice', () => {
   const recording = ref(false)
@@ -99,6 +117,7 @@ export const useVoiceStore = defineStore('voice', () => {
   let lastWav: Uint8Array | null = null
   let lastRaw: { samples: Float32Array; rate: number } | null = null
   let lastSeconds = 0
+  let lastRecId = '', lastRecAt = '', lastPrepMs = 0, lastLevels: LabMeta['levels'] = { speechDb: null, noiseDb: null, clipPct: 0 }
   let micOnly = false
   let opts: DictOpts = { noise: true, resample: 'uj', promptStyle: 'mondat', vad: true, recognizer: 'whisper' }
 
@@ -210,6 +229,7 @@ export const useVoiceStore = defineStore('voice', () => {
   }
 
   async function finish(c: Capture, msg: string | undefined, done: StartCtx | null, t: Target | null) {
+    const tStop = Date.now()
     processing.value = true
     message.value = DEV_TOOLS ? 'Szöveg felismerése…' : 'Diktálás sikeres – feldolgozom az eredményt…'
     // a böngésző felismerőjének utolsó szavai a leállítás után érkeznek: rövid várakozás az összevetéshez
@@ -219,7 +239,9 @@ export const useVoiceStore = defineStore('voice', () => {
     try {
       const raw = await c.stop()
       lastRaw = raw
+      lastRecAt = new Date().toISOString(); lastRecId = DEV_TOOLS ? await fingerprint(raw.samples) : ''
       res = await processRaw(raw, done, d)
+      if (res.meta) res.meta.totalMs = Date.now() - tStop
     } catch (e) {
       d.error = String((e as Error)?.message || e)
       res = fallbackResult(lastSeconds, d, 'a felvétel feldolgozása nem sikerült')
@@ -234,6 +256,8 @@ export const useVoiceStore = defineStore('voice', () => {
   }
   /** a nyers felvétel előkészítése és felismertetése a beállítások szerint (a labor újrafuttatása is ezt használja) */
   async function processRaw(raw: { samples: Float32Array; rate: number }, done: StartCtx | null, d: DictDiag): Promise<DictResult> {
+    const tPrep = Date.now()
+    if (DEV_TOOLS) lastLevels = levelsDb(raw.samples, raw.rate)
     const { pcm, stats } = prepareAudio(raw.samples, raw.rate, { highpassHz: opts.noise ? 90 : 0, normalize: true, resample: opts.resample })
     lastSeconds = stats.seconds
     recLevel.value = summaryLevel(rmsAll, peakAll, stats)
@@ -243,6 +267,7 @@ export const useVoiceStore = defineStore('voice', () => {
       return { text: '', recognizer: 'none', live: live.value, seconds: stats.seconds, noSpeech: true, fallback: false, differs: false }
     }
     lastWav = toWav(pcm)
+    lastPrepMs = Date.now() - tPrep
     if (DEV_TOOLS) { try { if (lastWavUrl.value) URL.revokeObjectURL(lastWavUrl.value); lastWavUrl.value = URL.createObjectURL(new Blob([lastWav as unknown as BlobPart], { type: 'audio/wav' })) } catch { /* nincs URL API */ } }
     d.wav = { rate: 16000, channels: 1, bytes: lastWav.length, seconds: stats.seconds }
     const prompt = done?.prompt(opts.promptStyle) ?? ''
@@ -270,8 +295,12 @@ export const useVoiceStore = defineStore('voice', () => {
       d.attempts = attempt
       const ac = new AbortController(), to = setTimeout(() => ac.abort(), WORKER_TIMEOUT)
       try {
-        const r = await fetch('/api/diktalas/atiras', { method: 'POST', body: wav as unknown as BodyInit, signal: ac.signal, headers: { 'content-type': 'audio/wav', 'x-molio-prompt': encodeURIComponent(prompt), 'x-molio-device': dict.s.deviceId, 'x-molio-vad': opts.vad ? '1' : '0' } })
-        const j = await r.json().catch(() => null) as { ok?: boolean; text?: string; limited?: boolean; model?: string; error?: string; diag?: DictDiag['worker'] } | null
+        const tc = Date.now()
+        const r = await fetch('/api/diktalas/atiras', { method: 'POST', cache: 'no-store', body: wav as unknown as BodyInit, signal: ac.signal, headers: { 'content-type': 'audio/wav', 'x-molio-prompt': encodeURIComponent(prompt), 'x-molio-device': dict.s.deviceId, 'x-molio-vad': opts.vad ? '1' : '0' } })
+        type WResp = { ok?: boolean; text?: string; limited?: boolean; model?: string; error?: string; diag?: DictDiag['worker']; call?: string; neurons?: number; neuronsExact?: boolean }
+        const j = await r.json().catch(() => null) as WResp | null
+        const runInfo = (resp: Response, jj: WResp | null, t: number, txt: string): RunInfo => ({ text: txt, ms: Date.now() - t, workerMs: jj?.diag?.ms ?? null, call: jj?.call || '', cached: resp.headers.get('cf-cache-status') === 'HIT' })
+        const firstInfo = runInfo(r, j, tc, (j?.text || '').trim())
         d.worker = j?.diag
         if (!r.ok || !j?.ok) return fallbackResult(seconds, d, `a Worker hibát adott: ${j?.error || r.status}${j?.limited ? ' (kéréskorlát)' : ''}`)
         whisperOk.value = true; canRetry.value = false
@@ -281,14 +310,18 @@ export const useVoiceStore = defineStore('voice', () => {
         d.method = method
         // v2.6 3. pont C, v2.7 1. pont (B-024): ugyanaz a felvétel 2–5-ször (alapból 3) a Whisperre, minden futtatás külön hívás; a szövegek egyenként a naplóba
         const runs = [first]
+        const infos: RunInfo[] = [firstInfo]
+        let neurons = j.neurons ?? 0
         if (method === 'C' || method === 'BC') {
           const n = clampRuns(opts.runs)
           for (let k = 1; k < n; k++) {
+            const t2 = Date.now()
             try {
               const r2 = await fetch('/api/diktalas/atiras', { method: 'POST', cache: 'no-store', body: wav as unknown as BodyInit, headers: { 'content-type': 'audio/wav', 'x-molio-prompt': encodeURIComponent(prompt), 'x-molio-device': dict.s.deviceId, 'x-molio-vad': opts.vad ? '1' : '0' } })
-              const j2 = await r2.json().catch(() => null) as { ok?: boolean; text?: string } | null
-              runs.push(r2.ok && j2?.ok ? (j2.text || '').trim() : '')
-            } catch { runs.push('') /* a sikertelen futtatás üresként látszik a naplóban */ }
+              const j2 = await r2.json().catch(() => null) as WResp | null
+              const tx2 = r2.ok && j2?.ok ? (j2.text || '').trim() : ''
+              runs.push(tx2); infos.push(runInfo(r2, j2, t2, tx2)); neurons += j2?.neurons ?? 0
+            } catch { runs.push(''); infos.push({ text: '', ms: Date.now() - t2, workerMs: null, call: '', cached: false }) /* a sikertelen futtatás üresként látszik a naplóban */ }
           }
           d.runs = runs
         }
@@ -297,7 +330,10 @@ export const useVoiceStore = defineStore('voice', () => {
         const dec = decideText({ runs, browser: browserText, method, seconds, fallback: opts.fallback !== false })
         d.whisper = dec.whisper; d.model = j.model || ''; d.browserLive = lv; d.browserFinal = finalText.trim()
         d.ratio = dec.verdict.ratio; d.pick = dec.pick; d.methodOut = dec.methodOut; d.wouldFallback = dec.wouldFallback; d.overridden = dec.overridden
-        const extra = { whisper: dec.whisper, browserFinal: finalText.trim(), methodOut: dec.methodOut, runs: d.runs, wouldFallback: dec.wouldFallback, overridden: dec.overridden, pick: dec.pick }
+        // B-026: ugyanaz a hívás-azonosító kétszer = gyorsítótárból jött
+        infos.forEach((x, i) => { if (x.call && infos.findIndex(y => y.call === x.call) < i) x.cached = true })
+        const meta: LabMeta | undefined = DEV_TOOLS ? { recId: lastRecId, recAt: lastRecAt, prepMs: lastPrepMs, totalMs: Date.now() - tc + lastPrepMs, runs: infos, neurons, neuronsExact: j.neuronsExact === true, model: j.model || '', prompt, levels: lastLevels } : undefined
+        const extra = { meta, fromBrowser: dec.fromBrowser, whisper: dec.whisper, browserFinal: finalText.trim(), methodOut: dec.methodOut, runs: d.runs, wouldFallback: dec.wouldFallback, overridden: dec.overridden, pick: dec.pick }
         if (dec.recognizer === 'none') { d.used = 'none'; d.fallbackReason = dec.verdict.reason; return { text: '', recognizer: 'none', live: lv, seconds, noSpeech: true, fallback: false, differs: false, ...extra } }
         const fellBack = opts.fallback !== false && dec.wouldFallback
         used.value = dec.recognizer; d.used = dec.recognizer
@@ -333,8 +369,10 @@ export const useVoiceStore = defineStore('voice', () => {
     opts = { ...opts, ...o }
     processing.value = true
     const d = newDiag()
+    const t0 = Date.now()
     try {
       const res = await processRaw(lastRaw, { prompt }, d)
+      if (res.meta) res.meta.totalMs = Date.now() - t0
       return { res, diag: d }
     } finally { opts = keep; processing.value = false; diag.value = d }
   }

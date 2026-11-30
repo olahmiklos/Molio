@@ -120,6 +120,8 @@ export interface Decision {
   wouldFallback: boolean
   /** a tartalékra váltás ténylegesen felülírta a módszer kimenetét */
   overridden: boolean
+  /** B, B+C: hány szó jött a böngésző szövegéből */
+  fromBrowser: number | null
   text: string
   recognizer: 'whisper' | 'browser' | 'none'
   differs: boolean
@@ -135,27 +137,27 @@ export function decideText(o: { runs: string[]; browser: string; method: MergeMe
   const whisper = multi ? voteTexts(runs) : (runs[0] || '')
   const browser = (o.browser || '').trim()
   const verdict = whisperVerdict(whisper, browser, o.seconds)
-  let methodOut = whisper, pick = ''
+  let methodOut = whisper, pick = '', fromB: number | null = null
   const cInfo = () => { const ok = runs.filter(Boolean); const distinct = new Set(ok.map(t => canonTokens(t).join(' '))).size; return `${runs.length} futtatásból a többihez leginkább hasonló átirat (${distinct} különböző szöveg${ok.length < runs.length ? `, ${runs.length - ok.length} futtatás sikertelen` : ''})` }
   if (o.method === 'A') {
     if (browser) { const pk = pickText(whisper, browser, o.extra); methodOut = pk.use === 'browser' ? browser : whisper; pick = `A: ${pk.reason}` } else pick = 'A: a böngésző szövege nem áll rendelkezésre – a Whisperé'
   } else if (o.method === 'B') {
-    if (browser) { const m = mergeWordsInfo(whisper, browser, o.extra); methodOut = m.text; pick = `B: ${m.fromBrowser} szó a böngészőből, a többi a Whisperből` } else pick = 'B: a böngésző szövege nem áll rendelkezésre – nincs mit összefésülni'
+    if (browser) { const m = mergeWordsInfo(whisper, browser, o.extra); methodOut = m.text; fromB = m.fromBrowser; pick = `B: ${m.fromBrowser} szó a böngészőből, a többi a Whisperből` } else pick = 'B: a böngésző szövege nem áll rendelkezésre – nincs mit összefésülni'
   } else if (o.method === 'C') {
     pick = `C: ${cInfo()}`
   } else {
-    if (browser) { const m = mergeWordsInfo(whisper, browser, o.extra); methodOut = m.text; pick = `B+C: ${cInfo()}, összefésülve a böngészőével (${m.fromBrowser} szó a böngészőből)` } else pick = `B+C: ${cInfo()}; a böngésző szövege nem áll rendelkezésre`
+    if (browser) { const m = mergeWordsInfo(whisper, browser, o.extra); methodOut = m.text; fromB = m.fromBrowser; pick = `B+C: ${cInfo()}, összefésülve a böngészőével (${m.fromBrowser} szó a böngészőből)` } else pick = `B+C: ${cInfo()}; a böngésző szövege nem áll rendelkezésre`
   }
   const wouldFallback = !verdict.usable && !!browser
   pick += wouldFallback ? `; tartalék ${o.fallback ? 'lett' : 'lett volna'}: ${verdict.reason}` : `; tartalék nem kell (${verdict.reason})`
   if (o.fallback && wouldFallback) {
-    return { whisper, methodOut, pick, verdict, wouldFallback, overridden: methodOut.trim() !== browser, text: browser, recognizer: 'browser', differs: false }
+    return { whisper, methodOut, pick, fromBrowser: fromB, verdict, wouldFallback, overridden: methodOut.trim() !== browser, text: browser, recognizer: 'browser', differs: false }
   }
   const text = methodOut.trim()
-  if (!text) return { whisper, methodOut, pick, verdict, wouldFallback, overridden: false, text: '', recognizer: 'none', differs: false }
+  if (!text) return { whisper, methodOut, pick, fromBrowser: fromB, verdict, wouldFallback, overridden: false, text: '', recognizer: 'none', differs: false }
   const fromBrowser = text === browser && text !== whisper.trim()
   const differs = fromBrowser || (o.method === 'B' || o.method === 'BC' ? text !== whisper.trim() : verdict.ratio !== null && verdict.ratio < 0.75)
-  return { whisper, methodOut, pick, verdict, wouldFallback, overridden: false, text, recognizer: fromBrowser ? 'browser' : 'whisper', differs }
+  return { whisper, methodOut, pick, fromBrowser: fromB, verdict, wouldFallback, overridden: false, text, recognizer: fromBrowser ? 'browser' : 'whisper', differs }
 }
 
 /* ---------- 4. pont: tartalmi szűrés ---------- */

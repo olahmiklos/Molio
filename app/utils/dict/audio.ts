@@ -141,3 +141,16 @@ export async function startCapture(o: { noise: boolean; onLevel: (rms: number, p
   }
 }
 export const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s) }
+
+/** v2.7 3. pont (B-025): beszéd- és zajszint dB-ben (20 ms-os keretek RMS-e: a zaj a halkabb 10%, a beszéd a hangosabb 10% határa) és a torzítás (a ±0,99 fölötti minták aránya) – a nyers felvételen */
+export function levelsDb(samples: Float32Array, rate: number): { speechDb: number | null; noiseDb: number | null; clipPct: number } {
+  const f = Math.max(1, Math.round(rate * 0.02)), frames: number[] = []
+  let clip = 0
+  for (let i = 0; i < samples.length; i++) if (Math.abs(samples[i]!) >= 0.99) clip++
+  for (let i = 0; i + f <= samples.length; i += f) { let s = 0; for (let k = i; k < i + f; k++) s += samples[k]! * samples[k]!; frames.push(Math.sqrt(s / f)) }
+  if (!frames.length) return { speechDb: null, noiseDb: null, clipPct: 0 }
+  const db = (x: number) => Math.round(20 * Math.log10(Math.max(x, 1e-6)) * 10) / 10
+  const sorted = [...frames].sort((a, b) => a - b)
+  const at = (p: number) => sorted.at(Math.min(sorted.length - 1, Math.floor(p * sorted.length)))!
+  return { speechDb: db(at(0.9)), noiseDb: db(at(0.1)), clipPct: Math.round(clip / samples.length * 10000) / 100 }
+}

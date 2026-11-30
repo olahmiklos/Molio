@@ -150,7 +150,8 @@ async function transcribe(req: Request, env: Env): Promise<Response> {
     // v2.4 17. pont: ha a modell megbízhatósági adatot ad (szakaszonként / szavanként), a teszt ági labor megmutatja
     const segs = Array.isArray(out?.segments) ? out.segments.slice(0, 60).map((s: any) => ({ start: s.start, end: s.end, text: s.text, avg_logprob: s.avg_logprob, no_speech_prob: s.no_speech_prob, compression_ratio: s.compression_ratio, words: Array.isArray(s.words) ? s.words.slice(0, 80).map((w: any) => ({ word: w.word, probability: w.probability, start: w.start, end: w.end })) : undefined })) : undefined
     const info = out?.transcription_info ? { language: out.transcription_info.language, language_probability: out.transcription_info.language_probability, duration: out.transcription_info.duration, duration_after_vad: out.transcription_info.duration_after_vad } : undefined
-    return json({ ok: true, text: String(out?.text || '').trim(), model: 'Whisper large-v3-turbo', leftPct: leftPct(await quotaGet(env)),
+    // v2.7 1. és 3. pont (B-025, B-026): minden hívás saját azonosítót kap (így látszik, hogy külön futott, nem gyorsítótárból); a keret-felhasználás a Worker által könyvelt érték – a Workers AI pontos neuron-értéket hívásonként nem ad vissza
+    return json({ ok: true, text: String(out?.text || '').trim(), model: 'Whisper large-v3-turbo', leftPct: leftPct(await quotaGet(env)), call: crypto.randomUUID().slice(0, 8), neurons: COST.whisper, neuronsExact: false,
       diag: { ms: Date.now() - t0, bytes: buf.length, wav, vad, promptChars: prompt.length, segments: segs, info, keys: out && typeof out === 'object' ? Object.keys(out) : [] } })
   } catch (e) { return json({ ok: false, error: String((e as Error).message || e), diag: { ms: Date.now() - t0, bytes: buf.length, wav, vad, promptChars: prompt.length } }, 502) }
 }
@@ -239,7 +240,8 @@ async function learnGet(env: Env, host: string): Promise<Response> {
 async function trialSave(req: Request, env: Env): Promise<Response> {
   let body: unknown
   try { body = await req.json() } catch { return json({ ok: false }, 400) }
-  const s = JSON.stringify(body).slice(0, 20000)
+  const s = JSON.stringify(body)
+  if (s.length > 60000) return json({ ok: false, error: 'túl nagy próba' }, 413)
   const ok = await kvPut(env, `trial:${new Date().toISOString()}:${crypto.randomUUID().slice(0, 8)}`, s, KEEP_90)
   return json({ ok: true, stored: ok }, ok ? 200 : 202)
 }
