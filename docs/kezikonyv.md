@@ -434,6 +434,14 @@ A **Beállítások → Névjegy / Verzió** mutatja a program verzióját („De
 
 # Verziótörténet
 
+## 2.6
+
+- Pontosabb diktálás: a program a két felismerő közül azt a szöveget használja, amelyikből több fogászati adatot ért meg; a felismerő előre megkapja a mai tervezett kezelés, fog és anyagok nevét; fogszám előtt a „fok” „fog”-nak értendő.
+- Csak a rendeléshez kapcsolódó beszéd kerül feldolgozásra: a páciens panasza és az orvos tanácsa megmarad, a többi szakasz nem mentődik („N szakasz kiszűrve” jelzés).
+- A kezelési csomagból el nem hangzott anyag csak javaslat: „Hozzáadom” / „Mind hozzáadása”; ötszöri elvetés után „Ne javasold többé”.
+- Kezelési összefoglaló (tervezet) a jóváhagyott tételekből: panasz, lelet, elvégzett kezelés, anyagok, tanács, következő lépés; a szokásostól eltérő anyagfelhasználásra „✦ AI-javaslat” mondat (Elfogad · Átír · Töröl); a páciensnek csak kapcsolóval.
+- Hibajavítás: a hangerőjelzés a csendre nem ír „halk”-at (B-021); a „milliliter” és az „ml” azonos, a szövegben „ml” jelenik meg (B-022).
+
 ## 2.5
 
 - Hibajavítás (B-008): a main ágon az oldal nem frissül magától; az új verziót mindig a felugró ablak jelzi, újratöltés csak az OK után.

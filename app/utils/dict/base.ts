@@ -1,10 +1,10 @@
 // Diktálási alapszótár (spec v2.3, 4. pont): szleng / köznyelvi kifejezés → hivatalos elnevezés.
-// A táblázat sorai (SZ-001…SZ-131) betöltéskor szinonimaszabályokká válnak; a demóban mind a 131 sor működik, ellenőrzési állapot nélkül.
+// A táblázat sorai (SZ-001…SZ-132) betöltéskor szinonimaszabályokká válnak; a demóban mind a 132 sor működik, ellenőrzési állapot nélkül.
 import { norm } from '../dates'
 import { BASE_RAW } from './baseData'
 
 export interface BaseRow { id: string; cat: string; forms: string[]; official: string; code: string; note: string }
-export const BASE_VERSION = { version: 'v0.1', date: '2026. 11. 22.', rows: 131 }
+export const BASE_VERSION = { version: 'v0.2', date: '2026. 11. 30.', rows: 132 }
 
 export const BASE_ROWS: BaseRow[] = BASE_RAW.split('\n').map(l => {
   const [id, cat, forms, official, code, note] = l.split('|')
@@ -88,10 +88,14 @@ export function fuseTeeth(t: string): string {
 }
 
 export interface BaseHit { from: string; to: string }
+/** „fok” (ragozva: fokon, fokot, foknal) után fogszám: számjegyes FDI-szám (11–48, 51–85), tízes számnév, vagy „jobb / bal felső / alsó” */
+const FOK_RE = /(^|[^a-z0-9])fok(?:on|ot|nal|ra)?(\s+)(?=(?:[1-4][1-8]|[5-8][1-5])(?![0-9])|(?:tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan)|(?:jobb|bal)\s+(?:felso|also|fent|lent))/g
 /** az alapszótár szabályainak alkalmazása a (kisbetűs, ékezet nélküli) szövegen; visszaadja a változásokat is */
 export function applyBase(text: string): { text: string; hits: BaseHit[] } {
   const hits: BaseHit[] = []
   let t = ' ' + fuseTeeth(text) + ' '
+  // v2.6 10. pont (SZ-132): a böngésző felismerője a „fog”-ot fogszám előtt „fok”-nak hallja; csak fogszám (számjegy vagy számnév, pozíciónév) előtt javít
+  t = t.replace(FOK_RE, (_m, pre: string, sp: string) => { hits.push({ from: 'fok', to: 'fog' }); return pre + 'fog' + sp })
   const c = compile()
   t = t.replace(c.re, m => { const k = m.replace(/\s+/g, ' ').trim(), to = c.map.get(k); if (to === undefined) return m; hits.push({ from: k, to }); return to })
   return { text: t.trim(), hits }
@@ -111,5 +115,5 @@ export const FILLER_FORMS = new Set(BASE_ROWS.filter(r => r.cat === 'Tölteléks
 /** a szótár sora átírást végez-e (az értelmezőben ismert alakra képezi), vagy csak „ismert kifejezés” (a demó katalógusában nincs hozzá tétel) */
 export function rowActive(r: BaseRow): boolean {
   const m = new Map(baseRules())
-  return r.forms.some(f => m.has(norm(f).replace(/-/g, ' ').replace(/\s+/g, ' ').trim())) || ['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8'].includes(r.code) || r.cat === 'Töltelékszó' || r.cat === 'Mennyiség' || r.cat === 'Javaslat-jelző' || r.id === 'SZ-005' || /^SZ-00[1-4]$/.test(r.id)
+  return r.forms.some(f => m.has(norm(f).replace(/-/g, ' ').replace(/\s+/g, ' ').trim())) || ['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8'].includes(r.code) || r.cat === 'Töltelékszó' || r.cat === 'Mennyiség' || r.cat === 'Javaslat-jelző' || r.id === 'SZ-005' || r.id === 'SZ-132' || /^SZ-00[1-4]$/.test(r.id)
 }

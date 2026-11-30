@@ -180,6 +180,29 @@ async function interpret(req: Request, env: Env): Promise<Response> {
   } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }, 502) }
 }
 
+/* ---------- v2.6 8. pont: az eltérés-mondatok megfogalmazása az összefoglalóba (csak a rögzített adatokból, óvatosan, diagnózis nélkül) ---------- */
+const SUM_SYSTEM = 'Fogorvosi kezelési összefoglaló magyar nyelvű, szakmailag óvatos mondatait írod. Minden megadott tényből EGY rövid mondatot írj. Csak a megadott tényt használd, ne találj ki adatot, ne állíts diagnózist; ha következtetés, azt lehetőségként fogalmazd („lehetett”, „utalhat”). Válasz: JSON objektum, kulcs = a tény azonosítója, érték = a mondat.'
+async function summarize(req: Request, env: Env): Promise<Response> {
+  let body: { facts?: { id: string; text: string }[] }
+  try { body = await req.json() } catch { return json({ ok: false, error: 'hibás kérés' }, 400) }
+  const facts = (body.facts || []).filter(f => f && typeof f.id === 'string' && typeof f.text === 'string').slice(0, 8).map(f => ({ id: f.id.slice(0, 40), text: f.text.slice(0, 300) }))
+  if (!facts.length) return json({ ok: false, error: 'nincs tény' }, 400)
+  const used = await quotaGet(env)
+  if (used !== null && used >= DAILY_NEURONS) return json({ ok: false, error: 'a mai AI-keret elfogyott', exhausted: true }, 429)
+  const model = env.AI_MODEL || DEFAULT_LLM
+  try {
+    const out = await withTimeout(env.AI.run(model, { messages: [{ role: 'system', content: SUM_SYSTEM }, { role: 'user', content: JSON.stringify(facts) }], max_tokens: 400, temperature: 0, response_format: { type: 'json_object' } }), 10_000)
+    await quotaAdd(env, COST.llm)
+    const raw = typeof out?.response === 'string' ? out.response : JSON.stringify(out?.response ?? out)
+    const m = raw.match(/\{[\s\S]*\}/)
+    const parsed = m ? JSON.parse(m[0]) as Record<string, unknown> : null
+    if (!parsed) return json({ ok: false, error: 'a modell válasza nem értelmezhető' }, 502)
+    const lines: Record<string, string> = {}
+    facts.forEach(f => { const v = parsed[f.id]; if (typeof v === 'string' && v.trim()) lines[f.id] = v.trim().slice(0, 240) })
+    return json({ ok: true, model, lines })
+  } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }, 502) }
+}
+
 async function logEntries(req: Request, env: Env): Promise<Response> {
   let body: { device?: string; entries?: unknown[] }
   try { body = await req.json() } catch { return json({ ok: false }, 400) }
@@ -292,6 +315,10 @@ export default {
     if (p === '/api/diktalas/naplo') return logEntries(req, env)
     if (p === '/api/diktalas/tanult-javitas') return learnSave(req, env, host)
     if (p === '/api/diktalas/proba') return test ? trialSave(req, env) : json({ ok: false, error: 'ismeretlen végpont' }, 404)
+    if (p === '/api/osszefoglalo/javaslat') {
+      if (!(await rateLimit(env, device))) return json({ ok: false, error: 'eszközönként legfeljebb 60 kérés / óra', limited: true }, 429)
+      return summarize(req, env)
+    }
     if (p === '/api/diktalas/atiras' || p === '/api/diktalas/ertelmezes') {
       if (!(await rateLimit(env, device))) return json({ ok: false, error: 'eszközönként legfeljebb 60 kérés / óra', limited: true }, 429)
       return p.endsWith('atiras') ? transcribe(req, env) : interpret(req, env)

@@ -1,15 +1,15 @@
 // A program verziója és a specifikáció, amely alapján készült
 declare const __MOLIO_BUILD__: { commit: string; branch: string; builtAt: string } | undefined
 
-export const APP_VERSION = '2.5.0'
-/** a verziójelzés alapja: demó v2.5, a specifikáció v2.5 alapján */
-export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.5'
+export const APP_VERSION = '2.6.0'
+/** a verziójelzés alapja: demó v2.6, a specifikáció v2.6 alapján */
+export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.6'
 export const SPEC = {
-  title: 'Molio_fogorvosi_szoftver_specifikacio_v2.5',
+  title: 'Molio_fogorvosi_szoftver_specifikacio_v2.6',
   name: 'Molio — Fogorvosi Szoftver — Funkcionális Specifikáció',
-  version: 'v2.5',
+  version: 'v2.6',
   /** a specifikáció utolsó módosítása */
-  date: '2026. november 26.',
+  date: '2026. november 30.',
 }
 
 /** a buildkor (nuxt.config.ts) a ténylegesen fordított kódból kerül be: build ideje, ág és commit; nem kézzel írt szöveg */

@@ -15,7 +15,7 @@ const P = (t: string, picks: Record<string, string> = {}) => preprocess(t, { voc
 const A = (t: string) => analyze(P(t).text, st)
 
 describe('alapszótár', () => {
-  it('131 sor', () => expect(BASE_ROWS.length).toBe(131))
+  it('132 sor (v2.6: SZ-132)', () => expect(BASE_ROWS.length).toBe(132))
   it('szleng → hivatalos', () => {
     expect(A('harminc hat os fog extrakció').teeth).toEqual([36])
     expect(A('jobb fent hatos, kihúztam').teeth).toEqual([16])

@@ -284,6 +284,8 @@ export interface TreatmentRecord {
   editLog?: { at: string; by: string; note: string }[]
   /** v2.4 8. pont: a tervezett, de szándékosan el nem végzett tételek („Nem történt meg”) – a következő alkalom „következő lépése” */
   notDone?: { tooth: number | null; typeId: string; note: string }[]
+  /** v2.6 8. pont: a véglegesített kezelési összefoglaló (az orvos jóváhagyásával, jelölés nélkül); hány eltérés-mondat került bele; a laikus változatba bekerült-e */
+  summary?: { text: string; aiLines: number; layDev: boolean }
 }
 
 export interface PatientInfo {

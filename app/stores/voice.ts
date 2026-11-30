@@ -7,6 +7,7 @@ import { defineStore } from 'pinia'
 import { DICTATION_LIMIT_S, DEV_TOOLS } from '~/utils/meta'
 import { levelState, prepareAudio, summaryLevel, startCapture, toWav, type AudioStats, type Capture, type LevelState, type ResampleMode } from '~/utils/dict/audio'
 import { abbreviateUnits, whisperVerdict } from '~/utils/dict/quality'
+import { mergeWords, pickText, voteTexts, type MergeMethod } from '~/utils/v26'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { useDictStore } from './dict'
 
@@ -19,7 +20,7 @@ export interface DictResult {
   whisper?: string; browserFinal?: string
 }
 /** a próbabeállítások (v2.4 12. pont D: a Diktálás-laborban kapcsolhatók; a main ágon rögzítettek) */
-export interface DictOpts { noise: boolean; resample: ResampleMode; promptStyle: PromptStyle; vad: boolean; recognizer: 'whisper' | 'browser' }
+export interface DictOpts { noise: boolean; resample: ResampleMode; promptStyle: PromptStyle; vad: boolean; recognizer: 'whisper' | 'browser'; /** v2.6 3. pont: a két felismerő szövegének kezelése (A: jobbik, B: összefésülés, C: többszöri futtatás) – a laborban választható */ method?: MergeMethod; runs?: number }
 export interface StartCtx { prompt: (style?: PromptStyle) => string; onDone?: (r: DictResult) => void; opts?: Partial<DictOpts> }
 /** a fejlesztői diagnosztika (v2.4 4. és 12. pont D): hang, felismerők, döntések – a teszt ágon jelenik meg */
 export interface DictDiag {
@@ -30,6 +31,10 @@ export interface DictDiag {
   worker?: { ms?: number; bytes?: number; wav?: { ok: boolean; rate: number; channels: number; bits: number; dataBytes: number; seconds: number; headerMatches: boolean; note: string }; vad?: boolean; promptChars?: number; segments?: unknown[]; info?: unknown; keys?: string[] }
   prompt: string
   whisper: string
+  /** v2.6 1. és 3. pont: a használt módszer, a választás oka, a többszöri futtatás szövegei */
+  method?: MergeMethod
+  pick?: string
+  runs?: string[]
   browserLive: string
   browserFinal: string
   used: 'whisper' | 'browser' | 'none'
@@ -264,7 +269,22 @@ export const useVoiceStore = defineStore('voice', () => {
         d.worker = j?.diag
         if (!r.ok || !j?.ok) return fallbackResult(seconds, d, `a Worker hibát adott: ${j?.error || r.status}${j?.limited ? ' (kéréskorlát)' : ''}`)
         whisperOk.value = true; canRetry.value = false
-        const text = (j.text || '').trim(), lv = live.value
+        let text = (j.text || '').trim()
+        const lv = live.value
+        const method: MergeMethod = opts.method || 'A'
+        d.method = method
+        // v2.6 3. pont C: ugyanaz a felvétel többször a Whisperre, a többségi változat marad (csak a laborban választható)
+        if ((method === 'C' || method === 'BC') && (opts.runs || 1) > 1) {
+          const all = [text]
+          for (let k = 1; k < Math.min(3, opts.runs || 1); k++) {
+            try {
+              const r2 = await fetch('/api/diktalas/atiras', { method: 'POST', body: wav as unknown as BodyInit, headers: { 'content-type': 'audio/wav', 'x-molio-prompt': encodeURIComponent(prompt), 'x-molio-device': dict.s.deviceId, 'x-molio-vad': opts.vad ? '1' : '0' } })
+              const j2 = await r2.json().catch(() => null) as { ok?: boolean; text?: string } | null
+              if (r2.ok && j2?.ok && j2.text) all.push(j2.text.trim())
+            } catch { /* a többi futtatás nem kötelező */ }
+          }
+          d.runs = all; text = voteTexts(all) || text
+        }
         d.whisper = text; d.model = j.model || ''; d.browserLive = lv; d.browserFinal = finalText.trim()
         // v2.4 5. pont: értelmetlen Whisper-szöveg → automatikus váltás a böngésző szövegére (a végleges szöveg mindig egy felismerő szövege)
         const browserText = (finalText.trim() || lv).trim()
@@ -276,6 +296,19 @@ export const useVoiceStore = defineStore('voice', () => {
           return { text: browserText, recognizer: 'browser', live: lv, seconds, noSpeech: false, fallback: true, differs: false, whisper: text, browserFinal: finalText.trim() }
         }
         if (!v.usable && !text) { d.fallbackReason = v.reason; return { text: '', recognizer: 'none', live: lv, seconds, noSpeech: true, fallback: false, differs: false, whisper: text } }
+        // v2.6 3. pont B: szavankénti összefésülés; különben (A, alap) 1. pont 2. alpont: az a szöveg, amelyből több fogászati adat érthető
+        if (browserText && (method === 'B' || method === 'BC')) {
+          const merged = mergeWords(text, browserText)
+          d.pick = 'szavankénti összefésülés (B)'
+          used.value = 'whisper'; fallbackNote.value = ''; d.used = 'whisper'; d.fallbackReason = v.reason
+          return { text: merged, recognizer: 'whisper', live: lv, seconds, noSpeech: false, fallback: false, differs: merged !== text, whisper: text, browserFinal: finalText.trim() }
+        }
+        const pk = browserText ? pickText(text, browserText) : null
+        if (pk) d.pick = pk.reason
+        if (pk?.use === 'browser') {
+          used.value = 'browser'; fallbackNote.value = ''; d.used = 'browser'; d.fallbackReason = pk.reason
+          return { text: browserText, recognizer: 'browser', live: lv, seconds, noSpeech: false, fallback: false, differs: true, whisper: text, browserFinal: finalText.trim() }
+        }
         used.value = 'whisper'; fallbackNote.value = ''; d.used = 'whisper'; d.fallbackReason = v.reason
         const differs = v.ratio !== null && v.ratio < 0.75
         return { text, recognizer: 'whisper', live: lv, seconds, noSpeech: false, fallback: false, differs, whisper: text, browserFinal: finalText.trim() }

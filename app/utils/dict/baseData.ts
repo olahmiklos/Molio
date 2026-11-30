@@ -131,4 +131,5 @@ SZ-127|Hangfelismerési tévesztés|extra kció; extrakciót; extra hálás|extr
 SZ-128|Töltelékszó|kérek; kérem; használtam; ment; elment; felhasználtam; tettem bele; ráment|(figyelmen kívül hagyandó)|-|A szám és az anyagnév között megengedett (v2.1 3. pont).
 SZ-129|Töltelékszó|izé; öö; hát; szóval; na; akkor|(figyelmen kívül hagyandó)|-|
 SZ-130|Javaslat-jelző|szükséges; kell; javasolt; javaslom; kellene; meg kell csinálni|Javasolt (még nem elvégzett) tétel|JAVASOLT|v2.1 12. pont: „tömés szükséges” = javasolt, „betömtem” = elvégzett.
-SZ-131|Javaslat-jelző|két héten belül; egy hónapon belül; mielőbb; sürgős; ráér|Sürgősség / határidő|SURGOSSEG|Sürgős / ajánlott / ráér, illetve határidő a javasolt tételhez.`
+SZ-131|Javaslat-jelző|két héten belül; egy hónapon belül; mielőbb; sürgős; ráér|Sürgősség / határidő|SURGOSSEG|Sürgős / ajánlott / ráér, illetve határidő a javasolt tételhez.
+SZ-132|Hangfelismerési tévesztés|[fok + fogszám]; fok 36; fokon 36|fog|FOG|⚠ csak fogszám előtt (v2.6 10. pont): „37 fok”, „90 fokos” változatlan.`

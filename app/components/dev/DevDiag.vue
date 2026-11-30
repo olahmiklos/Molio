@@ -7,9 +7,9 @@ import { useVoiceStore } from '~/stores/voice'
 import { useDictStore } from '~/stores/dict'
 import { useUiStore } from '~/stores/ui'
 import { buildInfo, VERSION_LINE } from '~/utils/meta'
-import { uncertainWords } from '~/utils/dict/quality'
+import { uncertainWords2 as uncertainWords } from '~/utils/v26'
 
-const props = defineProps<{ extra?: Record<string, unknown>; title?: string; pipe?: { steps: { kind: string; from: string; to: string }[]; text: string; cleaned: string; filteredOut: string[] } | null; interp?: Record<string, unknown> | null }>()
+const props = defineProps<{ extra?: Record<string, unknown>; title?: string; pipe?: { steps: { kind: string; from: string; to: string }[]; text: string; cleaned: string; filteredOut: string[]; contentRemoved?: string[] } | null; interp?: Record<string, unknown> | null }>()
 const voice = useVoiceStore(), dict = useDictStore(), ui = useUiStore()
 const d = computed(() => voice.diag)
 const b = buildInfo()
@@ -26,13 +26,14 @@ const report = computed(() => {
     if (x.worker?.wav) L.push(`A Worker szerint: ${x.worker.wav.rate} Hz, ${x.worker.wav.channels} csatorna, ${x.worker.wav.bits} bit, ${x.worker.wav.seconds.toFixed(2)} s – fejléc = tényleges adat: ${x.worker.wav.headerMatches ? 'igen' : 'NEM'}${x.worker.wav.note ? ' (' + x.worker.wav.note + ')' : ''}`)
     L.push(`Válaszidő: ${x.worker?.ms ?? '–'} ms · próbálkozás: ${x.attempts} · modell: ${x.model || '–'} · használt: ${x.used}`)
     L.push(`Nyers Whisper: ${x.whisper || '–'}`, `Böngésző (élő): ${x.browserLive || '–'}`, `Böngésző (végső): ${x.browserFinal || '–'}`, `Egyezés (Whisper ↔ böngésző): ${pct(x.ratio)} · döntés: ${x.fallbackReason || '–'}`)
+    if (x.method || x.pick) L.push(`Módszer (v2.6 3. pont): ${x.method || 'A'} · választás oka (1. pont 2.): ${x.pick || '–'}${x.runs?.length ? ' · futtatások: ' + x.runs.map((t, i) => `[${i + 1}] ${t}`).join(' | ') : ''}`)
     if (unc.value.length) L.push(`Eltérő szavak (bizonytalan, csak mérés): ${unc.value.join(', ')}`)
     L.push(`Szakszó-szöveg (${x.prompt.length} karakter): ${x.prompt || '–'}`)
     if (x.worker?.keys?.length) L.push(`A modell válaszának mezői: ${x.worker.keys.join(', ')}${x.worker.segments ? ' (szakaszonkénti adat érkezett)' : ''}`)
     if (x.error) L.push(`Hiba: ${x.error}`)
   } else L.push('Még nincs felvétel ebben a munkamenetben.')
   if (props.pipe) {
-    L.push('-- Feldolgozási lánc --', `Kiszűrve: ${props.pipe.filteredOut.join(' · ') || '–'}`)
+    L.push('-- Feldolgozási lánc --', `Kiszűrve: ${props.pipe.filteredOut.join(' · ') || '–'}`, `Nem rendeléshez kapcsolódó szakaszok (v2.6 4. pont, csak teszt ág, nem mentődik): ${props.pipe.contentRemoved?.join(' · ') || '–'}`)
     props.pipe.steps.forEach(s => L.push(`  [${s.kind}] ${s.from}${s.to ? ' → ' + s.to : ''}`))
     L.push(`Értelmezett szöveg: ${props.pipe.text}`)
   }

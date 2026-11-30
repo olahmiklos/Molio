@@ -59,7 +59,10 @@ const SAMPLES = [
 const STATUS_SAMPLE = '18-as és 28-as hiányzik, 16-os korona, 36-os tömött, 46-os gyökérkezelt és koronás, 13-tól 23-ig ép, a többi ép.'
 const STATUS_SAMPLE_PRIMARY = '55-ös szuvas, 64-es tömött, jobb alsó római négyes tömött, a többi ép.'
 
-const open = reactive({ dict: true, type: true, stc: true, sug: true, mats: true, att: false, sum: false, status: true, ster: false, consent: false })
+const open = reactive({ dict: true, type: true, stc: true, sug: true, mats: true, att: false, sum: false, status: true, ster: false, consent: false, ksum: false })
+/* v2.6 8. pont: az összefoglaló szerkesztése; megnyitáskor az AI megfogalmazza az eltérés-mondatokat (ha az AI-értelmezés be van kapcsolva) */
+const sumEditing = ref(''), sumDraft = ref('')
+function onSumToggle(o: boolean) { open.ksum = o; if (o && tx.sumDevs.length && s.value && (!s.value.sumAi || s.value.sumAi.state === 'err')) void tx.runSumAi() }
 const dtText = computed({ get: () => s.value?.text || '', set: v => tx.setText(v) })
 const stText = computed({ get: () => s.value?.statusText || '', set: v => tx.setStatusText(v) })
 
@@ -261,6 +264,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             </select>
           </div>
           <textarea v-model="dtText" class="dt" placeholder="Pl.: 36-os fog, meziális és rágófelszíni kompozit tömés. Érzéstelenítés két ampullával, kérek öt tampont…" />
+          <div v-if="tx.pipe.contentRemoved.length" class="small muted" style="margin-top:6px" data-test="kiszurve">{{ tx.pipe.contentRemoved.length }} szakasz kiszűrve (nem rendeléshez kapcsolódó). Ha valami kimaradt, a „Nem ezt mondtam” gombbal vagy kézzel pótolhatod.</div>
           <div v-if="tx.parsed.orphanSurfaces.length && !s.teeth.length" class="warn" style="margin-top:8px">Felszín hangzott el ({{ tx.parsed.orphanSurfaces.join(', ') }}), de fog nem – jelöld ki a fogat.</div>
           <DictReview />
         </div>
@@ -331,6 +335,10 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <details class="grp" :class="{ flag: tx.toReview }" :open="open.mats" @toggle="open.mats = ($event.target as HTMLDetailsElement).open">
         <summary><span class="gi" style="background:var(--teal)"><AppIcon name="box" :size="18" /></span><span class="gt">Felhasznált anyagok</span><span class="gs">{{ matSum }}</span><span v-if="tx.toReview" class="flagdot">{{ tx.toReview }}</span><span class="chev">▾</span></summary>
         <div class="gb">
+          <div v-if="tx.pkgSug.length" class="hint row" style="gap:8px" data-test="csomag-javaslat">
+            <span>A csomagból nem hangzott el: <b>{{ tx.pkgSug.map(r => db.items.find(i => i.id === r.id)?.name.split(' (')[0]).join(', ') }}</b> – csak javaslat, hozzáadás nélkül nem vonódik le.</span>
+            <button v-if="tx.pkgSug.length > 1" class="btn sm" type="button" data-test="mind-hozzaadasa" @click="tx.addAllPkg()">Mind hozzáadása</button>
+          </div>
           <div class="scroll-x">
             <table class="t ss">
               <thead><tr><th style="width:30px" /><th>Anyag</th><th class="hide-m">Csomag szerint</th><th class="hide-m">Diktálás alapján</th><th>Mennyiség</th><th>Jelzés</th></tr></thead>
@@ -352,6 +360,11 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                         <span class="badge b-yellow" :title="r.st === 'diff' ? `csomag: ${r.pk}` : 'Csak a diktálásban hangzott el'">⚠ ellenőrizendő</span>
                         <button class="btn sm" style="margin-left:4px" @click="tx.confirmRow(r.id)">Megerősítem</button>
                       </template>
+                    </template>
+                    <template v-else-if="r.sug">
+                      <span class="badge b-gray" title="A kezelési csomagban szerepel, de nem hangzott el">nem hangzott el</span>
+                      <button class="btn sm" style="margin-left:4px" type="button" data-test="hozzaadom" @click="tx.addPkg(r.id)">Hozzáadom</button>
+                      <button v-if="tx.pkgOfferMute(r.id)" class="btn sm ghost" style="margin-left:4px" type="button" title="Ezt a javaslatot már 5-ször elvetetted ennél a kezelésnél" @click="tx.mutePkg(r.id)">Ne javasold többé</button>
                     </template>
                     <span v-else-if="r.st === 'pkg'" class="badge b-gray">csomag</span>
                     <span v-else-if="r.st === 'macro'" class="badge b-gray">rövidítésből: {{ r.macro }}</span>
@@ -455,6 +468,29 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         </div>
       </details>
 
+      <!-- v2.6 8. pont: kötött szerkezetű kezelési összefoglaló (tervezet) -->
+      <details v-if="tx.summaryLines.length" class="grp" :class="{ flag: tx.summaryLines.some(l => l.ai) }" :open="open.ksum" @toggle="onSumToggle(($event.target as HTMLDetailsElement).open)" data-test="kezelesi-osszefoglalo">
+        <summary><span class="gi" style="background:var(--blue)"><AppIcon name="sparkle" :size="18" /></span><span class="gt">Kezelési összefoglaló (tervezet)</span><span class="gs">{{ tx.summaryLines.some(l => l.ai) ? '✦ AI-javaslat – ellenőrizd' : 'a jóváhagyott tételekből' }}</span><span class="chev">▾</span></summary>
+        <div class="gb">
+          <div class="small muted" style="margin-bottom:6px">A váz a jóváhagyott tételekből készül, mindig ugyanabban a sorrendben. A „✦ AI-javaslat” sorok a szokásostól eltérő anyagfelhasználásból készültek: elfogadhatod, átírhatod vagy törölheted. A mentéskor a jelölés eltűnik, a szöveg a kartonra kerül.</div>
+          <div v-for="l in tx.summaryLines" :key="l.id" class="sum-line" :class="{ ai: l.ai }">
+            <span class="small muted sum-sec">{{ l.section }}</span>
+            <template v-if="sumEditing === l.id">
+              <input v-model="sumDraft" class="inp" style="flex:1" @keydown.enter="tx.sumAct(l.id, 'edit', sumDraft); sumEditing = ''">
+              <button class="btn sm" type="button" @click="tx.sumAct(l.id, 'edit', sumDraft); sumEditing = ''">Kész</button>
+            </template>
+            <template v-else>
+              <span style="flex:1"><span v-if="l.ai" class="badge b-yellow">✦ AI-javaslat</span> {{ l.text }}</span>
+              <button v-if="l.ai" class="btn sm" type="button" data-test="osszefoglalo-elfogad" @click="tx.sumAct(l.id, 'ok')">Elfogad</button>
+              <button class="btn sm ghost" type="button" @click="sumEditing = l.id; sumDraft = l.text">Átír</button>
+              <button class="btn sm ghost" type="button" @click="tx.sumAct(l.id, 'del')">Töröl</button>
+            </template>
+          </div>
+          <label class="switch" style="margin-top:8px" :class="{ on: s.sumLayDev }" @click.prevent="tx.setSumLayDev(!s.sumLayDev)"><i />Az eltérés-mondatok a páciensnek küldött változatba is kerüljenek</label>
+          <div v-if="s.sumAi?.state === 'run'" class="small muted">AI-megfogalmazás folyamatban…</div>
+        </div>
+      </details>
+
       <!-- betegösszefoglaló -->
       <details class="grp" :open="open.sum" @toggle="open.sum = ($event.target as HTMLDetailsElement).open">
         <summary><span class="gi" style="background:var(--purple)"><AppIcon name="sparkle" :size="18" /></span><span class="gt">Betegösszefoglaló</span><span class="gs">{{ p.healthWarning ? '⚕ ' + p.healthWarning : 'gyors kivonat a kartonból' }}</span><span class="chev">▾</span></summary>
@@ -473,3 +509,9 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
     </template>
   </div>
 </template>
+
+<style scoped>
+.sum-line { display: flex; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px solid #eef1f3; flex-wrap: wrap }
+.sum-line.ai { background: #fffaf0 }
+.sum-sec { width: 150px; flex: none }
+</style>

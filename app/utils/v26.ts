@@ -1,0 +1,201 @@
+// Spec v2.6 – tiszta függvények (tesztelhetők):
+// 1/2. pont: választás a két felismerő között a megértett fogászati adat alapján;
+// 3. pont: szavankénti összefésülés (B) és többszöri futtatás többségi eredménye (C) – a laborban mérhető;
+// 4. pont: tartalmi szűrés (csak a rendeléshez kapcsolódó szakaszok; panasz és tanács megmarad);
+// 6. pont: el nem hangzott csomag-anyag felajánlása;
+// 8. pont: kötött szerkezetű kezelési összefoglaló és az eltérések (szabályalapú) felismerése;
+// 9. pont: bizonytalan szavak – csak a fogászati adatban eltérő vagy ismeretlen szó.
+import { norm } from './dates'
+import { applyBase, baseRules, baseWords } from './dict/base'
+import { canonTokens, sameWord } from './dict/quality'
+
+/* ---------- közös: fogászati szavak ---------- */
+const SURF = new Set(['mezialis', 'mesialis', 'disztalis', 'distalis', 'okkluzalis', 'occlusalis', 'incizalis', 'incisalis', 'vesztibularis', 'bukkalis', 'buccalis', 'labialis', 'lingualis', 'palatinalis', 'mo', 'mod', 'do', 'mid', 'nyaki'])
+const CORE = ['fog', 'fogon', 'fogat', 'tejfog', 'jobb', 'bal', 'felso', 'also', 'fent', 'lent', 'tomes', 'tomtem', 'tomott', 'kompozit', 'extrakcio', 'gyokerkezeles', 'kontroll', 'fogko', 'fogkoeltavolitas', 'polirozas', 'polirpaszta', 'ampulla', 'injekcio', 'szuri', 'erzestelenites', 'tampon', 'gez', 'gezlap', 'korona', 'hid', 'implantatum', 'szuvas', 'hianyzik', 'varrat', 'lenyomat', 'bond', 'savazo', 'guttapercha', 'kofferdam', 'trepanalas', 'preparalas', 'szalszedes', 'ml', 'db', 'adag', 'darab']
+let known: Set<string> | null = null
+/** a program által ismert fogászati szavak (alapszótár, kanonikus alakok, felszínek) */
+export function dentalWords(): Set<string> {
+  if (known) return known
+  const s = new Set<string>(CORE)
+  SURF.forEach(w => s.add(w))
+  baseRules().forEach(([a, b]) => { a.split(' ').forEach(w => w.length >= 3 && s.add(w)); b.split(' ').forEach(w => w.length >= 3 && s.add(w)) })
+  baseWords().forEach(b => s.add(b.word))
+  known = s
+  return s
+}
+const isTooth = (k: string) => /^([1-4][1-8]|[5-8][1-5])$/.test(k)
+const isDentalWord = (k: string, extra?: (w: string) => boolean) => {
+  if (k.length < 2) return false
+  const D = dentalWords()
+  if (D.has(k)) return true
+  if (k.length >= 5) for (const w of D) if (w.length >= 5 && (k.startsWith(w.slice(0, Math.max(5, w.length - 2))))) return true
+  return !!extra?.(k)
+}
+
+/** hány fogászati adatot ért meg a program a szövegből (fogszám, felszín, művelet, anyag, mennyiség), és hány szó ismeretlen benne */
+export function dentalScore(text: string, extra?: (w: string) => boolean): { hits: number; unknown: number; score: number } {
+  const t = applyBase(norm(text)).text
+  const toks = canonTokens(t)
+  let hits = 0, unknown = 0
+  toks.forEach((k, i) => {
+    if (isTooth(k)) { hits++; return }
+    if (/^\d+(\.\d+)?$/.test(k)) { if (isDentalWord(toks[i + 1] || '', extra) || isDentalWord(toks[i - 1] || '', extra)) hits++; return }
+    if (SURF.has(k) || isDentalWord(k, extra)) { hits++; return }
+    if (k.length >= 5) unknown++
+  })
+  return { hits, unknown, score: hits - unknown * 0.5 }
+}
+
+/* ---------- 1. pont 2. alpont: okosabb választás a két felismerő között ---------- */
+export interface Pick { use: 'whisper' | 'browser'; reason: string; w: number; b: number }
+/** ha mindkét szöveg megvan: az, amelyikből több fogászati adatot ért meg a program (kevesebb ismeretlen szóval); egyenlőségnél a Whisper */
+export function pickText(whisper: string, browser: string, extra?: (w: string) => boolean): Pick {
+  const w = dentalScore(whisper, extra), b = dentalScore(browser, extra)
+  if (!browser.trim()) return { use: 'whisper', reason: 'a böngésző szövege nem áll rendelkezésre', w: w.score, b: 0 }
+  if (!whisper.trim()) return { use: 'browser', reason: 'a Whisper szövege üres', w: 0, b: b.score }
+  if (b.score > w.score) return { use: 'browser', reason: `a böngésző szövegéből több fogászati adat érthető (${b.hits} – ${w.hits}; ismeretlen szó: ${b.unknown} – ${w.unknown})`, w: w.score, b: b.score }
+  return { use: 'whisper', reason: `a Whisper szövege ${w.score === b.score ? 'ugyanannyi' : 'több'} fogászati adatot ad (${w.hits} – ${b.hits})`, w: w.score, b: b.score }
+}
+
+/* ---------- 3. pont: összefésülés (B) és többszöri futtatás (C) ---------- */
+const key = (w: string) => canonTokens(w).join(' ')
+/** B: a két szöveg szavanként egymás mellé illesztve (LCS); ahol eltérnek, az a rész marad, amelyből több fogászati adat érthető, különben a Whisperé */
+export function mergeWords(whisper: string, browser: string, extra?: (w: string) => boolean): string {
+  const W = whisper.split(/\s+/).filter(Boolean), B = browser.split(/\s+/).filter(Boolean)
+  if (!B.length) return whisper.trim(); if (!W.length) return browser.trim()
+  const kw = W.map(key), kb = B.map(key)
+  const eq = (i: number, j: number) => !!kw[i] && !!kb[j] && (kw[i] === kb[j] || sameWord(kw[i]!, kb[j]!))
+  const dp: number[][] = Array.from({ length: W.length + 1 }, () => new Array(B.length + 1).fill(0))
+  for (let i = W.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) dp[i]![j] = eq(i, j) ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!)
+  const out: string[] = []
+  let i = 0, j = 0, gw: string[] = [], gb: string[] = []
+  const flush = () => {
+    if (gw.length || gb.length) {
+      const sw = dentalScore(gw.join(' '), extra), sb = dentalScore(gb.join(' '), extra)
+      out.push(...(sb.score > sw.score ? gb : gw))
+    }
+    gw = []; gb = []
+  }
+  while (i < W.length && j < B.length) {
+    if (eq(i, j)) { flush(); out.push(W[i]!); i++; j++ }
+    else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) gw.push(W[i++]!)
+    else gb.push(B[j++]!)
+  }
+  while (i < W.length) gw.push(W[i++]!)
+  while (j < B.length) gb.push(B[j++]!)
+  flush()
+  return out.join(' ')
+}
+/** C: ugyanannak a felvételnek több átirata → a többségi (a többihez leginkább hasonló) változat; szavanként a többség szerinti szó, ahol a többség egyezik */
+export function voteTexts(texts: string[]): string {
+  const T = texts.map(t => t.trim()).filter(Boolean)
+  if (T.length <= 2) return T[0] || ''
+  const sim = (a: string, b: string) => { const A = canonTokens(a), Bt = canonTokens(b); if (!A.length || !Bt.length) return 0; let hit = 0; const used = new Array(Bt.length).fill(false); A.forEach(x => { const k = Bt.findIndex((y, n) => !used[n] && sameWord(x, y)); if (k >= 0) { used[k] = true; hit++ } }); return (2 * hit) / (A.length + Bt.length) }
+  let best = 0, bestS = -1
+  T.forEach((t, n) => { const s = T.reduce((acc, u, m) => acc + (m === n ? 0 : sim(t, u)), 0); if (s > bestS) { bestS = s; best = n } })
+  return T[best]!
+}
+export type MergeMethod = 'A' | 'B' | 'C' | 'BC'
+export const MERGE_METHODS: Record<MergeMethod, string> = { A: 'A – jobbik szöveg (alap)', B: 'B – szavankénti összefésülés', C: 'C – többszöri futtatás', BC: 'B + C' }
+
+/* ---------- 4. pont: tartalmi szűrés ---------- */
+export const COMPLAINT_KW = ['faj', 'fajdalm', 'erzekeny', 'verzik', 'verzes', 'duzzad', 'dagad', 'luktet', 'nyomas', 'rag', 'hideg', 'meleg', 'edes', 'kellemetlen', 'gyulladt', 'gennyes', 'panasz']
+export const ADVICE_KW = ['ne egyen', 'ne igyon', 'ne dohanyozzon', 'oblitsen', 'oblites', 'vegyen be', 'szedje', 'jojjon vissza', 'jelentkezzen', 'borogas', 'hutse', 'fajdalomcsillapit', 'kerulje', 'ne ragjon', 'oraig', 'napig ne', 'fogmosas', 'fogkefe', 'fogselyem']
+export interface FilterResult { text: string; kept: string[]; removed: string[]; complaints: string[]; advice: string[] }
+const hasKw = (n: string, kws: string[]) => kws.some(k => k.includes(' ') ? n.includes(k) : new RegExp(`(?<![a-z])${k}`).test(n))
+/** a szöveg szakaszokra (mondatokra) bontva; csak a rendeléshez kapcsolódó szakasz marad meg (kezelési adat, panasz, tanács); a többi azonnal eldobódik */
+export function contentFilter(text: string, extra?: (w: string) => boolean): FilterResult {
+  const parts = String(text || '').split(/(?<=[.!?;])\s+|\n+/).map(s => s.trim()).filter(Boolean)
+  const kept: string[] = [], removed: string[] = [], complaints: string[] = [], advice: string[] = []
+  parts.forEach(p => {
+    const n = norm(p)
+    const isC = hasKw(n, COMPLAINT_KW), isA = hasKw(n, ADVICE_KW)
+    // óvatos szűrés: a számot tartalmazó szakasz is marad (lehet mennyiség, pl. „Még kettőt kérek.”); a hibás eldobás súlyosabb, mint a felesleges megtartás
+    const d = dentalScore(p, extra).hits > 0 || canonTokens(n).some(k => /^\d+(\.\d+)?$/.test(k))
+    if (d || isC || isA) { kept.push(p); if (isC && !d) complaints.push(p); if (isA) advice.push(p) } else removed.push(p)
+  })
+  return { text: kept.join(' '), kept, removed, complaints, advice }
+}
+
+/* ---------- 6. pont: el nem hangzott csomag-anyag ---------- */
+export interface PkgRowLite { id: string; st: string; pk: number }
+/** a diktált kezelésnél a csomagból el nem hangzott anyag javaslat (nem von le magától); az elfogadott és a némított kivétel */
+export function pkgSuggestions(rows: PkgRowLite[], o: { dictated: boolean; accepted: string[]; muted: string[] }): string[] {
+  if (!o.dictated) return []
+  return rows.filter(r => r.st === 'pkg' && r.pk > 0 && !o.accepted.includes(r.id) && !o.muted.includes(r.id)).map(r => r.id)
+}
+/** a tanulás küszöbe: 5 alkalomból 5 elvetés (később felülvizsgálandó) */
+export const PKG_MUTE_AFTER = 5
+export function offerMute(stat: { no: number; yes: number } | undefined): boolean { return !!stat && stat.no >= PKG_MUTE_AFTER && stat.yes === 0 }
+
+/* ---------- 8. pont: kötött szerkezetű összefoglaló ---------- */
+export interface SumMat { id: string; name: string; unit: string; group: string; qty: number; usual: number }
+export interface Deviation { item: string; text: string; kind: 'more' | 'anesth' | 'bleed' }
+/** jelentős eltérés: a szokásos mennyiség legalább másfélszerese, vagy érzéstelenítőből legalább egy egységgel több */
+export function deviations(mats: SumMat[]): Deviation[] {
+  const out: Deviation[] = []
+  mats.forEach(m => {
+    if (!(m.usual > 0) || !(m.qty > 0)) return
+    const anesth = /erzestelenit/.test(norm(m.group)) || m.unit === 'ampulla'
+    const sig = anesth ? m.qty >= m.usual + 1 : m.qty >= m.usual * 1.5
+    if (!sig) return
+    const bleed = /kotszer|tampon|verzes/.test(norm(m.group + ' ' + m.name))
+    const base = `A szokásosnál több ${m.name.split(' (')[0]!.split(',')[0]} (${fmtQ(m.qty)} ${m.unit} a szokásos ${fmtQ(m.usual)} helyett) volt szükséges.`
+    out.push({ item: m.id, kind: anesth ? 'anesth' : bleed ? 'bleed' : 'more', text: bleed ? base.replace(/\.$/, ' – erősebb vérzés lehetett.') : base })
+  })
+  return out
+}
+const fmtQ = (q: number) => String(Math.round(q * 10) / 10).replace('.', ',')
+/** a szokásos mennyiség: az előzmények mediánja, ennek hiányában a csomag szerinti */
+export function usualQty(item: string, pkg: number, history: { item: string; qty: number }[]): number {
+  const h = history.filter(x => x.item === item).map(x => x.qty).sort((a, b) => a - b)
+  if (h.length >= 3) return h[Math.floor(h.length / 2)]!
+  return pkg
+}
+export interface SummaryInput { complaints: string[]; findings: string[]; done: string[]; mats: { name: string; qty: number; unit: string }[]; advice: string[]; next: string[] }
+export interface SummaryLine { id: string; section: string; text: string; ai: boolean }
+export const SUMMARY_SECTIONS = ['Panasz', 'Lelet / fogállapot', 'Elvégzett kezelés', 'Felhasznált anyagok', 'Tanács a páciensnek', 'Következő lépés / kontroll'] as const
+/** a váz a jóváhagyott tételekből, mindig ugyanabban a sorrendben; az eltérés-mondatok jelölve (ai: true) */
+export function summarySkeleton(i: SummaryInput, dev: { item: string; text: string }[]): SummaryLine[] {
+  const L: SummaryLine[] = []
+  const add = (section: string, text: string, ai = false, id = section + ':' + L.length) => L.push({ id, section, text, ai })
+  i.complaints.forEach(t => add('Panasz', t))
+  i.findings.forEach(t => add('Lelet / fogállapot', t))
+  i.done.forEach(t => add('Elvégzett kezelés', t))
+  if (i.mats.length) add('Felhasznált anyagok', i.mats.map(m => `${m.name.split(' (')[0]} ${fmtQ(m.qty)} ${m.unit}`).join(', ') + '.')
+  dev.forEach(d => add('Felhasznált anyagok', d.text, true, 'dev:' + d.item))
+  i.advice.forEach(t => add('Tanács a páciensnek', t))
+  i.next.forEach(t => add('Következő lépés / kontroll', t))
+  return L
+}
+/** a véglegesített (jelölés nélküli) szöveg; a törölt sorok kimaradnak */
+export function summaryText(lines: SummaryLine[]): string {
+  const by = new Map<string, string[]>()
+  lines.forEach(l => { if (!l.text.trim()) return; by.set(l.section, [...(by.get(l.section) || []), l.text.trim()]) })
+  return SUMMARY_SECTIONS.filter(s => by.has(s)).map(s => `${s}: ${by.get(s)!.join(' ')}`).join('\n')
+}
+
+/* ---------- 9. pont: bizonytalan szavak – kevesebb téves kiemelés ---------- */
+/** csak az a Whisper-szó bizonytalan, amelyben a két felismerő eltér, ÉS fogászati adat (szám, fogszám) vagy a program számára ismeretlen szó;
+ * a helyesen felismert, ismert szakszó (pl. „Fog”, „MO”, „kompozit”) nem kap kiemelést pusztán azért, mert a böngésző másképp hallotta */
+export function uncertainWords2(whisper: string, browser: string, extra?: (w: string) => boolean): string[] {
+  if (!browser.trim()) return []
+  const B = canonTokens(applyBase(norm(browser)).text)
+  return (whisper || '').split(/\s+/).filter(Boolean).filter(w => {
+    const c = canonTokens(applyBase(norm(w)).text)
+    if (!c.length || c.every(x => B.some(b => sameWord(b, x)))) return false
+    return c.some(x => /^\d+(\.\d+)?$/.test(x) || (x.length >= 3 && !isDentalWord(x, extra) && !STOPW.has(x)))
+  })
+}
+const STOPW = new Set(['egy', 'ket', 'harom', 'negy', 'hat', 'het', 'nyolc', 'kilenc', 'tiz', 'kerek', 'kerem', 'van', 'volt', 'lesz', 'utan', 'elott', 'majd', 'mert', 'hogy', 'akkor', 'meg', 'mar', 'csak', 'nem', 'igen', 'kell', 'ment', 'tettem', 'csinaltam', 'polirozas', 'polirozasa'])
+
+/** 3. pont 2.: a helyesen kinyert fogászati adatok aránya – a felolvasott szöveg fogászati elemei (fogszám, szám, szakszó) közül hány szerepel a feldolgozott (szótáron átvitt) hallott szövegben */
+export function dataAccuracy(expected: string, heard: string, extra?: (w: string) => boolean): number | null {
+  const tok = (s: string) => canonTokens(applyBase(norm(s)).text).filter(k => isTooth(k) || /^\d+(\.\d+)?$/.test(k) || SURF.has(k) || isDentalWord(k, extra))
+  const A = tok(expected), B = tok(heard)
+  if (!A.length) return null
+  const used = new Array(B.length).fill(false)
+  let ok = 0
+  A.forEach(a => { const i = B.findIndex((b, k) => !used[k] && sameWord(a, b)); if (i >= 0) { used[i] = true; ok++ } })
+  return ok / A.length
+}

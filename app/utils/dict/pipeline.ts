@@ -7,6 +7,7 @@ import { collapseRepeats, DEFAULT_HALLU, filterHallucinations, tooDense } from '
 import { fuseNumbers } from './numbers'
 import { nearest, THRESHOLDS, type ThresholdKey } from './similar'
 import type { Vocab } from './vocab'
+import { contentFilter } from '../v26'
 
 export interface PersonalRule {
   id: string; from: string; to: string; active: boolean; source: 'kezi' | 'betanitas' | 'tanult' | 'javitas' | 'kozponti'; recognizer?: string; created: string
@@ -33,6 +34,10 @@ export interface PipeOpts {
   /** a felhasználó választásai a ⚠ sorokban: flag-kulcs → választás-azonosító */
   picks?: Record<string, string>
   densityWps?: number
+  /** v2.6 2. pont 2.: a tervben / csomagban szereplő kifejezések (kétes hasonlóságnál ez az előnyben részesített) */
+  prefer?: string[]
+  /** v2.6 4. pont: tartalmi szűrés (alapból be) */
+  contentFilter?: boolean
 }
 export interface PipeResult {
   raw: string
@@ -44,6 +49,10 @@ export interface PipeResult {
   flags: DictFlag[]
   filteredOut: string[]
   unknown: string[]
+  /** v2.6 4. pont: a kiszűrt (nem rendeléshez kapcsolódó) szakaszok – csak a teszt ági fejlesztői nézetben jelenik meg, nem mentődik */
+  contentRemoved: string[]
+  complaints: string[]
+  advice: string[]
 }
 
 const FILL_RE = /(?<![\p{L}])(izé|öö|hát|szóval|na|akkor)(?![\p{L}])/giu
@@ -58,7 +67,10 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   h.removed.forEach(r => steps.push({ kind: 'filter', from: r, to: '' }))
   const rep = collapseRepeats(h.text)
   rep.repeats.forEach(r => { steps.push({ kind: 'repeat', from: r, to: '' }); flags.push({ key: 'repeat:' + norm(r), kind: 'repeat', title: `Ismétlődő szöveg: „${r}”`, detail: 'Csak egyszer maradt meg – ellenőrizd, hogy valóban ennyit mondtál-e.', choices: [{ id: 'ok', label: 'Rendben' }], info: true }) })
-  const cleaned = rep.text
+  // v2.6 4. pont: csak a rendeléshez kapcsolódó szakaszok maradnak (kezelési adat, a páciens panasza, az orvos tanácsa); a többi azonnal kiesik
+  const known = o.vocab ? (w: string) => o.vocab!.entries.some(e => e.word.length >= 5 && w.startsWith(e.word.slice(0, 5))) : undefined
+  const cf = o.contentFilter === false ? { text: rep.text, removed: [] as string[], complaints: [] as string[], advice: [] as string[] } : contentFilter(rep.text, known)
+  const cleaned = cf.text
   if (o.seconds && tooDense(cleaned, o.seconds, o.densityWps)) flags.push({ key: 'dense', kind: 'dense', title: 'Valószínűtlenül sűrű átirat', detail: `A felismert szöveg a ${Math.round(o.seconds)} másodperces felvételhez képest túl hosszú – lehet, hogy a felismerő kitalált szöveget is hozzáadott.`, choices: [{ id: 'ok', label: 'Rendben, ellenőriztem' }], info: true })
   // 2) töltelékszavak (SZ-129), normalizálás, tizedes számok
   let t0 = cleaned.replace(FILL_RE, (m: string) => { steps.push({ kind: 'filler', from: m, to: '' }); return ' ' })
@@ -98,13 +110,16 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
       if (p) { steps.push({ kind: 'pick', from: w, to: p }); return p }
       const c = nearest(w, o.vocab!.entries, th)
       if (!c.length) { unknown.push(w); return w }
-      flags.push({ key, kind: 'similar', title: `Nem ismert szó: „${w}”`, detail: 'A szótár legközelebbi kifejezése – nem javítja ki magától.', choices: [...c.map(m => ({ id: m.word, label: `${m.label}?`, hint: `${Math.round(m.score * 100)}% egyezés` })), { id: '__none', label: 'Egyik sem' }], data: { word: w } })
+      // v2.6 2. pont 2.: kétes esetben a tervben / a kezelési csomagban szereplő jelölt az ajánlott (előre kiválasztott), a terven kívüli is választható
+      const pref = o.prefer?.length ? c.find(m => o.prefer!.some(p => m.word.startsWith(p.slice(0, 5)) || p.startsWith(m.word.slice(0, 5)))) : undefined
+      const cc = pref ? [pref, ...c.filter(m => m !== pref)] : c
+      flags.push({ key, kind: 'similar', title: `Nem ismert szó: „${w}”`, detail: pref ? `A szótár legközelebbi kifejezése – a „${pref.label}” a mai tervben / csomagban szerepel, ezért ez az ajánlott.` : 'A szótár legközelebbi kifejezése – nem javítja ki magától.', choices: [...cc.map(m => ({ id: m.word, label: `${m.label}?`, hint: `${Math.round(m.score * 100)}% egyezés${m === pref ? ' · tervben' : ''}` })), { id: '__none', label: 'Egyik sem' }], suggested: pref?.word, data: { word: w, plan: !!pref } })
       return w
     })
     // a választással beírt szó még átmegy az alapszótáron (pl. „polirpasta” → polírpaszta)
     if (steps.some(s => s.kind === 'pick')) t = applyBase(t).text
   }
-  return { raw, text: t.replace(/\s+/g, ' ').trim(), cleaned, steps, flags, filteredOut: h.removed, unknown: [...new Set(unknown)] }
+  return { raw, text: t.replace(/\s+/g, ' ').trim(), cleaned, steps, flags, filteredOut: h.removed, unknown: [...new Set(unknown)], contentRemoved: cf.removed, complaints: cf.complaints, advice: cf.advice }
 }
 /** a „|” helyett a mondatjelek közti szövegrész */
 function clauseAround(all: string, off: number): string {

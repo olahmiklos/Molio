@@ -67,6 +67,9 @@ const defaults = () => ({
   remindN: 0,
   aiStats: { runs: 0, diffs: 0, aiRight: 0, ruleRight: 0 },
   dismissedSug: [] as string[],
+  /** v2.6 6. pont: a csomagból el nem hangzott anyag javaslatának elfogadása / elvetése (kezelés + anyag szerint), és a nálam már nem javasolt anyagok */
+  pkgStats: {} as Record<string, { yes: number; no: number }>,
+  pkgMuted: [] as string[],
 })
 export type DictState = ReturnType<typeof defaults>
 const load = (): DictState => {

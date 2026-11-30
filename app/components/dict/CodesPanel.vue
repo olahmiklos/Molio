@@ -100,7 +100,7 @@ const measured = computed(() => [
 
     <div v-else-if="sub === 'base'" class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Diktálási alapszótár</h2><span class="badge b-gray">{{ BASE_VERSION.version }} · {{ BASE_ROWS.length }} sor · {{ BASE_VERSION.date }}</span></div>
-      <p class="muted small" style="margin-top:0">Szleng / köznyelvi kifejezés → hivatalos elnevezés. Forrás: Molio_alapszotar_diktalas (Drive: 03_Adatbazis). A demóban mind a 131 sor működik, ellenőrzés nélkül; a hiányzó vagy hibás elemeket a tesztelés tapasztalatai alapján a táblázatban javítjuk.</p>
+      <p class="muted small" style="margin-top:0">Szleng / köznyelvi kifejezés → hivatalos elnevezés. Forrás: Molio_alapszotar_diktalas (Drive: 03_Adatbazis). A demóban mind a {{ BASE_VERSION.rows }} sor működik, ellenőrzés nélkül; a hiányzó vagy hibás elemeket a tesztelés tapasztalatai alapján a táblázatban javítjuk.</p>
       <div class="row" style="margin-bottom:8px"><input v-model="bq" class="inp" style="max-width:260px" placeholder="Keresés…"><select v-model="bcat" class="inp auto"><option value="">minden kategória</option><option v-for="c in cats" :key="c" :value="c">{{ c }}</option></select><span class="small muted">{{ baseShown.length }} sor</span></div>
       <div class="scroll-x" style="max-height:520px;overflow:auto"><table class="t ss">
         <thead><tr><th>Azonosító</th><th>Kategória</th><th>Elhangzó formák</th><th>Hivatalos elnevezés</th><th>Kód</th><th class="hide-m">Megjegyzés</th><th>Hatás</th></tr></thead>
