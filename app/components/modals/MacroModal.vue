@@ -6,7 +6,7 @@ import { useDictStore } from '~/stores/dict'
 import { useTreatmentStore } from '~/stores/treatment'
 import { useUiStore } from '~/stores/ui'
 import { useVoiceStore } from '~/stores/voice'
-import { nameConflict, type Macro, type MacroLine } from '~/utils/dict/macro'
+import { nameConflict, nameSimilar, type Macro, type MacroLine } from '~/utils/dict/macro'
 import { uid } from '~/utils/dates'
 
 const props = defineProps<{ id?: string; fromResult?: boolean; preset?: { typeIds: string[]; mats: { item: string; qty: number }[]; sig?: string } }>()
@@ -25,6 +25,7 @@ const initial = (): L[] => {
 }
 const lines = ref<L[]>(initial())
 const msg = ref('')
+const warn = ref(''), warned = ref('')
 const addType = ref(''), addMat = ref('')
 const label = (l: MacroLine) => (l.kind === 'type' ? db.value.types.find(t => t.id === l.id)?.name : db.value.items.find(i => i.id === l.id)?.name) || `${l.id} (már nem létezik)`
 const unit = (id: string) => db.value.items.find(i => i.id === id)?.unit || ''
@@ -49,6 +50,10 @@ function save() {
   for (const a of al) { const e = nameConflict(a, ctx, dict.s.macros, ed?.id); if (e) { msg.value = `„${a}”: ${e}`; return } }
   const ls = lines.value.filter(l => l.on).map(({ on: _on, ...l }) => l)
   if (!ls.length) { msg.value = 'Jelölj ki legalább egy tételt vagy anyagot.'; return }
+  // v2.7 5. pont 1.: a hasonló név csak figyelmeztetés – a második „Mentés” után a mentés megtörténik
+  const sig = [nm, ...al].join('|'), w = [nm, ...al].map(a => nameSimilar(a, ctx, dict.s.macros, ed?.id)).find(Boolean) || ''
+  warn.value = w
+  if (w && warned.value !== sig) { warned.value = sig; return }
   if (ed) { Object.assign(ed, { name: nm, aliases: al, lines: ls }); dict.s.learnQueue.push({ kind: 'macro', data: JSON.parse(JSON.stringify(ed)) }) }
   else {
     const m: Macro = { id: 'm' + uid(), name: nm, aliases: al, lines: ls, active: true, uses: 0, lastUsed: '', created: new Date().toISOString(), mods: {} }
@@ -82,6 +87,7 @@ function save() {
       <select v-model="addMat" class="inp auto" @change="add('mat')"><option value="">+ anyag a raktárlistából…</option><option v-for="it in db.items" :key="it.id" :value="it.id">{{ it.name }} ({{ it.unit }})</option></select>
     </div>
     <div v-if="msg" class="err" style="margin-top:8px">{{ msg }}</div>
+    <div v-else-if="warn" class="warn" style="margin-top:8px" data-test="rovidites-nev-figyelmeztetes">{{ warn }} A mentés így is lehetséges: kattints újra a mentésre.</div>
     <template #foot>
       <button class="btn" @click="ui.close()">Mégse</button><div class="spacer" />
       <button class="btn pri" data-test="rovidites-mentes" @click="save">Rövidítés mentése</button>

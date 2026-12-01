@@ -37,6 +37,19 @@ const typeName = (id: string) => data.db.types.find(t => t.id === id)?.name || i
       <s>{{ tx.lineName(o.l) }}</s><span class="badge b-gray">elhagyva · „{{ o.h.name }}”</span>
       <button class="btn sm" type="button" @click="tx.restoreMacroLine(o.h, o.i)">Visszaállítás</button>
     </div>
+    <!-- v2.7 5. pont: rövidítés ↔ katalógustétel – honnan jött a tétel, egy koppintással átváltható; közel azonos esetben egyetlen,
+         nem blokkoló kérdés (nem ⚠ sor), alapértelmezés a rövidítés; a választás személyes szabályként megmarad -->
+    <div v-for="c in tx.macroConflicts" :key="c.key" class="small row srcrow" data-test="rovidites-forras">
+      <template v-if="c.ask">
+        <span>„{{ c.phrase }}”: Rövidítés ({{ c.macroName }}: {{ c.count }} tétel) vagy egy tétel ({{ c.itemLabel }})?</span>
+        <button class="btn sm go" type="button" data-test="forras-rovidites" @click="tx.setMacroSource(c, 'macro')">Rövidítés</button>
+        <button class="btn sm" type="button" data-test="forras-tetel" @click="tx.setMacroSource(c, 'item')">Egy tétel</button>
+      </template>
+      <template v-else>
+        <span class="badge b-gray">{{ c.chosen === 'macro' ? 'rövidítésből: ' + c.macroName : 'katalógusból: ' + c.itemLabel }}</span>
+        <button class="btn sm" type="button" data-test="forras-atvaltas" @click="tx.setMacroSource(c, c.chosen === 'macro' ? 'item' : 'macro')">{{ c.chosen === 'macro' ? 'Inkább egy tétel: ' + c.itemLabel : 'Inkább a rövidítés: ' + c.macroName }}</button>
+      </template>
+    </div>
     <div v-for="f in shown" :key="f.key" class="flagrow" :data-kind="f.kind">
       <div class="fr-h"><span class="badge b-yellow">⚠ {{ KIND[f.kind] }}</span><b>{{ f.title }}</b></div>
       <div v-if="f.detail" class="small muted">{{ f.detail }}</div>
@@ -59,5 +72,7 @@ const typeName = (id: string) => data.db.types.find(t => t.id === id)?.name || i
 
 <style scoped>
 .flagrow { border: 1.5px solid #f0cf7a; background: #fffaf0; border-radius: 10px; padding: 10px 12px; margin: 8px 0 }
+.srcrow { gap: 6px; margin: 4px 0; flex-wrap: wrap }
+.srcrow .btn { min-height: 36px }
 .fr-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
 </style>

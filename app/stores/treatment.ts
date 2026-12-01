@@ -21,7 +21,8 @@ import { buildPrompt } from '~/utils/dict/prompt'
 import { DEFAULT_HALLU as DEFAULT_HALLU_LIST } from '~/utils/dict/filters'
 import { useDictStore } from './dict'
 import type { DictResult } from './voice'
-import { findMacros, comboSig, shouldRecommend, type MacroHit } from '~/utils/dict/macro'
+import { THRESHOLDS } from '~/utils/dict/similar'
+import { findMacros, comboSig, shouldRecommend, type MacroHit, type SourceConflict } from '~/utils/dict/macro'
 import { correctionPairs, guessCat, isRiskyCat, scopeOf } from '~/utils/dict/learn'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { planMarks, previousNextSteps, queueInfo } from '~/utils/v24'
@@ -220,6 +221,13 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const pipe = ref<PipeResult>({ raw: '', text: '', cleaned: '', steps: [], flags: [], filteredOut: [], unknown: [], contentRemoved: [], complaints: [], advice: [] })
   /* ---------- v2.4 15. pont: rövidítések ---------- */
   const macroHits = ref<MacroHit[]>([])
+  /** v2.7 5. pont: rövidítés ↔ katalógustétel ütközések (forrás-jelölés, átváltás, közel azonos esetben egyetlen kérdés) */
+  const macroConflicts = ref<SourceConflict[]>([])
+  /** a választás (vagy átváltás) személyes szabályként megmarad (v2.4 6. pont): a kifejezés legközelebb pontosan erre illeszkedik, nem kérdez */
+  function setMacroSource(c: SourceConflict, pick: 'macro' | 'item') {
+    dictStore().learn(c.phrase, pick === 'macro' ? c.macroName : c.itemLabel, { scope: 'szemely', cat: 'rövidítés', source: 'javitas' })
+    applyParse()
+  }
   const lineKey = (h: MacroHit, i: number) => `${h.key}#${i}`
   /** a sor ténylegesen elhagyott-e (a „nélkül” szerint, a kétértelmű elhagyás döntése, illetve a visszaállítás után) */
   function lineOmitted(h: MacroHit, i: number): boolean {
@@ -296,8 +304,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // kitaláció-szűrő: a bővítések a kódtáblák között szerkeszthetők
     pipe.value = preprocess(x.text, { personal: d.s.personal.filter(p => !x.undoRules.includes(p.id)), filterList: d.s.extraFilter.length ? [...DEFAULT_HALLU_LIST, ...d.s.extraFilter] : undefined, vocab: vocab.value, threshold: d.s.prefs.threshold, picks: x.picks, seconds: x.dict.seconds || undefined, prefer: planWords() })
     // v2.4 15. pont: a rövidítések felismerése az értelmezés előtt; a név és az elhagyó kifejezés a parsernek átadott szövegből kimarad
-    const mres = findMacros(pipe.value.text, d.s.macros, { types: db.value.types, items: db.value.items })
+    const mres = findMacros(pipe.value.text, d.s.macros, { types: db.value.types, items: db.value.items }, { threshold: THRESHOLDS[d.s.prefs.threshold || 'medium'] })
     macroHits.value = mres.hits
+    macroConflicts.value = mres.conflicts
     const ptext = mres.text
     parsed.value = analyze(ptext, db.value, { dentition: dentition.value })
     itemParse.value = analyzeItems(ptext, db.value)
@@ -990,6 +999,6 @@ export const useTreatmentStore = defineStore('treatment', () => {
     attachments, upload, cancel, hasUnsaved, approve, finishDictation, confirmRow, saveDraft, restored, draftOf, dropDraft,
     setMode, setStatusText, statusDraft, setToothStatus, statusConflicts, approveStatus, discardStatus, isDoneAppt,
     // v2.4
-    aiSoft, takeAiSoft, macroHits, macroOf, macroQuestions, lineOmitted, lineName, setMacroTooth, setMacroOmit, restoreMacroLine, learnedApplied, interpApplied, undoLearned, planMarksNow, setNotDone, learnFromCorrection,
+    aiSoft, takeAiSoft, macroHits, macroConflicts, setMacroSource, macroOf, macroQuestions, lineOmitted, lineName, setMacroTooth, setMacroOmit, restoreMacroLine, learnedApplied, interpApplied, undoLearned, planMarksNow, setNotDone, learnFromCorrection,
   }
 })
