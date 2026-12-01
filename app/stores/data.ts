@@ -8,6 +8,7 @@ import { migrate } from '~/utils/migrate'
 import { setSynonyms } from '~/utils/codesets'
 import { ensureV24 } from '~/utils/v24'
 import { ensureV25 } from '~/utils/v25'
+import { ensureV27d } from '~/utils/v27d'
 
 export const useDataStore = defineStore('data', () => {
   const db = ref<DB>(null as unknown as DB)
@@ -25,7 +26,7 @@ export const useDataStore = defineStore('data', () => {
       await repo.save(loaded)
     }
     // v2.4: a beosztás, a személyzet és a tájékoztató-jóváhagyás mezőinek pótlása (adatvesztés nélkül)
-    ensureV25(ensureV24(loaded))
+    ensureV27d(ensureV25(ensureV24(loaded)))
     setSynonyms(loaded.settings.synonyms)
     db.value = loaded
     ready.value = true

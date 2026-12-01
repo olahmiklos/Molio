@@ -25,6 +25,7 @@ import type { DictResult } from '~/stores/voice'
 import { DEV_TOOLS } from '~/utils/meta'
 import NoSaidModal from '~/components/modals/NoSaidModal.vue'
 import MacroModal from '~/components/modals/MacroModal.vue'
+import PlannedSaveModal from '~/components/modals/PlannedSaveModal.vue'
 
 const data = useDataStore()
 const tx = useTreatmentStore()
@@ -98,7 +99,7 @@ const planned = computed(() => s.value?.planned)
 const hl = ref<number | null>(null)
 const marks = computed(() => {
   const m: Record<number, 'planned' | 'added' | 'postponed'> = {}
-  tx.items.forEach(i => { if (i.tooth) m[i.tooth] = i.state === 'postponed' ? 'postponed' : i.origin === 'planned' ? 'planned' : m[i.tooth] === 'planned' ? 'planned' : 'added' })
+  tx.items.forEach(i => { if (i.tooth && i.state !== 'notdone') m[i.tooth] = i.state === 'postponed' ? 'postponed' : i.origin === 'planned' ? 'planned' : m[i.tooth] === 'planned' ? 'planned' : 'added' })
   return m
 })
 const tname = (id: string) => db.value.types.find(x => x.id === id)?.name || id
@@ -115,7 +116,7 @@ function addSug() {
   if (!sugType.value) return
   tx.addSuggestion(sugTooth.value ? Number(sugTooth.value) : null, sugType.value); sugType.value = ''; sugTooth.value = ''
 }
-const ORIGIN = { planned: ['b-blue', 'előjegyzett'], added: ['b-yellow', 'kezelés közben hozzáadva'], manual: ['b-gray', 'rögzített'] } as const
+const ORIGIN = { planned: ['b-blue', 'tervezett'], added: ['b-yellow', 'kezelés közben hozzáadva'], manual: ['b-gray', 'rögzített'] } as const
 const dueIn = computed(() => (d: string | null) => (d ? fmtDate(d) : 'nincs határidő'))
 const focus = computed(() => s.value?.focusTooth ?? null)
 const typeSum = computed(() => (s.value?.types.length ? typeNames(db.value, s.value.types) : 'nincs kiválasztva'))
@@ -146,16 +147,23 @@ async function cancel() {
   tx.cancel()
   if (pid) navigateTo(`/paciensek/${pid}`)
 }
-function approve() {
+// v2.7d (6. pont): a tervezett tételek kártyái, a mentéskori összesítő kérdés
+const planCards = computed(() => tx.items.filter(i => i.origin === 'planned'))
+const otherItems = computed(() => tx.items.filter(i => i.origin !== 'planned'))
+const PSTATE: Record<string, [string, string]> = { planned: ['b-blue', 'tervezett – megerősítésre vár'], done: ['b-green', '✓ elvégezve'], notdone: ['b-gray', 'nem történt meg'], postponed: ['b-gray', 'elhalasztva'] }
+function swapPlanTooth(from: number, to: string) { if (to && Number(to) !== from) tx.swapTooth(from, Number(to)) }
+function approve(choice?: 'done' | 'notdone') {
   voice.stop()
-  const res = tx.approve()
+  const res = tx.approve(choice)
   if (!res) return
   if ('error' in res) { ui.toast(res.error!); return }
+  if ('ask' in res) { ui.open(PlannedSaveModal, { q: res.ask, onPick: (c: 'done' | 'one' | 'notdone') => { if (c === 'one') { open.type = true; nextTick(() => document.querySelector('[data-test="terv-kartyak"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) } else approve(c) } }); return }
   ui.toast('Kezelés mentve, anyagok levonva' + (res.statusChanged ? `, ${res.statusChanged} fogállapot rögzítve` : '') + (res.suggested ? `, ${res.suggested} javaslat a teendők között` : '') + (res.infoQueued ? ', a tájékoztató az orvos jóváhagyására vár a Teendők között' : ''))
   // v2.4 15. pont: frissítési javaslat / rövidítés ajánlása (halvány, egy koppintással elfogadható)
   const mn = res.macroNotes?.[0]
   if (mn) setTimeout(() => ui.toast(mn.text, mn.kind === 'recommend'
     ? { label: 'Rövidítést készítek', fn: () => ui.open(MacroModal, { preset: mn.data }) }
+    : mn.kind === 'pkg' ? { label: 'Frissítem', fn: () => { if (tx.acceptPkg(mn.data as { typeId: string; item: string; qty: number })) ui.toast('A kezelési csomag alapértéke frissítve') } }
     : { label: 'Frissítem', fn: () => { const d = mn.data as { macroId: string; item: string; qty: number }; const m = dict.s.macros.find(x => x.id === d.macroId); const l = m?.lines.find(x => x.kind === 'mat' && x.id === d.item); if (m && l) { l.qty = d.qty; m.mods = {}; ui.toast('A rövidítés alapértéke frissítve') } } }), 3000)
   if (res.warns.length || Object.keys(res.statusOffer).length || res.hasInfo) ui.open(ApproveResultModal, { warns: res.warns, statusOffer: res.statusOffer, patientId: res.patientId, recordId: res.recordId, hasInfo: res.hasInfo })
   navigateTo(`/paciensek/${res.patientId}`)
@@ -304,11 +312,31 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
           <div class="row">
             <span v-for="t in db.types" :key="t.id" class="chip" :class="{ on: s.types.includes(t.id) }" @click="tx.toggleType(t.id)">{{ t.name }}</span>
           </div>
+          <div v-if="planCards.length" class="plan-cards" data-test="terv-kartyak">
+            <div v-for="i in planCards" :key="i.key" class="plan-card" :class="'pc-' + i.state" data-test="terv-kartya">
+              <div class="pc-head">
+                <b>{{ i.tooth ? surfaceStr(i.tooth, i.surfaces) : '–' }}</b>
+                <span>{{ tname(i.typeId) }}</span>
+                <span class="badge" :class="PSTATE[i.state]?.[0]">{{ PSTATE[i.state]?.[1] }}</span>
+                <span class="pc-fee">{{ i.state === 'done' ? fmtFt(i.fee) : fmtFt(i.fee) + ' (terv)' }}</span>
+              </div>
+              <div v-if="i.note" class="small muted">{{ i.note }}</div>
+              <div class="pc-acts">
+                <button v-if="i.state !== 'done'" class="btn go pc-btn" type="button" data-test="elvegezve" @click="tx.setItemState(i.key, 'done')">✓ Elvégezve</button>
+                <button v-if="i.state !== 'notdone'" class="btn pc-btn" type="button" data-test="nem-tortent-meg" @click="tx.setNotDone(i.key, '')">Nem történt meg</button>
+                <button v-if="i.state !== 'planned'" class="btn ghost pc-btn" type="button" @click="tx.setItemState(i.key, 'planned')">Visszavonás</button>
+                <select v-if="i.tooth" class="inp auto" :value="i.tooth" title="Fog módosítása" @change="swapPlanTooth(i.tooth!, ($event.target as HTMLSelectElement).value)"><option v-for="n in teethList" :key="n" :value="n">{{ n }}</option></select>
+                <button v-if="i.tooth" class="btn sm ghost" type="button" title="Felszín szerkesztése a fogtérképen" @click="tx.focus(i.tooth!)">Felszín</button>
+                <button v-if="i.state !== 'done'" class="btn sm ghost" type="button" title="Halasztás" @click="tx.setItemState(i.key, 'postponed')">Elhalasztva</button>
+              </div>
+            </div>
+            <div class="small muted">Előtöltve az időpont tervéből. A tervezett tétel csak megerősítés után számít elvégzettnek (díj, készletlevonás); diktálással is megerősíthető. Törlés helyett „Nem történt meg” – a terv nyoma megmarad.</div>
+          </div>
           <div class="scroll-x" style="margin-top:10px">
             <table class="t ss">
               <thead><tr><th>Fog</th><th>Művelet</th><th class="hide-m">Eredet</th><th>Állapot</th><th class="r">Díj</th><th /></tr></thead>
               <tbody>
-                <tr v-for="i in tx.items" :key="i.key" :class="{ off: i.state === 'postponed' }" :style="hl && hl === i.tooth ? 'background:#fff1f6' : ''" @mouseenter="hl = i.tooth" @mouseleave="hl = null">
+                <tr v-for="i in otherItems" :key="i.key" :class="{ off: i.state === 'postponed' }" :style="hl && hl === i.tooth ? 'background:#fff1f6' : ''" @mouseenter="hl = i.tooth" @mouseleave="hl = null">
                   <td><b>{{ i.tooth ? surfaceStr(i.tooth, i.surfaces) : '–' }}</b></td>
                   <td>{{ tname(i.typeId) }}</td>
                   <td class="hide-m"><span class="badge" :class="ORIGIN[i.origin][0]">{{ ORIGIN[i.origin][1] }}</span><span v-if="tx.macroOf(i.tooth, i.typeId)" class="badge b-gray" style="margin-left:4px">rövidítésből: {{ tx.macroOf(i.tooth, i.typeId) }}</span></td>
@@ -316,6 +344,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                   <td class="r">{{ i.state === 'done' ? fmtFt(i.fee) : '–' }}</td>
                   <td><button class="btn sm" title="Tétel törlése" @click="tx.removeItem(i.key)">×</button></td>
                 </tr>
+                <tr v-if="!otherItems.length && planCards.length"><td colspan="6" class="muted">Nincs terven kívüli tétel – ami a terven kívül hangzik el, „kezelés közben hozzáadott” tételként jelenik meg.</td></tr>
                 <tr v-if="!tx.items.length"><td colspan="6" class="muted">Még nincs tétel – diktálj („36-os tömés, 37-es húzás”), jelölj fogat és műveletet, vagy vedd fel alább.</td></tr>
               </tbody>
               <tfoot v-if="tx.items.length"><tr><td colspan="4"><b>Összesen</b></td><td class="r"><b>{{ fmtFt(tx.itemTotal) }}</b></td><td /></tr></tfoot>
@@ -366,6 +395,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                       <button class="btn sm" style="margin-left:4px" type="button" data-test="hozzaadom" @click="tx.addPkg(r.id)">Hozzáadom</button>
                       <button v-if="tx.pkgOfferMute(r.id)" class="btn sm ghost" style="margin-left:4px" type="button" title="Ezt a javaslatot már 5-ször elvetetted ennél a kezelésnél" @click="tx.mutePkg(r.id)">Ne javasold többé</button>
                     </template>
+                    <span v-else-if="r.planned" class="badge b-blue" title="A tervezett tétel csomagjából – csak a megerősített (elvégzett) tétel anyaga vonódik le, mentéskor">tervezett</span>
                     <span v-else-if="r.st === 'pkg'" class="badge b-gray">csomag</span>
                     <span v-else-if="r.st === 'macro'" class="badge b-gray">rövidítésből: {{ r.macro }}</span>
                     <span v-else class="badge b-blue">kézzel hozzáadva</span>

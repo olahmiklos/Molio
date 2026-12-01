@@ -5,7 +5,7 @@ import { useDataStore } from './data'
 import { usePatientStore } from './patient'
 import { useSuggestionStore } from './suggestion'
 import { addDays, fmtDate, fromMin, nowMin, today, uid } from '~/utils/dates'
-import type { ItemOrigin, LotUse, Planned, PlannedItem, Surface, SurfaceMap, VisitItem } from '~/utils/types'
+import type { LotUse, Planned, PlannedItem, Surface, SurfaceMap, VisitItem } from '~/utils/types'
 import { analyze, analyzeItems, analyzeStatus, type ItemParse, type ParseResult, type StatusParse } from '~/utils/parser'
 import { itemFee, pkgForItems, recordForAppt, typeNames } from '~/utils/logic'
 import { allTeeth, SURFACE_ORDER, toothLabel } from '~/utils/teeth'
@@ -25,14 +25,16 @@ import { THRESHOLDS } from '~/utils/dict/similar'
 import { findMacros, comboSig, shouldRecommend, type MacroHit, type SourceConflict } from '~/utils/dict/macro'
 import { correctionPairs, guessCat, isRiskyCat, scopeOf } from '~/utils/dict/learn'
 import type { PromptStyle } from '~/utils/dict/prompt'
-import { planMarks, previousNextSteps, queueInfo } from '~/utils/v24'
+import { previousNextSteps, queueInfo } from '~/utils/v24'
 import { deviations, offerMute, summarySkeleton, summaryText, usualQty, type SummaryLine } from '~/utils/v26'
 import { norm } from '~/utils/dates'
 import { clauseWithKw, clauseWithTooth, clauseWithWord, matchRules, type InterpRule } from '~/utils/dict/interp'
 import { useUiStore } from './ui'
+import { acceptPkgUpdate, applyChoice, assembleItems, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
+export type { SItem, SItemState } from '~/utils/v27d'
 
 export type RowState = 'ok' | 'diff' | 'dict' | 'pkg' | 'manual' | 'macro'
-export interface MatRow { id: string; pk: number; dq?: number; dRel?: number; st: RowState; auto: number; qty: number; manual: boolean; checked: boolean; /** v2.4 15. pont: a sor (részben) rövidítésből jön */ macro?: string; /** v2.6 6. pont: a csomagból el nem hangzott anyag – csak javaslat */ sug?: boolean }
+export interface MatRow { id: string; pk: number; dq?: number; dRel?: number; st: RowState; auto: number; qty: number; manual: boolean; checked: boolean; /** v2.4 15. pont: a sor (részben) rövidítésből jön */ macro?: string; /** v2.6 6. pont: a csomagból el nem hangzott anyag – csak javaslat */ sug?: boolean; /** v2.7d: csak tervezett (még meg nem erősített) tételből várható anyag – mentéskor nem vonódik le */ planned?: boolean }
 
 interface Session {
   key: string
@@ -61,7 +63,8 @@ interface Session {
   /** kezelési tételek (spec v2.1, 2. pont): foganként kézzel hozzárendelt műveletek, törölt párok, elhalasztott / javasolt állapot */
   assign: Record<string, string[]>
   rmPairs: string[]
-  itemState: Record<string, 'postponed' | 'suggested'>
+  /** v2.7d: 'done' = a tervezett tétel kézzel megerősítve („Elvégezve”) */
+  itemState: Record<string, 'postponed' | 'suggested' | 'done'>
   planItems: PlannedItem[]
   hasPlan: boolean
   /** javasolt kezelések (12. pont): kézzel felvettek, a diktálásból felismertek közül törölt, módosított adatok */
@@ -94,6 +97,8 @@ interface Session {
   seenRules?: string[]
   /** v2.6 6. pont: a csomagból el nem hangzott, de elfogadott („Hozzáadom”) anyagok */
   pkgOk?: string[]
+  /** v2.7d: az előtöltött tételek megjegyzései (a javasolt tételből) */
+  planNotes?: Record<string, string>
   /** v2.6 8. pont: a kezelési összefoglaló sorai (javítva / törölve / elfogadva) és a laikus változat kapcsolója */
   sumEdit?: Record<string, string>
   sumDel?: string[]
@@ -103,10 +108,7 @@ interface Session {
   ai: { state: 'idle' | 'run' | 'done' | 'err'; model: string; items: { tooth: number | null; typeId: string; status: string }[]; materials: { item: string; qty: number }[]; error: string }
 }
 
-export type SItemState = 'done' | 'postponed' | 'suggested'
-export interface SItem { key: string; tooth: number | null; typeId: string; surfaces: Surface[]; origin: ItemOrigin; state: SItemState; fee: number }
 export interface SugDraft { key: string; tooth: number | null; typeId: string; surfaces: Surface[]; urgency: 'urgent' | 'recommended' | 'later'; due: string | null; note: string }
-export const pairKey = (tooth: number | null, typeId: string) => `${tooth ?? 0}:${typeId}`
 
 const EMPTY_PARSE: ParseResult = { teeth: [], surfaces: {}, orphanSurfaces: [], types: [], qty: {}, rel: {}, offDentition: [] }
 const EMPTY_ITEMS: ItemParse = { done: [], suggested: [], suggestOnlyTeeth: [], doneTypes: [], conflicts: [] }
@@ -143,13 +145,24 @@ export const useTreatmentStore = defineStore('treatment', () => {
     })
     return out
   }
-  /** kezelés indítása az időpontból: a páciens és az előjegyzett tételek (a „Mai feladat” összefoglalóhoz és az ellenőrzéshez) átkerülnek.
-   * v2.4 8. pont 5.: a tervezett kezelések NEM töltődnek be automatikusan az eredménybe – az eredmény mindig a ténylegesen diktált (vagy kézzel rögzített) tartalom. */
+  /** v2.7d (gyűjtő v2.7 6. pont, felülírja a v2.4 8. pont 5. alpontját): a tervezett tételek előtöltődnek, „tervezett” állapotban –
+   * a fogtérképen a fogak bejelölve, a felszínek a tervből, a várható anyagok a csomagból; elvégzettnek csak megerősítés után számítanak */
+  function prefill(x: Session) {
+    const pf = prefillPlan(x.planItems, x.planned)
+    x.planned = pf.planned
+    pf.teeth.forEach(n => { if (!x.teeth.includes(n)) x.teeth.push(n) })
+    if (pf.teeth.length) x.focusTooth = pf.teeth[0]!
+    const notes: Record<string, string> = {}
+    x.planItems.forEach(p => { const g = p.suggestionId ? db.value.suggestions.find(v => v.id === p.suggestionId) : null; if (g?.note) notes[pairKey(p.tooth, p.typeId)] = g.note })
+    x.planNotes = notes
+  }
+  /** kezelés indítása az időpontból: a páciens és az előjegyzett tételek átkerülnek (összevont időpontnál mindkét kezelés tételei) */
   function startFromAppointment(apptId: string) {
     const a = db.value.appointments.find(x => x.id === apptId); if (!a) return
     const planned = a.planned ? JSON.parse(JSON.stringify(a.planned)) as Planned : null
     const planItems = plannedItemsOf(a)
     s.value = base({ patientId: a.patientId, appointmentId: a.id, doctorId: a.doctorId, date: today(), time: a.date === today() ? a.start : nowSlot(), types: [], planned, teeth: [], assign: {}, planItems, hasPlan: true, manualSurf: {} })
+    prefill(s.value)
     parsed.value = EMPTY_PARSE; itemParse.value = EMPTY_ITEMS; dictStatus.value = {}
     restoreDraft()
   }
@@ -157,6 +170,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
   function startFromSuggestion(sid: string) {
     const g = db.value.suggestions.find(x => x.id === sid); if (!g) return
     s.value = base({ patientId: g.patientId, doctorId: g.performerId || patients.byId(g.patientId)?.doctorId || db.value.doctors[0]!.id, date: today(), time: nowSlot(), planItems: [{ tooth: g.tooth, typeId: g.typeId, surfaces: [...g.surfaces], suggestionId: g.id }], hasPlan: true, planned: g.tooth ? { teeth: [g.tooth], surfaces: g.surfaces.length ? { [g.tooth]: [...g.surfaces] } : {} } : null })
+    prefill(s.value)
     parsed.value = EMPTY_PARSE; itemParse.value = EMPTY_ITEMS; dictStatus.value = {}
     restoreDraft()
   }
@@ -184,7 +198,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const r = db.value.records.find(x => x.id === rid); if (!r) return
     const assign: Record<string, string[]> = {}, itemState: Session['itemState'] = {}
     const its = r.items?.filter(i => i.typeId) || []
-    its.forEach(i => { if (i.tooth) { (assign[i.tooth] = assign[i.tooth] || []).push(i.typeId); if (i.state === 'postponed') itemState[pairKey(i.tooth, i.typeId)] = 'postponed' } else if (i.state === 'postponed') itemState[pairKey(null, i.typeId)] = 'postponed' })
+    its.forEach(i => { if (i.tooth) { (assign[i.tooth] = assign[i.tooth] || []).push(i.typeId); if (i.state === 'postponed') itemState[pairKey(i.tooth, i.typeId)] = 'postponed' } else if (i.state === 'postponed') itemState[pairKey(null, i.typeId)] = 'postponed'
+      // v2.7d: a mentett (régi, állapot nélküli is) tervezett tétel elvégzett – szerkesztéskor nem vár újra megerősítésre
+      if (i.origin === 'planned' && i.state !== 'postponed') itemState[pairKey(i.tooth, i.typeId)] = 'done' })
     const teeth = r.items?.length ? [...new Set(r.items.map(i => i.tooth).filter((n): n is number => !!n))] : [...r.teeth]
     const types = r.items?.length ? [...new Set(its.map(i => i.typeId))] : [...r.typeIds]
     s.value = base({ recordId: r.id, sterBatch: r.sterBatch ?? null, patientId: r.patientId, appointmentId: r.appointmentId, doctorId: r.doctorId, date: r.date, time: r.time, teeth, types, assign, itemState, text: r.text, manualSurf: JSON.parse(JSON.stringify(r.surfaces || {})), planned: r.planned ? JSON.parse(JSON.stringify(r.planned)) : null,
@@ -396,7 +412,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
   }
   const needsSurface = computed(() => !!s.value?.types.some(id => db.value.types.find(t => t.id === id)?.needsSurface))
   /** tömésnél kötelező a felszín: ahol nincs, ellenőrizendő */
-  const missingSurface = computed(() => (needsSurface.value && s.value ? s.value.teeth.filter(n => !surfaces.value[n]?.length) : []))
+  const missingSurface = computed(() => (needsSurface.value && s.value ? s.value.teeth.filter(n => !surfaces.value[n]?.length && (!s.value!.planItems.some(p => p.tooth === n) || items.value.some(i => i.tooth === n && ['done', 'planned'].includes(i.state) && db.value.types.find(t => t.id === i.typeId)?.needsSurface))) : []))
   /** a foglaláskor tervezett felszíneken túl kezelt felszínek („kezelés közben bővítve”) */
   const extendedTeeth = computed(() => {
     const p = s.value?.planned; if (!p) return [] as number[]
@@ -407,36 +423,19 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /* ---------- kezelési tételek: fog × művelet (2. pont) ---------- */
   const items = computed<SItem[]>(() => {
     const x = s.value; if (!x) return []
-    const explicit: { tooth: number | null; typeId: string }[] = []
-    const addP = (tooth: number | null, typeId: string) => { if (!explicit.some(p => p.tooth === tooth && p.typeId === typeId)) explicit.push({ tooth, typeId }) }
-    itemParse.value.done.forEach(p => addP(p.tooth, p.typeId))
-    Object.entries(x.assign).forEach(([n, ts]) => ts.forEach(t => addP(Number(n), t)))
-    x.planItems.forEach(p => { if (p.tooth) addP(p.tooth, p.typeId) })
-    const valid = (p: { tooth: number | null; typeId: string }) => x.types.includes(p.typeId) && (p.tooth === null || x.teeth.includes(p.tooth)) && !x.rmPairs.includes(pairKey(p.tooth, p.typeId))
-    const pairs = explicit.filter(p => p.tooth !== null && valid(p))
-    const covered = new Set(pairs.map(p => p.tooth))
-    x.types.forEach(tid => {
-      if (isBound(tid)) {
-        const has = explicit.some(p => p.typeId === tid && p.tooth !== null && x.teeth.includes(p.tooth))
-        x.teeth.forEach(n => {
-          if (pairs.some(p => p.tooth === n && p.typeId === tid)) return
-          // kézzel jelölt fog: minden olyan műveletet megkap, amelyhez még nincs explicit fog
-          if ((!has || !covered.has(n)) && !x.rmPairs.includes(pairKey(n, tid))) pairs.push({ tooth: n, typeId: tid })
-        })
-      } else if (!x.rmPairs.includes(pairKey(null, tid))) pairs.push({ tooth: null, typeId: tid })
-    })
-    return pairs.sort((a, b) => (a.tooth ?? 999) - (b.tooth ?? 999)).map(p => {
-      const key = pairKey(p.tooth, p.typeId)
-      const planned = x.planItems.some(i => i.tooth === p.tooth && i.typeId === p.typeId)
-      const origin: ItemOrigin = planned ? 'planned' : x.hasPlan ? 'added' : 'manual'
-      const st = x.itemState[key] === 'postponed' ? 'postponed' : 'done'
-      const sf = p.tooth ? [...(surfaces.value[p.tooth] || [])] : []
-      return { key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin, state: st as SItemState, fee: itemFee(db.value, p.typeId, sf) }
-    })
+    return assembleItems({ planItems: x.planItems, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf) => itemFee(db.value, tid, sf), notes: x.planNotes })
   })
   const doneItems = computed(() => items.value.filter(i => i.state === 'done'))
   const itemTotal = computed(() => doneItems.value.reduce((a, i) => a + i.fee, 0))
-  function setItemState(key: string, st: 'done' | 'postponed') { const x = s.value; if (!x) return; if (st === 'done') delete x.itemState[key]; else x.itemState[key] = 'postponed' }
+  /** v2.7d (5. alpont): a tervezett tétel egy koppintással „Elvégezve” (megerősítés), elhalasztható, vagy visszaállítható tervezettre */
+  function setItemState(key: string, st: 'done' | 'postponed' | 'planned') {
+    const x = s.value; if (!x) return
+    delete x.notDone[key]
+    if (st === 'planned') delete x.itemState[key]
+    else x.itemState[key] = st
+  }
+  /** megerősítésre váró tervezett tételek (mentéskori összesítő kérdés, 6. alpont) */
+  const pendingPlan = computed(() => unconfirmed(items.value))
   function removeItem(key: string) {
     const x = s.value; if (!x) return
     const gone = items.value.find(i => i.key === key)
@@ -489,7 +488,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /* ---------- anyagjavaslat ---------- */
   const rows = computed<MatRow[]>(() => {
     const x = s.value; if (!x) return []
-    const pkg = pkgForItems(db.value, doneItems.value)
+    // v2.7d: a várható anyagok a még tervezett tételek csomagjából is (tervezett jelöléssel), a levonás csak az elvégzettekből
+    const pm = planMaterials(db.value, items.value)
+    const pkg = pm.all
     const mm = macroMats.value
     const ids = new Set([...Object.keys(pkg), ...Object.keys(mm), ...Object.keys(parsed.value.qty), ...Object.keys(parsed.value.rel || {}), ...x.extra])
     const order = db.value.items.map(i => i.id)
@@ -509,9 +510,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const auto = dq !== undefined ? dq : pk > 0 ? pk : 1
       const qty = x.overrides[id] !== undefined ? x.overrides[id]! : auto
       // v2.6 6. pont: diktált kezelésnél a csomagból el nem hangzott anyag csak javaslat – „Hozzáadom” nélkül nem von le
-      const sug = st === 'pkg' && dictated(x) && !(x.pkgOk || []).includes(id) && x.overrides[id] === undefined
+      const planned = st === 'pkg' && pm.plannedOnly.includes(id) && !x.extra.includes(id)
+      // v2.7d: az előtöltött (tervezett tételből jövő) anyag nem javaslat – a megerősített tétellel együtt elfogadott
+      const sug = st === 'pkg' && !planned && !(pm.fromPlanDone[id] || 0) && dictated(x) && !(x.pkgOk || []).includes(id) && x.overrides[id] === undefined
       if (sug && pkgMutedFor(id)) return null
-      return { id, pk, dq, dRel, st, auto, qty, manual: x.overrides[id] !== undefined && x.overrides[id] !== auto, checked: sug ? false : !x.unchecked.includes(id), macro: mm[id]?.macro, sug }
+      return { id, pk, dq, dRel, st, auto, qty, manual: x.overrides[id] !== undefined && x.overrides[id] !== auto, checked: sug ? false : !x.unchecked.includes(id), macro: mm[id]?.macro, sug, planned }
     }).filter((r): r is MatRow => !!r)
   })
   /** v2.6 6. pont: diktált (és nem utólag szerkesztett) kezelés */
@@ -816,13 +819,18 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const hasUnsaved = computed(() => !!s.value && ((!!s.value.text.trim() && !s.value.recordId) || attachments.value.some(a => a.sessKey === s.value!.key)))
 
   /** jóváhagyás: a kartonba kerül, az anyagok levonódnak a raktárból; visszaadja a készlet-figyelmeztetéseket és a státuszjavaslatot */
-  function approve() {
+  function approve(choice?: PlanChoice) {
     const x = s.value; if (!x) return null
+    // v2.7d (6. alpont): ha maradt megerősítetlen tervezett tétel, a mentés előtt egyszer összesítő kérdés („Egyenként” az alapértelmezett)
+    if (pendingPlan.value.length) {
+      if (!choice || choice === 'one') return { ask: saveQuestion(pendingPlan.value.length)! }
+      applyChoice(items.value, choice, x)
+    }
     if (!items.value.length && !x.text.trim()) return { error: 'Válassz kezelést vagy diktálj leírást.' }
     if (sideConflicts.value.length) return { error: 'Oldal és fogszám ellentmond (' + sideConflicts.value.map(c => c.said).join(', ') + '). Erősítsd meg a fogszámot a mentés előtt.' }
     if (rowsReview.value) return { error: `${rowsReview.value} ⚠ jelölésű anyagsort meg kell erősíteni (Megerősítem, vagy módosítsd a mennyiséget), mielőtt a kezelés véglegesíthető.` }
     if (pendingFlags.value.length) return { error: `${pendingFlags.value.length} ⚠ ellenőrzés vár megerősítésre a diktálás ellenőrzésében (válassz, vagy „Rendben”), mielőtt a kezelés véglegesíthető.` }
-    const mats = rows.value.filter(r => r.checked && r.qty > 0).map(r => ({ item: r.id, qty: r.qty }))
+    const mats = deductible(rows.value)
     const before: Record<string, number> = {}; db.value.items.forEach(i => { before[i.id] = i.stock })
     const done = doneItems.value
     const typeIds = [...new Set(done.map(i => i.typeId))]
@@ -832,7 +840,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     let infoQueued = false
     // v2.4 8. pont: a „Nem történt meg” jelölés a kezelés rögzítését nem módosítja; a megjegyzés a következő alkalom „következő lépése”
     const notDone = Object.entries(x.notDone).map(([k, note]) => { const [t, typeId] = k.split(':'); return { tooth: Number(t) || null, typeId: typeId!, note } })
-    const common = { notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: keptText(x), fee: fee.value, sterBatch: x.sterBatch }
+    const common = { notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => i.state === 'done' || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: keptText(x), fee: fee.value, sterBatch: x.sterBatch }
     const item = (id: string) => db.value.items.find(i => i.id === id)
     let recId: string
     if (x.recordId) {
@@ -884,7 +892,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     })
     // a kezelés után felajánlott fogállapot (tömés után tömött, húzás után hiányzik…)
     const statusOffer: Record<string, string[]> = {}
-    x.types.forEach(id => {
+    ;[...new Set([...x.types, ...typeIds])].forEach(id => {
       const t = db.value.types.find(v => v.id === id)
       if (t?.statusAfter) teeth.forEach(n => { statusOffer[n] = [...new Set([...(statusOffer[n] || []), t.statusAfter!])] })
     })
@@ -911,7 +919,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     if (ran) d.addLog({ source: 'auto', kind: 'tanult-szabaly', raw: '', interpreted: seen.map(id => d.s.personal.find(p => p.id === id)?.from || d.s.interp.find(r => r.id === id)?.from || id).join(' | '), final: `tanult szabály lefutott: ${ran}; utólag javítva: ${fixedAfter}`, recognizer: x.dict.recognizer })
     // v2.5 4. pont 6.: a központi mentés kötegelve, a diktálás mentésekor (a napi írási korlát elfogyásakor csendben kimarad, később újrapróbálja)
     void d.syncLearn()
-    const macroNotes: { kind: 'update' | 'recommend'; text: string; data: unknown }[] = []
+    const macroNotes: { kind: 'update' | 'recommend' | 'pkg'; text: string; data: unknown }[] = []
     macroHits.value.forEach(h => {
       const m = d.s.macros.find(v => v.id === h.macroId); if (!m) return
       m.uses = (m.uses || 0) + 1; m.lastUsed = new Date().toISOString()
@@ -924,6 +932,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
         if (m.mods[k]! >= 3) macroNotes.push({ kind: 'update', text: `A(z) „${m.name}” rövidítésben a(z) ${lineName(l)} mennyiségét már ${m.mods[k]}× ugyanígy módosítottad (${o}). Frissítsem az alapértéket?`, data: { macroId: m.id, item: l.id, qty: o } })
       })
     })
+    // v2.7d (9. alpont): a kezelési csomag előtöltött anyagának rendszeres (3 azonos) módosítása → a csomag alapértékének frissítési javaslata
+    if (!x.recordId) countPkgMods(db.value, pkgModCandidates(db.value, items.value, rows.value)).forEach(n => macroNotes.push({ kind: 'pkg', text: n.text, data: n.data }))
     const sig = comboSig(typeIds, mats.map(m => m.item))
     if (typeIds.length + mats.length >= 2 && !macroHits.value.length) {
       d.s.combos.push({ sig, at: new Date().toISOString() }); if (d.s.combos.length > 400) d.s.combos.splice(0, d.s.combos.length - 400)
@@ -972,8 +982,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
 
   const isDoneAppt = (id: string) => !!recordForAppt(db.value, id)
   /* ---------- v2.4 8. pont: a tervezett tételek jelölése (elvégezve / még nincs rögzítve / nem történt meg) ---------- */
-  const planMarksNow = computed(() => (s.value ? planMarks(db.value, s.value.planItems, doneItems.value, s.value.notDone) : []))
-  function setNotDone(key: string, note: string | null) { const x = s.value; if (!x) return; if (note === null) delete x.notDone[key]; else x.notDone[key] = note }
+  // v2.7d (7. alpont): a jelölés a tételek állapotából számolódik, így a sáv és a tétellista mindig egyezik
+  const planMarksNow = computed(() => (s.value ? taskMarks(db.value, s.value.planItems, items.value, s.value.notDone) : []))
+  function setNotDone(key: string, note: string | null) { const x = s.value; if (!x) return; if (note === null) delete x.notDone[key]; else { x.notDone[key] = note; if (x.itemState[key] === 'done') delete x.itemState[key] } }
+  const acceptPkg = (d: { typeId: string; item: string; qty: number }) => acceptPkgUpdate(db.value, d)
   /** v2.4 6. pont: a „Nem ezt mondtam” javításából automatikusan szabály (a javítás maga a jóváhagyás) */
   function learnFromCorrection(orig: string, fixed: string): { n: number; conflicts: string[] } {
     const d = dictStore(), conflicts: string[] = []
@@ -1000,5 +1012,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     setMode, setStatusText, statusDraft, setToothStatus, statusConflicts, approveStatus, discardStatus, isDoneAppt,
     // v2.4
     aiSoft, takeAiSoft, macroHits, macroConflicts, setMacroSource, macroOf, macroQuestions, lineOmitted, lineName, setMacroTooth, setMacroOmit, restoreMacroLine, learnedApplied, interpApplied, undoLearned, planMarksNow, setNotDone, learnFromCorrection,
+    // v2.7d
+    pendingPlan, acceptPkg,
   }
 })

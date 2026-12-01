@@ -56,7 +56,7 @@ function toggleNot(m: { tooth: number | null; typeId: string; state: string }) {
         <button v-if="m.state !== 'done'" class="btn sm" :class="{ danger: m.state === 'notdone' }" type="button" @click="toggleNot(m)">{{ m.state === 'notdone' ? 'Visszavonás' : 'Nem történt meg' }}</button>
         <span v-if="m.state === 'notdone'" class="small muted">a következő alkalom összefoglalójában „következő lépésként” jelenik meg</span>
       </div>
-      <div class="small muted" style="margin-top:6px">A jelölés csak tájékoztat: a mentést nem blokkolja, és a diktálás tartalmát nem módosítja. A terv nem töltődik be magától az eredménybe.</div>
+      <div class="small muted" style="margin-top:6px">A jelölés a kezelési tételek állapotából számolódik (a két hely mindig egyezik). A tervezett tételek előtöltve, „tervezett” állapotban szerepelnek a Kezelési tételek között; elvégzettnek csak megerősítés (diktálás vagy „Elvégezve”) után számítanak.</div>
       <button v-if="appt" class="btn sm" style="margin-top:6px" type="button" @click="ui.open(AppointmentModal, { id: appt.id })">Az időpont teljes összefoglalója</button>
     </div>
   </div>

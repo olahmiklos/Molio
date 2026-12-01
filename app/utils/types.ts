@@ -127,6 +127,8 @@ export interface TreatmentType {
   kw: string[]
   notAfter?: string[]
   mats: PackageLine[]
+  /** v2.7d (6. pont 9.): a csomag előtöltött anyagának módosításai („anyag:mennyiség” → hányszor) – a frissítési javaslathoz */
+  matMods?: Record<string, number>
   color: string
   /** a jóváhagyás után felajánlott fogállapot */
   statusAfter?: string | null

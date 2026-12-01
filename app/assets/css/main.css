@@ -448,3 +448,16 @@ ul.sum { margin: 0; padding-left: 20px; line-height: 1.75 }
 .task-bar.th-mai { border-left: 4px solid var(--th-bar); background: var(--th-bg); border-color: var(--th-bar) }
 .alertbar.th-anyag { box-shadow: inset 8px 0 0 var(--th-bar) }
 .mats.th-anyag { border-left: 3px solid var(--th-bar); background: var(--th-bg); padding: 2px 8px; border-radius: 4px }
+
+/* v2.7d (6. pont): az előtöltött tervezett tételek kártyái – az állapotszín (kék / zöld / szürke) független a témaszínektől (--th-*) */
+.plan-cards { display: grid; gap: 8px; margin-top: 10px }
+.plan-card { border: 1px solid var(--line, #dde3ea); border-left: 4px solid var(--blue); border-radius: 10px; padding: 8px 10px; background: #fff }
+.plan-card.pc-done { border-left-color: var(--green) }
+.plan-card.pc-notdone, .plan-card.pc-postponed { border-left-color: #9aa5b1; opacity: .8 }
+.plan-card .pc-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.plan-card .pc-fee { margin-left: auto; font-weight: 700 }
+.plan-card .pc-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; align-items: center }
+.plan-card .pc-btn { min-height: 44px; min-width: 44px }
+.plan-save .ps-acts { display: flex; flex-direction: column; gap: 8px }
+.plan-save .ps-acts .btn { min-height: 48px; width: 100% }
+@media (min-width: 700px) { .plan-save .ps-acts { flex-direction: row } .plan-save .ps-acts .btn { width: auto; flex: 1 } }
