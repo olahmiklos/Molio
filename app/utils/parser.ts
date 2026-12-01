@@ -81,8 +81,44 @@ function abbrevAfter(toks: string[], end: number): { ab: Surface[]; end: number 
 }
 export interface ToothMention { n: number; start: number; end: number; abbr?: Surface[] }
 
+/* v2.7 4. pont: rag nélküli fogszám („fog 36”, „fog harminchat”, „36 fog”) */
+/** a „fog” szó és ragozott alakjai (nem a „fogkő”, „foghúzás” stb.) */
+const FOG_WORD = /^(?:tej)?fog(?:a|at|on|nal|ra|rol|hoz|ban|ba|bol|nak|ig|rul)?$/
+export const isFogWord = (t: string | undefined) => !!t && FOG_WORD.test(t)
+const CARD_UNITS: Record<string, number> = { egy: 1, ket: 2, ketto: 2, harom: 3, negy: 4, ot: 5, hat: 6, het: 7, nyolc: 8 }
+/** rag nélküli számnév fogszámként: „harminchat” = 36 (csak érvényes FDI-szám) */
+export function cardinalTooth(tok: string | undefined): number | null {
+  if (!tok) return null
+  for (let t = 0; t < TENS.length; t++) {
+    if (!tok.startsWith(TENS[t]!)) continue
+    const u = CARD_UNITS[tok.slice(TENS[t]!.length)]
+    if (u) { const n = (t + 1) * 10 + u; return validTooth(n) ? n : null }
+  }
+  return null
+}
+/** mértékegység, időtartam, pénz a szám után – ilyenkor a szám nem fogszám */
+const UNIT_AFTER = /^(?:ml|db|darab\w*|adag\w*|ampull\w*|kapszul\w*|tampon\w*|perc\w*|ora\w*|nap\w*|het|hetet|heten|hettel|honap\w*|ev|eve|evet|even|ezer\w*|forint\w*|ft|szazalek\w*|szor|szer|x|mg|g|cm|mm|mulva)$/
+const MONTHS = /^(januar|februar|marcius|aprilis|majus|junius|julius|augusztus|szeptember|oktober|november|december)/
+/** a rag nélküli, „fog” szó nélküli szám („36, okkluzális tömés”) környezete: a saját mondatrésze; ha ott egyedül áll, a következő mondatrész is */
+export interface BareToothCtx { types?: TreatmentType[]; items?: Item[] }
+function bareToothOk(toks: string[], i: number, ctx: BareToothCtx): boolean {
+  const nx = toks[i + 1], pv = toks[i - 1]
+  if ((nx && nx !== '|' && UNIT_AFTER.test(nx)) || (pv && (MONTHS.test(pv) || /^\d+$/.test(pv) || pv.startsWith('qx')))) return false
+  let a = i; while (a > 0 && toks[a - 1] !== '|') a--
+  let b = i; while (b < toks.length - 1 && toks[b + 1] !== '|') b++
+  if (a === i && b === i && toks[i + 1] === '|') { b = i + 2; while (b < toks.length - 1 && toks[b + 1] !== '|') b++ }
+  let op = false
+  for (let k = a; k <= b; k++) {
+    if (k === i || toks[k] === '|') continue
+    if (ctx.items?.some(it => (it.kw || []).some(kw => kwMatchAt(toks, k, kw) > 0))) return false
+    if (UNIT_AFTER.test(toks[k]!) && numVal(toks[k - 1]) !== null) return false
+    if (surfaceWord(toks, k) || (k === i + 1 && abbrev(toks[k])) || ctx.types?.some(t => anyKw(toks, k, t.kw))) op = true
+  }
+  return op
+}
+
 /** a szövegben elhangzó fogak (FDI-szám, „tizenhatos”, „jobb felső hatos”, „bal alsó római hármas”, „tejfog”) */
-export function findTeeth(toks: string[], opts: { wisdomAll?: boolean } = {}): ToothMention[] {
+export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: BareToothCtx } = {}): ToothMention[] {
   const out: ToothMention[] = []
   const used = new Set<number>()
   for (let i = 0; i < toks.length; i++) {
@@ -95,10 +131,12 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean } = {}): T
       const nx = toks[i + 1] || '', nx2 = toks[i + 2] || ''
       let end = -1
       if (SUFFIX_RE.test(nx)) end = i + 1
-      else if (nx.startsWith('fog') || nx.startsWith('tejfog')) end = i + 1
+      else if (isFogWord(nx)) end = i + 1
       else if (abbrev(nx)) end = i
+      // v2.7 4. pont: „fog 36” (a „fog” szó előtte), illetve „36, okkluzális tömés” (művelet / felszín mellett, anyag és mértékegység nélkül)
+      else if (isFogWord(toks[i - 1]) || (opts.ctx && bareToothOk(toks, i, opts.ctx))) end = i
       if (end < 0) continue
-      if (end === i + 1 && (nx2.startsWith('fog') || nx2.startsWith('tejfog'))) end = i + 2
+      if (end === i + 1 && isFogWord(nx2)) end = i + 2
       const ab = abbrev(toks[end + 1]) || (end === i ? abbrev(nx) : null)
       if (ab) end = end === i ? i + 1 : end + 1
       else { const aa = abbrevAfter(toks, end); if (aa) { out.push({ n, start: i, end: aa.end, abbr: aa.ab }); for (let k = i; k <= aa.end; k++) used.add(k); continue } }
@@ -114,6 +152,15 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean } = {}): T
       const ab = abbrev(toks[end + 1]); if (ab) end++
       else { const aa = abbrevAfter(toks, end); if (aa) { out.push({ n: fw, start: i, end: aa.end, abbr: aa.ab }); for (let k = i; k <= aa.end; k++) used.add(k); continue } }
       out.push({ n: fw, start: i, end, abbr: ab || undefined })
+      for (let k = i; k <= end; k++) used.add(k)
+      continue
+    }
+    // 2a) v2.7 4. pont: rag nélküli számnév a „fog” szó mellett: „fog harminchat”, „harminchat fog”
+    const cw = cardinalTooth(tk)
+    if (cw && (isFogWord(toks[i - 1]) || isFogWord(toks[i + 1]))) {
+      let end = isFogWord(toks[i + 1]) ? i + 1 : i
+      const ab = abbrev(toks[end + 1]); if (ab) end++
+      out.push({ n: cw, start: i, end, abbr: ab || undefined })
       for (let k = i; k <= end; k++) used.add(k)
       continue
     }
@@ -198,7 +245,7 @@ interface ParseCtx { types: TreatmentType[]; items: Item[] }
 /** a diktált kezelési szöveg értelmezése */
 export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentition } = {}): ParseResult {
   const toks = tokenize(text)
-  const mentions = findTeeth(toks)
+  const mentions = findTeeth(toks, { ctx: st })
   const teeth = new Set<number>(mentions.map(m => m.n))
   const toothIdx = new Set<number>()
   mentions.forEach(m => { for (let k = m.start; k <= m.end; k++) toothIdx.add(k) })
@@ -411,7 +458,7 @@ function dueFrom(toks: string[], from: number, to: number): number | null {
 
 export function analyzeItems(text: string, st: ParseCtx): ItemParse {
   const toks = tokenize(text)
-  const mentions = findTeeth(toks)
+  const mentions = findTeeth(toks, { ctx: st })
   const typeHit = (i: number) => st.types.filter(t => anyKw(toks, i, t.kw) && !(t.notAfter && i > 0 && anyKw(toks, i - 1, t.notAfter)))
   const toothIdx = new Set<number>(); mentions.forEach(m => { for (let k = m.start; k <= m.end; k++) toothIdx.add(k) })
   const bound = (id: string) => !!st.types.find(t => t.id === id)?.toothBound

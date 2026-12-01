@@ -33,7 +33,7 @@ describe('betűszintű egyezés', () => {
 describe('szóhatár-javítás: „fog” + számnév', () => {
   it('szétbontja és kijavítja a torzult számnevet, a ragot megtartja', () => {
     const r = splitFogNumber(norm(WH))
-    expect(r.text).toContain('fog harminchat,'); expect(r.text).toContain('fog harminchatos,')
+    expect(r.text).toContain('fog 36,'); expect(r.text).toContain('fog 36-os,')
     expect(r.hits).toHaveLength(3)
   })
   it('az alapszótár-lépésben is lefut, és a lépések között látszik', () => {
@@ -44,7 +44,7 @@ describe('szóhatár-javítás: „fog” + számnév', () => {
     for (const w of ['fogat', 'fogkoeltavolitas', 'foghuzas', 'fogszabalyozo', 'fogseged', 'fogsor', 'fogkefe']) expect(splitFogNumber(w).text).toBe(w)
   })
   it('csak fogszámra (FDI) bont', () => {
-    expect(splitFogNumber('fogtizenegyes').text).toBe('fog tizenegyes')
+    expect(splitFogNumber('fogtizenegyes').text).toBe('fog 11-es')
     expect(splitFogNumber('fogkilencvenkilenc').text).toBe('fogkilencvenkilenc')
   })
 })

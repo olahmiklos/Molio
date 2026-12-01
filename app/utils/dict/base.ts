@@ -111,13 +111,13 @@ export function nearestToothWord(rest: string): { n: number; word: string; tail:
   }
   return best
 }
-/** „fog” + egybeírt (torzult) számnév szétbontása és a számnév kijavítása: „fogharminshatos” → „fog harminchatos”; egyelőre csak a „fog” + számnév esetre */
+/** „fog” + egybeírt (torzult) számnév szétbontása és a számnév kijavítása számjegyre (v2.7 4. pont): „fogharminshat” → „fog 36”, a rag megmarad: „fogharminshatos” → „fog 36-os” */
 export function splitFogNumber(text: string): { text: string; hits: BaseHit[] } {
   const hits: BaseHit[] = []
   const t = text.replace(FOG_GLUED_RE, (m, pre: string, rest: string) => {
     const b = nearestToothWord(rest)
     if (!b) return m
-    const to = `fog ${b.word}${b.tail}`
+    const to = `fog ${b.n}${b.tail ? '-' + b.tail : ''}`
     hits.push({ from: `fog${rest}`, to })
     return pre + to
   })
