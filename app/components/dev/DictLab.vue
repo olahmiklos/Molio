@@ -13,7 +13,8 @@ import { useUiStore } from '~/stores/ui'
 import { useVoiceStore, type DictOpts, type DictResult, type DictDiag } from '~/stores/voice'
 import { TRAIN_SECTIONS, facts, wrongTerms } from '~/utils/dict/train'
 import { buildVocab } from '~/utils/dict/vocab'
-import { buildCsv, catStats, methodSummary, type LabTrial } from '~/utils/labExport'
+import { buildCsv, catStats, methodSummary, trialDay, trialNeurons, type LabTrial } from '~/utils/labExport'
+import { dailyDiff, ESTIMATE_LABEL, PRICING_CHECKED, PRICING_SOURCE, WHISPER_NEURONS_PER_MIN } from '~/utils/labCost'
 import { PROMPT_STYLES, type PromptStyle } from '~/utils/dict/prompt'
 import { canonTokens, charAccuracy, charRatio, overlapRatio, uncertaintyStats, whisperVerdict, wordAccuracy, wordDiff } from '~/utils/dict/quality'
 import { C_RUNS_DEFAULT, dataAccuracy, isMultiRun, MERGE_METHODS, uncertainWords2 as uncertainWords, type MergeMethod } from '~/utils/v26'
@@ -119,6 +120,22 @@ function exportData(kind: 'csv' | 'json') {
 }
 /** v2.7 3. pont: módszerenkénti összesítő (átlag ± szórás), a v2.6 3. pont döntési feltételeivel */
 const methodRows = computed(() => methodSummary(all.value))
+/** napi összevetés (kézi bevitel): a Cloudflare felületén látott napi neuron-összeg és a becsült napi összeg; a böngészőben őrzött */
+const CMP_KEY = 'molio.labor.napiOsszevetes'
+const todayStr = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Budapest' }).format(new Date())
+const cmpDay = ref(todayStr), cmpCf = ref<number | null>(null)
+const cmpSaved = ref<{ day: string; cf: number; est: number }[]>([])
+onMounted(() => { try { cmpSaved.value = JSON.parse(localStorage.getItem(CMP_KEY) || '[]') } catch { cmpSaved.value = [] } })
+const estFor = (day: string) => Math.round(all.value.filter(t => trialDay(t) === day).reduce((a, t) => a + (trialNeurons(t) ?? 0), 0) * 10) / 10
+const cmpEst = computed(() => estFor(cmpDay.value))
+const cmpD = computed(() => dailyDiff(cmpEst.value, Number(cmpCf.value) || 0))
+const cmpHist = computed(() => cmpSaved.value.slice(0, 7))
+function saveCmp() {
+  if (cmpCf.value === null || !Number.isFinite(Number(cmpCf.value))) { ui.toast('Írd be a Cloudflare napi neuron-összegét'); return }
+  cmpSaved.value = [{ day: cmpDay.value, cf: Number(cmpCf.value), est: cmpEst.value }, ...cmpSaved.value.filter(x => x.day !== cmpDay.value)].sort((a, b) => b.day.localeCompare(a.day))
+  try { localStorage.setItem(CMP_KEY, JSON.stringify(cmpSaved.value)) } catch { /* a mentés hibája nem zavar */ }
+  ui.toast('Napi összevetés elmentve')
+}
 const ms = (x: { mean: number | null; sd: number | null }, unit = '') => (x.mean === null ? '–' : `${x.mean}${unit} ± ${x.sd}`)
 /* a labor javaslatai a betanítás mintájára jóváhagyhatók (nem lesznek automatikusan tanult szabályok) */
 const props2 = computed(() => (last.value?.ref && last.value.whisper ? correctionPairs(last.value.whisper, last.value.ref).filter(([a, b]) => canonTokens(a).join() !== canonTokens(b).join()) : []))
@@ -194,10 +211,17 @@ function approve(a: string, b: string) { dict.addPersonal(a, b, 'betanitas', 'wh
         <tbody><tr v-for="r in summary" :key="r.k"><td class="small">{{ r.k }}</td><td>{{ r.n }}</td><td><b>{{ pctTxt(r.w) }}</b></td><td>{{ pctTxt(r.b) }}</td><td><b>{{ pctTxt(r.u) }}</b></td><td>{{ pctTxt(r.dat) }}</td><td>{{ r.garbage }}%</td><td>{{ r.fb }}</td><td class="small hide-m">{{ pctTxt(r.unc.p) }} / {{ pctTxt(r.unc.c) }} / {{ pctTxt(r.unc.share) }}</td></tr>
           <tr v-if="!summary.length"><td colspan="7" class="muted">Még nincs próba.</td></tr></tbody></table></div>
       <h3 style="margin-top:14px">Módszerenkénti összesítő (v2.6 3. pont döntési feltételei)</h3>
-      <div class="scroll-x"><table class="t ss" data-test="labor-modszer-osszesito"><thead><tr><th>Módszer</th><th>Próbák</th><th>Pontosság (szó)</th><th>Betűszinten</th><th>Fogászati adat</th><th>Teljes idő</th><th>× az A-hoz</th><th>Keret / próba</th><th>Próba / nap az ingyenes keretből</th></tr></thead>
-        <tbody><tr v-for="r in methodRows" :key="r.method"><td><b>{{ r.method }}</b></td><td>{{ r.n }}</td><td>{{ ms(r.acc, '%') }}</td><td>{{ ms(r.ch, '%') }}</td><td :class="{ 'b-green': r.bestData }">{{ ms(r.data, '%') }}{{ r.bestData ? ' · legtöbb' : '' }}</td><td>{{ ms(r.ms, ' ms') }}</td><td :class="{ 'b-red': r.msOk === false }">{{ r.msVsA ?? '–' }}{{ r.msOk === false ? ' (> 1,5)' : '' }}</td><td>{{ ms(r.neurons) }}</td><td>{{ r.perDay ?? '–' }}</td></tr>
-          <tr v-if="!methodRows.length"><td colspan="9" class="muted">Még nincs próba.</td></tr></tbody></table></div>
-      <p class="small muted">A keret a Worker által könyvelt érték (hívásonként 55 neuron); a Workers AI hívásonként pontos neuron-értéket nem ad vissza – a pontos érték csak a Cloudflare felületén látszik.</p>
+      <div class="scroll-x"><table class="t ss" data-test="labor-modszer-osszesito"><thead><tr><th>Módszer</th><th>Próbák</th><th>Pontosság (szó)</th><th>Betűszinten</th><th>Fogászati adat</th><th>Teljes idő</th><th>× az A-hoz</th><th>Keret / próba (becslés)</th><th class="hide-m">Worker könyvelt</th><th>Próba / nap az ingyenes keretből</th></tr></thead>
+        <tbody><tr v-for="r in methodRows" :key="r.method"><td><b>{{ r.method }}</b></td><td>{{ r.n }}</td><td>{{ ms(r.acc, '%') }}</td><td>{{ ms(r.ch, '%') }}</td><td :class="{ 'b-green': r.bestData }">{{ ms(r.data, '%') }}{{ r.bestData ? ' · legtöbb' : '' }}</td><td>{{ ms(r.ms, ' ms') }}</td><td :class="{ 'b-red': r.msOk === false }">{{ r.msVsA ?? '–' }}{{ r.msOk === false ? ' (> 1,5)' : '' }}</td><td>{{ ms(r.neurons) }}</td><td class="hide-m muted">{{ ms(r.workerNeurons) }}</td><td>{{ r.perDay ?? '–' }}</td></tr>
+          <tr v-if="!methodRows.length"><td colspan="10" class="muted">Még nincs próba.</td></tr></tbody></table></div>
+      <p class="small muted" data-test="labor-keret-megjegyzes">A keret <b>{{ ESTIMATE_LABEL }}</b>: a felvétel hossza × {{ WHISPER_NEURONS_PER_MIN }} neuron / hangperc (Whisper large-v3-turbo, Cloudflare díjszabás: {{ PRICING_SOURCE }}, ellenőrizve: {{ PRICING_CHECKED }} – a díjszabás változhat, a Cloudflare oldalán érdemes újra ellenőrizni). A „Worker könyvelt” oszlop a Worker saját számlálója (55 / hívás) – csak összevetésre; a Workers AI hívásonként pontos értéket nem ad vissza.</p>
+      <div class="card flush" style="padding:10px;margin-top:8px" data-test="labor-napi-osszevetes">
+        <b>Napi összevetés a Cloudflare felületével</b>
+        <p class="small muted" style="margin:4px 0 8px">Automatikusan nem megoldható (a Cloudflare adatai a demóban API-kulcs nélkül nem kérdezhetők le), ezért kézzel: naponta egyszer írd be a Cloudflare felületén (Workers AI → Usage) látott napi neuron-összeget; a labor kiírja az eltérést a próbanapló becsült összegéhez képest. A becslés csak a labor próbáit tartalmazza (a diktálás-értelmezés és más hívások nincsenek benne), ezért a Cloudflare összeg általában nagyobb.</p>
+        <div class="row" style="gap:10px"><input v-model="cmpDay" type="date" class="inp auto"><input v-model.number="cmpCf" type="number" min="0" step="1" class="inp auto" placeholder="Cloudflare napi neuron" data-test="labor-cf-nap"><button class="btn sm" @click="saveCmp">Mentés</button></div>
+        <div class="small" style="margin-top:6px" data-test="labor-napi-eltérés">Becsült nap ({{ cmpDay || '–' }}): <b>{{ cmpEst }}</b> neuron<template v-if="typeof cmpCf === 'number'"> · Cloudflare: <b>{{ cmpCf }}</b> · eltérés: <b>{{ cmpD.diff > 0 ? '+' : '' }}{{ cmpD.diff }}</b><template v-if="cmpD.pct !== null"> ({{ cmpD.pct > 0 ? '+' : '' }}{{ cmpD.pct }}%)</template></template></div>
+        <div v-if="cmpHist.length" class="small muted" style="margin-top:4px">Korábbi összevetések: <span v-for="h in cmpHist" :key="h.day">{{ h.day }}: becslés {{ h.est }} / Cloudflare {{ h.cf }} ({{ dailyDiff(h.est, h.cf).diff > 0 ? '+' : '' }}{{ dailyDiff(h.est, h.cf).diff }}) · </span></div>
+      </div>
       <div v-if="topWrong.length" class="small" style="margin-top:8px"><b>Leggyakrabban rosszul felismert (Whisper):</b> {{ topWrong.map(([w, n]) => `${w} (${n})`).join(', ') }}</div>
     </div>
   </div>

@@ -190,7 +190,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
       </div>
     </div>
 
-    <div class="card" id="kezelesek">
+    <div class="card thm th-elozm" id="kezelesek">
       <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Kezelések</h2><div class="spacer" /><button class="btn pri sm" @click="ui.open(BookingModal, { patientId: p.id })"><AppIcon name="plus" :size="14" />Új időpont / kezelés előjegyzése</button></div>
       <h3>Következő kezelések</h3>
       <div v-for="d in liveDrafts(db).filter(x => x.patientId === p!.id)" :key="d.id" class="hint row">Mentetlen diktálási piszkozat ({{ draftDaysLeft(d) }} napig marad meg) <div class="spacer" /><button class="btn sm" @click="d.appointmentId ? tx.startFromAppointment(d.appointmentId) : tx.startNew(p!.id); navigateTo('/kezeles')">Folytatás</button></div>
@@ -257,7 +257,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
                 {{ i.tooth ? i.tooth + ': ' : '' }}{{ tname(i.typeId) }}<template v-if="ORIGIN_B[i.origin]![0]"> · {{ ORIGIN_B[i.origin]![0] }}</template><template v-if="i.fee && i.state === 'done'"> · {{ fmtFt(i.fee) }}</template>
               </span>
             </div>
-            <div class="mats" style="margin-top:4px">Felhasznált anyagok: {{ r.materials.length ? r.materials.map(m => `${db.items.find(i => i.id === m.item)?.name || '?'} ${m.qty} ${db.items.find(i => i.id === m.item)?.unit || ''}`).join(' · ') : '–' }}</div>
+            <div class="mats th-anyag" style="margin-top:4px">Felhasznált anyagok: {{ r.materials.length ? r.materials.map(m => `${db.items.find(i => i.id === m.item)?.name || '?'} ${m.qty} ${db.items.find(i => i.id === m.item)?.unit || ''}`).join(' · ') : '–' }}</div>
             <div v-if="sugsOfRecord(db, r.id).length" class="sumbox" style="margin-top:8px">
               <div class="small" style="font-weight:700;color:var(--orange)">Ezen az alkalmon javasolt további kezelések</div>
               <div v-for="x in sugsOfRecord(db, r.id)" :key="x.s.id" class="small" style="padding:2px 0">• <b>{{ tname(x.s.typeId) }}</b>{{ x.s.tooth ? ' · ' + x.s.tooth : '' }}{{ (x.s.confirms || []).some(c => c.recordId === r.id) ? ' (újra megerősítve)' : '' }} – <span class="muted">{{ x.where }}</span> <a style="cursor:pointer" @click="ui.open(SuggestionModal, { id: x.s.id })">megnyitás</a></div>

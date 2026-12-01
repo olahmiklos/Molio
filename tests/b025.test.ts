@@ -38,7 +38,7 @@ describe('kategóriák, ingadozás, összesítő', () => {
       base({ opts: { ...base().opts, method: 'C' }, accMethod: 95, catPctMethod: 90, meta: meta(['a', 'b', 'c'], 2400) })]
     const s = methodSummary(rows)
     expect(s.map(r => r.method)).toEqual(['A', 'C'])
-    expect(s[0]!.acc).toEqual({ mean: 85, sd: 7.1 }); expect(s[1]!.bestData).toBe(true); expect(s[1]!.msVsA).toBe(2.18); expect(s[1]!.msOk).toBe(false); expect(s[0]!.perDay).toBe(181)
+    expect(s[0]!.acc).toEqual({ mean: 85, sd: 7.1 }); expect(s[1]!.bestData).toBe(true); expect(s[1]!.msVsA).toBe(2.18); expect(s[1]!.msOk).toBe(false); expect(s[0]!.perDay).toBe(4347)
     expect(stat([])).toEqual({ mean: null, sd: null })
   })
   it('hangszintek dB-ben', () => {

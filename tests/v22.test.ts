@@ -81,7 +81,7 @@ describe('v2.2: üzenetek és Teendők (8. pont)', () => {
 
 describe('v2.2: verziójelzés (3. pont)', () => {
   it('a verziósor és a másolható adat tartalmazza a v2.6-ot', () => {
-    expect(VERSION_LINE).toBe('Demó v2.6 – a specifikáció v2.6 alapján készült')
+    expect(VERSION_LINE).toBe('Demó v2.7 (részkiadás: 3. pont keret-becslés, 7. pont, B-028) – a v2.7 módosítási gyűjtő alapján készült')
     expect(versionReport(6)).toContain('Adatverzió: 6')
   })
 })

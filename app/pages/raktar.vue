@@ -109,7 +109,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
         Az egységár <b>gördülő súlyozott átlagár</b>: minden bevételezésnél újraszámolódik.
         <span class="dot red" />elmúlt vagy 3 napon belül <span class="dot yellow" />7 napon belül <span class="dot green" />ráér
       </div>
-      <div class="card" style="padding:12px 14px">
+      <div class="card thm th-anyag" style="padding:12px 14px">
         <div class="row">
           <input v-model="filters.q" class="inp" style="max-width:240px" placeholder="Anyag vagy csoport keresése…">
           <button class="btn sm" :class="{ pri: showFilters }" @click="showFilters = !showFilters">Szűrők{{ chips.length ? ` (${chips.length})` : '' }}</button>
@@ -138,7 +138,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
         </div>
       </div>
       <div class="small muted" style="margin:0 0 6px">{{ shown.length }} / {{ allRows.length }} anyag látszik. A fejlécre kattintva rendezhetsz.</div>
-      <div class="card flush scroll-x">
+      <div class="card flush scroll-x thm th-anyag">
         <table class="t">
           <thead><tr>
             <th class="sortable" @click="sortBy('name')">Anyag{{ arrow('name') }}</th><th class="sortable" @click="sortBy('stock')">Aktuális készlet{{ arrow('stock') }}</th><th class="hide-m sortable" @click="sortBy('price')">Átlagár{{ arrow('price') }}</th>
@@ -180,7 +180,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
         utána itt jelzi, hogy megrendelte, így a javaslat nem duplázódik.
       </div>
       <div v-if="!bySupplier.length" class="card"><b>Most nincs rendelendő anyag.</b> <span class="muted">Minden tétel kitart a beszerzési időn túl.</span></div>
-      <div v-for="[sup, list] in bySupplier" :key="sup" class="card">
+      <div v-for="[sup, list] in bySupplier" :key="sup" class="card thm th-anyag">
         <div class="row" style="margin-bottom:10px">
           <h2 style="margin:0">{{ sup }}</h2><span class="badge b-gray">{{ list.length }} tétel</span>
           <div class="spacer" />
@@ -211,7 +211,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
         Bevételezéskor a megrendelést kiválasztva a részleges beérkezés is nyomon követhető; teljes beérkezésnél a megrendelés automatikusan lezárul.
       </div>
       <div class="row" style="margin-bottom:10px"><div class="seg"><button :class="{ on: orderTabSel === 'open' }" @click="orderTabSel = 'open'">Nyitott ({{ inv.openOrders.length }})</button><button :class="{ on: orderTabSel === 'all' }" @click="orderTabSel = 'all'">Összes (előzmény)</button></div></div>
-      <div v-for="o in ordersShown" :key="o.id" class="card">
+      <div v-for="o in ordersShown" :key="o.id" class="card thm th-anyag">
         <div class="row">
           <b>{{ fmtDate(o.date) }}</b><span>{{ o.supplier }}</span><span class="badge" :class="ORDER_ST[o.status]![1]">{{ ORDER_ST[o.status]![0] }}</span>
           <span v-if="o.expected && (o.status === 'ordered' || o.status === 'partial')" class="small" :style="o.expected < t0 ? 'color:var(--red);font-weight:700' : ''">várható beérkezés: {{ fmtDate(o.expected) }}{{ o.expected < t0 ? ' – késik' : '' }}</span>
@@ -252,7 +252,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
           </p>
         </div>
       </div>
-      <div class="card flush scroll-x">
+      <div class="card flush scroll-x thm th-anyag">
         <table class="t">
           <thead><tr><th>Lejárat</th><th>Anyag</th><th>Gyártási szám (LOT)</th><th>Mennyiség</th><th class="hide-m">Bevételezve</th></tr></thead>
           <tbody>

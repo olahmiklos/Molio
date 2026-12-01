@@ -201,7 +201,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <button v-if="s.mode === 'treat'" class="btn" @click="startStatus">🦷 Státuszfelvétel</button>
     </div>
     <!-- v2.4 8. pont: a legfelső (rögzített) sáv – „Mai feladat” rövid összefoglaló a diktálás gomb mellett -->
-    <div class="task-bar">
+    <div class="task-bar th-mai">
       <div class="tb-row" style="align-items:flex-start">
         <TaskBar v-if="s.mode === 'treat' && !s.recordId" />
         <div v-else class="small muted" style="flex:1">{{ s.mode === 'status' ? 'Fogazati státusz diktálása: mondd fogról fogra az állapotot.' : 'Lezárt kezelés szerkesztése.' }}</div>
@@ -250,7 +250,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
 
     <template v-if="s.mode === 'treat'">
       <!-- diktálás és jegyzet; v2.4 13. pont: az ellenőrzés a kártya része, a „Nem ezt mondtam” gomb a fejléc jobb oldalán -->
-      <details class="grp" :class="{ flag: tx.pendingFlags.length }" :open="open.dict" @toggle="open.dict = ($event.target as HTMLDetailsElement).open">
+      <details class="grp th-dikt" :class="{ flag: tx.pendingFlags.length }" :open="open.dict" @toggle="open.dict = ($event.target as HTMLDetailsElement).open">
         <summary><span class="gi" style="background:var(--pink)"><AppIcon name="mic" :size="18" /></span><span class="gt">Diktálás és jegyzet</span><span class="gs">{{ words ? `${words} szó` : 'még üres' }}{{ s.teeth.length ? ` · fogak: ${s.teeth.join(', ')}` : '' }}</span><span v-if="tx.pendingFlags.length" class="flagdot">{{ tx.pendingFlags.length }}</span>
           <button class="btn sm" style="margin-left:auto" type="button" data-test="nem-ezt" :disabled="!s.text.trim()" @click.stop.prevent="ui.open(NoSaidModal)">Nem ezt mondtam</button><span class="chev">▾</span></summary>
         <div class="gb">
@@ -298,7 +298,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       </div>
 
       <!-- kezelési tételek -->
-      <details class="grp" :class="{ flag: !tx.items.length }" :open="open.type" @toggle="open.type = ($event.target as HTMLDetailsElement).open">
+      <details class="grp th-tetel" :class="{ flag: !tx.items.length }" :open="open.type" @toggle="open.type = ($event.target as HTMLDetailsElement).open">
         <summary><span class="gi" style="background:var(--blue)"><AppIcon name="clipboard" :size="18" /></span><span class="gt">Kezelési tételek</span><span class="gs">{{ tx.items.length ? `${tx.items.length} tétel` : 'nincs kiválasztva' }} · {{ fmtFt(tx.fee) }}</span><span class="chev">▾</span></summary>
         <div class="gb">
           <div class="row">
@@ -332,7 +332,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       </details>
 
       <!-- felhasznált anyagok (v2.4 14. pont: közvetlenül a kezelési tételek alatt) -->
-      <details class="grp" :class="{ flag: tx.toReview }" :open="open.mats" @toggle="open.mats = ($event.target as HTMLDetailsElement).open">
+      <details class="grp th-anyag" :class="{ flag: tx.toReview }" :open="open.mats" @toggle="open.mats = ($event.target as HTMLDetailsElement).open">
         <summary><span class="gi" style="background:var(--teal)"><AppIcon name="box" :size="18" /></span><span class="gt">Felhasznált anyagok</span><span class="gs">{{ matSum }}</span><span v-if="tx.toReview" class="flagdot">{{ tx.toReview }}</span><span class="chev">▾</span></summary>
         <div class="gb">
           <div v-if="tx.pkgSug.length" class="hint row" style="gap:8px" data-test="csomag-javaslat">
@@ -469,7 +469,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       </details>
 
       <!-- v2.6 8. pont: kötött szerkezetű kezelési összefoglaló (tervezet) -->
-      <details v-if="tx.summaryLines.length" class="grp" :class="{ flag: tx.summaryLines.some(l => l.ai) }" :open="open.ksum" @toggle="onSumToggle(($event.target as HTMLDetailsElement).open)" data-test="kezelesi-osszefoglalo">
+      <details v-if="tx.summaryLines.length" class="grp th-osszef" :class="{ flag: tx.summaryLines.some(l => l.ai) }" :open="open.ksum" @toggle="onSumToggle(($event.target as HTMLDetailsElement).open)" data-test="kezelesi-osszefoglalo">
         <summary><span class="gi" style="background:var(--blue)"><AppIcon name="sparkle" :size="18" /></span><span class="gt">Kezelési összefoglaló (tervezet)</span><span class="gs">{{ tx.summaryLines.some(l => l.ai) ? '✦ AI-javaslat – ellenőrizd' : 'a jóváhagyott tételekből' }}</span><span class="chev">▾</span></summary>
         <div class="gb">
           <div class="small muted" style="margin-bottom:6px">A váz a jóváhagyott tételekből készül, mindig ugyanabban a sorrendben. A „✦ AI-javaslat” sorok a szokásostól eltérő anyagfelhasználásból készültek: elfogadhatod, átírhatod vagy törölheted. A mentéskor a jelölés eltűnik, a szöveg a kartonra kerül.</div>
@@ -492,7 +492,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       </details>
 
       <!-- betegösszefoglaló -->
-      <details class="grp" :open="open.sum" @toggle="open.sum = ($event.target as HTMLDetailsElement).open">
+      <details class="grp th-osszef" :open="open.sum" @toggle="open.sum = ($event.target as HTMLDetailsElement).open">
         <summary><span class="gi" style="background:var(--purple)"><AppIcon name="sparkle" :size="18" /></span><span class="gt">Betegösszefoglaló</span><span class="gs">{{ p.healthWarning ? '⚕ ' + p.healthWarning : 'gyors kivonat a kartonból' }}</span><span class="chev">▾</span></summary>
         <div class="gb"><PatientSummary :patient-id="p.id" /></div>
       </details>

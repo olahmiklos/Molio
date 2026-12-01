@@ -9,6 +9,14 @@
   --buf: #b49ae8; --buf-l: #f1ebfd;
   --shadow: 0 6px 24px rgba(40, 60, 80, .07), 0 1px 3px rgba(40, 60, 80, .05);
   --shadow-lg: 0 24px 60px rgba(30, 40, 60, .22);
+  /* v2.7 7. pont: TÉMASZÍN-TÁBLÁZAT – egy helyen; --th-bg: halvány fejléc-háttér, --th-bar: bal oldali színsáv. A tartalom háttere fehér marad.
+     A piros (allergia, ⚠) és a tételállapot-színek (kék, borostyán) külön jelentésűek, nem ezekből jönnek. */
+  --th-mai-bg: #fff8d6; --th-mai-bar: #e6c84a;       /* Mai feladat – halvány sárga */
+  --th-dikt-bg: #f1ecfb; --th-dikt-bar: #b7a3e3;     /* Diktálás és jegyzet – halvány levendula */
+  --th-tetel-bg: #e4f2fb; --th-tetel-bar: #8cc4e8;   /* Kezelési tételek / fogtérkép, naptár, időpontok – halvány égkék */
+  --th-anyag-bg: #e6f5ea; --th-anyag-bar: #7cc99a;   /* Felhasznált anyagok, Raktár, Megrendelések, Anyagok – halványzöld */
+  --th-osszef-bg: #ffeee0; --th-osszef-bar: #f2b78a; /* összefoglaló / páciens-tájékoztató, Teendők – halvány barack */
+  --th-elozm-bg: #eef0f2; --th-elozm-bar: #bcc3ca;   /* előzmények – halvány szürke */
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box }
@@ -30,6 +38,8 @@ h3 .small { text-transform: none; letter-spacing: 0; font-weight: 500 }
 .card { background: var(--card); border-radius: 10px; padding: 22px; margin-bottom: 20px; box-shadow: var(--shadow) }
 .card.flush { padding: 0; overflow: hidden }
 .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch }
+/* B-028: a „.card.flush” (nagyobb specificitású) felülírta a „.scroll-x”-et, ezért keskeny ablakban a táblázat jobb széle levágódott */
+.card.flush.scroll-x { overflow-x: auto }
 
 /* gombok */
 .btn { border: 1.5px solid #cfd8df; background: #fff; border-radius: 6px; padding: 9px 16px; font-weight: 700; color: var(--slate); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; transition: .18s; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap }
@@ -421,3 +431,20 @@ ul.sum { margin: 0; padding-left: 20px; line-height: 1.75 }
 .sched-cell.past { opacity: .5; cursor: default }
 @media (max-width: 700px) { .sched-grid { grid-template-columns: 70px repeat(7, minmax(44px, 1fr)); overflow-x: auto } }
 .ap.hl { box-shadow: 0 0 0 3px #ffd400, 0 5px 14px rgba(0, 0, 0, .25) !important; z-index: 4 }
+
+/* v2.7 7. pont: témaszínek – a .th-* osztály állítja be a két változót, a .grp (lenyíló rész), .thm (kártya / sáv) és .th-ico használja */
+.th-mai { --th-bg: var(--th-mai-bg); --th-bar: var(--th-mai-bar) }
+.th-dikt { --th-bg: var(--th-dikt-bg); --th-bar: var(--th-dikt-bar) }
+.th-tetel { --th-bg: var(--th-tetel-bg); --th-bar: var(--th-tetel-bar) }
+.th-anyag { --th-bg: var(--th-anyag-bg); --th-bar: var(--th-anyag-bar) }
+.th-osszef { --th-bg: var(--th-osszef-bg); --th-bar: var(--th-osszef-bar) }
+.th-elozm { --th-bg: var(--th-elozm-bg); --th-bar: var(--th-elozm-bar) }
+.grp[class*="th-"] { border-left-color: var(--th-bar) }
+.grp[class*="th-"] > summary { background: var(--th-bg) }
+/* a figyelmeztetés (flag) a rész színsávját nem írja felül: narancs keret + a darabszám-jelzés mutatja */
+.grp[class*="th-"].flag { box-shadow: 0 0 0 2px var(--orange) inset, var(--shadow) }
+.thm { border-left: 4px solid var(--th-bar) }
+.thm table.t thead th, .thm-h { background: var(--th-bg) }
+.task-bar.th-mai { border-left: 4px solid var(--th-bar); background: var(--th-bg); border-color: var(--th-bar) }
+.alertbar.th-anyag { box-shadow: inset 8px 0 0 var(--th-bar) }
+.mats.th-anyag { border-left: 3px solid var(--th-bar); background: var(--th-bg); padding: 2px 8px; border-radius: 4px }

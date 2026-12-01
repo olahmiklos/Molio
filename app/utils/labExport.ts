@@ -3,6 +3,7 @@
 import { CATS, type Cat, type Facts } from './dict/train'
 import { canonTokens, charRatio, CHAR_THRESHOLD, SWITCH_THRESHOLD } from './dict/quality'
 import type { LabMeta } from '~/stores/voice'
+import { ESTIMATE_LABEL, estimateNeurons } from './labCost'
 
 export interface CatStat { exp: string[]; got: string[]; ok: number; missing: number; wrong: number }
 export type CatStats = Record<Cat, CatStat>
@@ -47,6 +48,10 @@ export interface LabTrial {
 const yn = (b: boolean | undefined) => (b === undefined ? '' : b ? 'igen' : 'nem')
 const isC = (m?: string) => m === 'C' || m === 'CS' || m === 'BC'
 const sum = (l: number[]) => l.reduce((a, b) => a + b, 0)
+/** a próba becsült kerete (neuron) a felvétel hosszából: hívásonként a teljes felvétel megy a Whisperhez */
+export const trialNeurons = (t: LabTrial): number | null => (t.seconds > 0 ? estimateNeurons(t.seconds, t.meta?.runs?.length || 1) : null)
+/** a próba napja budapesti idő szerint (a napi összevetéshez) */
+export const trialDay = (t: LabTrial): string => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Budapest' }).format(new Date(t.at))
 
 /** az oszlopok: [fejléc, érték] párok – egy helyen, hogy a fejléc és az érték ne csússzon el */
 function columns(t: LabTrial): [string, unknown][] {
@@ -68,7 +73,7 @@ function columns(t: LabTrial): [string, unknown][] {
     ['használt', t.used], ['értelmetlen', yn(t.garbage)], ['értelmetlen – miért', t.garbageWhy], ['tartalék lett volna', yn(t.wouldFallback)], ['tartalék lett', yn(t.fallback)], ['tartalék felülírta a módszert', yn(t.overridden)], ['választás oka', t.pick || t.reason], ['B: szó a böngészőből', t.fromBrowser ?? ''],
     ['futtatások páronkénti egyezése %', v.pairPct], ['különböző szövegek', isC(t.opts.method) ? v.distinct : ''], ['gyorsítótárból jött válasz', runs.length ? yn(runs.some(r => r.cached)) : ''],
     ['felvétel hossza s', t.seconds ? Math.round(t.seconds * 10) / 10 : ''], ['előkészítés ms', m?.prepMs], ['Whisper összesen ms (kliens)', runs.length ? sum(runs.map(r => r.ms)) : ''], ['Whisper összesen ms (Worker)', runs.length ? sum(runs.map(r => r.workerMs ?? 0)) : ''], ['teljes idő ms (leállítástól)', m?.totalMs],
-    ['keret neuron', m?.neurons], ['keret pontos érték', m ? (m.neuronsExact ? 'igen' : 'nem – a Worker könyvelt értéke') : ''],
+    ['keret neuron (becsült)', trialNeurons(t)], ['keret becslés módja', trialNeurons(t) === null ? '' : ESTIMATE_LABEL], ['keret neuron (Worker könyvelt, összevetés)', m?.neurons], ['keret pontos érték', m ? (m.neuronsExact ? 'igen' : 'nem – 55 / hívás') : ''],
     ['hangerő-állapot', t.level], ['beszéd-arány %', Math.round(t.speech * 100)], ['csúcs', Math.round(t.peak * 100) / 100], ['beszédszint dB', m?.levels.speechDb], ['zajszint dB', m?.levels.noiseDb], ['torzítás %', m?.levels.clipPct])
   return cols
 }
@@ -90,14 +95,14 @@ export function stat(l: (number | null | undefined)[]): Stat {
 }
 /** a Cloudflare ingyenes napi kerete (neuron) */
 export const FREE_DAILY_NEURONS = 10_000
-export interface MethodRow { method: string; n: number; acc: Stat; ch: Stat; data: Stat; ms: Stat; neurons: Stat; perDay: number | null; msVsA: number | null; bestData: boolean; msOk: boolean | null }
+export interface MethodRow { method: string; n: number; acc: Stat; ch: Stat; data: Stat; ms: Stat; neurons: Stat; workerNeurons: Stat; perDay: number | null; msVsA: number | null; bestData: boolean; msOk: boolean | null }
 /** v2.6 3. pont 3. alpont döntési feltételei: legtöbb helyes fogászati adat, válaszidő legfeljebb 1,5× az A-hoz képest, ingyenes kereten belül (diktálás / nap) */
 export function methodSummary(rows: LabTrial[]): MethodRow[] {
   const g = new Map<string, LabTrial[]>()
   rows.forEach(t => { const k = t.opts.method || 'A'; g.set(k, [...(g.get(k) || []), t]) })
   const out = [...g.entries()].map(([method, l]) => {
-    const neurons = stat(l.map(t => t.meta?.neurons))
-    return { method, n: l.length, acc: stat(l.map(t => t.accMethod ?? t.accUsed)), ch: stat(l.map(t => t.chMethod ?? t.chUsed)), data: stat(l.map(t => t.catPctMethod ?? t.catPct)), ms: stat(l.map(t => t.meta?.totalMs)), neurons,
+    const neurons = stat(l.map(trialNeurons)), workerNeurons = stat(l.map(t => t.meta?.neurons))
+    return { method, n: l.length, acc: stat(l.map(t => t.accMethod ?? t.accUsed)), ch: stat(l.map(t => t.chMethod ?? t.chUsed)), data: stat(l.map(t => t.catPctMethod ?? t.catPct)), ms: stat(l.map(t => t.meta?.totalMs)), neurons, workerNeurons,
       perDay: neurons.mean ? Math.floor(FREE_DAILY_NEURONS / neurons.mean) : null, msVsA: null as number | null, bestData: false, msOk: null as boolean | null }
   })
   const a = out.find(r => r.method === 'A')?.ms.mean ?? null

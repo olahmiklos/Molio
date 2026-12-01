@@ -124,7 +124,7 @@ onMounted(() => {
       <span data-test="latogatas-tajekoztato">A bemutató a látogatás idejét és az IP-címet naplózza.</span>
       <span v-if="!ui.online" class="badge b-yellow">offline – a diktáláshoz internet kell, a szöveg gépelhető</span>
     </div>
-    <NuxtLink v-if="inv.alerts.length" to="/raktar" class="alertbar">
+    <NuxtLink v-if="inv.alerts.length" to="/raktar" class="alertbar th-anyag">
       ⚠ {{ inv.alerts.length }} anyagot szükséges megrendelni: {{ inv.alerts.map(i => i.name).join(', ') }} – megnyitás a Raktárban →
     </NuxtLink>
     <NuxtLink v-if="sugs.count" to="/emlekeztetok?tab=todo" class="alertbar" style="background:#fff3e0;color:#9a4b00">

@@ -253,7 +253,7 @@ async function resetDemo() {
         <div class="hint" style="margin:0;flex:1">Anyagonként a beszállító, a beszerzési idő, az átlagár (bevételezéskor számolódik), a célkészlet és a diktáláshoz tartozó kulcsszavak. A mintában szereplő beszállítók kitaláltak, az árak becsült, tájékoztató értékek. <b>Teljes készletérték: {{ fmtFt(inv.stockValue) }}</b></div>
         <button class="btn pri" @click="ui.open(NewItemModal, {})">+ Új anyag / csoport</button>
       </div>
-      <div v-for="g in inv.groups" :key="g" class="card">
+      <div v-for="g in inv.groups" :key="g" class="card thm th-anyag">
         <div class="row" style="margin-bottom:10px">
           <h2 style="margin:0">{{ g }}</h2><span class="badge b-gray">{{ db.items.filter(i => i.group === g).length }} típus</span>
           <div class="spacer" /><button class="btn sm" @click="ui.open(NewItemModal, { group: g })">+ Új típus ebbe a csoportba</button>
