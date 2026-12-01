@@ -81,7 +81,7 @@ function exportCsv() {
       <div v-if="msg" class="err" style="margin-top:8px">{{ msg }}</div>
     </div>
 
-    <div class="card flush scroll-x">
+    <div class="card flush scroll-x fit">
       <table class="t">
         <thead><tr><th>Idő</th><th>Tétel</th><th class="hide-m">Készülék / program</th><th class="hide-m">Kezelő</th><th>Csomag</th><th>Indikátorok</th><th>Eredmény</th><th>Felhasználva</th></tr></thead>
         <tbody>

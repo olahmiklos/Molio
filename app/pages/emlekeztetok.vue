@@ -117,7 +117,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
         <select v-model="fUrg" class="inp auto"><option value="">minden sürgősség</option><option value="urgent">sürgős</option><option value="recommended">javasolt</option><option value="later">ráér</option></select>
         <span class="muted small">{{ tasks.length }} / {{ taskCount }} teendő</span>
       </div>
-      <div class="card flush scroll-x">
+      <div class="card flush scroll-x fit thm th-osszef">
         <table class="t">
           <thead><tr><th>Teendő</th><th>Páciens</th><th class="hide-m">Orvos</th><th class="hide-m">Határidő</th><th>Állapot</th><th /></tr></thead>
           <tbody>
@@ -190,7 +190,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
         A lista két dátumot mutat: a <b>legutóbbi kezelés</b> és a <b>felülvizsgálat esedékessége</b> napját. Az üzenet sablonja a Beállításokban szerkeszthető. A küldés a demóban szimulált.
       </div>
       <div class="row" style="margin-bottom:10px"><label class="switch" :class="{ on: showBooked }" @click.prevent="showBooked = !showBooked"><i />a már foglalt időpontúak is</label><label class="switch" :class="{ on: showHidden }" @click.prevent="showHidden = !showHidden"><i />a „nem szükséges / később” jelöltek is</label></div>
-      <div class="card flush scroll-x">
+      <div class="card flush scroll-x fit thm th-osszef">
         <table class="t">
           <thead><tr><th>Legutóbbi kezelés</th><th>Felülvizsgálat esedékes</th><th>Páciens</th><th class="hide-m">Kezelés</th><th>Állapot</th><th /></tr></thead>
           <tbody>
@@ -235,7 +235,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
       </div>
       <div class="row" style="margin-bottom:10px"><div class="seg"><button :class="{ on: sugFilter === 'open' }" @click="sugFilter = 'open'">Nyitott ({{ sugs.count }})</button><button :class="{ on: sugFilter === 'all' }" @click="sugFilter = 'all'">Összes</button></div>
         <span v-if="sugs.overdueCount" class="badge b-red">{{ sugs.overdueCount }} határidőn túl</span><span v-if="sugs.followUpCount" class="badge b-yellow">{{ sugs.followUpCount }} újra jelez</span></div>
-      <div class="card flush scroll-x">
+      <div class="card flush scroll-x fit thm th-osszef">
         <table class="t">
           <thead><tr><th>Páciens</th><th>Kezelés</th><th>Sürgősség</th><th class="hide-m">Határidő</th><th>Állapot</th><th class="hide-m">Becsült díj</th><th /></tr></thead>
           <tbody>
@@ -266,7 +266,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
       valamint az emlékeztető alapján. Az emlékeztető csak akkor kér választ, ha a páciens <b>nem</b> tud jönni (válasz: NEM); „megerősítve” állapot nincs. A <b>magas kockázatú</b> pácienseket érdemes telefonon is megkeresni.
       <span class="small">(Demó: szabályalapú becslés; az üzenetek nem mennek ki ténylegesen, csak az előnézet és a szimulált küldés látszik.)</span>
     </div>
-    <div class="card flush scroll-x">
+    <div class="card flush scroll-x fit thm th-osszef">
       <table class="t">
         <thead><tr><th>Időpont</th><th>Páciens</th><th class="hide-m">Kezelés</th><th class="hide-m">Díj</th><th>Értesítés</th><th>Állapot</th><th>Meg nem jelenés</th><th /></tr></thead>
         <tbody>

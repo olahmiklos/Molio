@@ -86,7 +86,7 @@ const edit = reactive<Record<string, string>>({})
       <label class="switch" :class="{ on: showBots }" @click.prevent="showBots = !showBots"><i />robot / előnézet is</label>
       <span class="small muted">{{ list.length }} sor</span>
     </div>
-    <div class="card flush scroll-x">
+    <div class="card flush scroll-x fit">
       <table class="t ss">
         <thead><tr><th>Időpont</th><th>Ág</th><th>IP-cím</th><th>Verzió</th><th class="hide-m">Hely</th><th class="hide-m">Böngésző / eszköz</th><th>Új?</th></tr></thead>
         <tbody>

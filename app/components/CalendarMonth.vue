@@ -35,7 +35,7 @@ const pname = (a: Appointment) => db.value.patients.find(p => p.id === a.patient
 
 <template>
   <div>
-    <div class="month">
+    <div class="month thm th-tetel">
       <div v-for="(n, i) in DAYS" :key="n" class="mh-d" :class="{ we: i > 4 }">{{ n }}</div>
       <div v-for="c in cells" :key="c.dd" class="mc" :class="{ out: !c.inM, we: c.we, today: c.dd === t0 }" :title="fmtLong(c.dd)" @click="emit('open-day', c.dd)">
         <div class="mc-h">

@@ -88,7 +88,7 @@ function book(o: Record<string, string>) { ui.open(BookingModal, o) }
     <!-- napi nézet -->
     <template v-if="ap.calMode === 'day'">
       <div v-if="dow(d) > 5" class="hint">Hétvégén nincs rendelés.</div>
-      <div class="cal" :style="`grid-template-columns:60px repeat(${docs.length},minmax(0,1fr));grid-template-rows:auto repeat(${slots.length},34px)`">
+      <div class="cal thm th-tetel" :style="`grid-template-columns:60px repeat(${docs.length},minmax(0,1fr));grid-template-rows:auto repeat(${slots.length},34px)`">
         <div class="hd" style="border-left:0" />
         <div v-for="dc in docs" :key="dc.id" class="hd">{{ dc.name }} <span class="muted small">· {{ usedSlots(db, d, dc.id) }}/{{ slots.length }} sáv foglalt</span></div>
         <template v-for="(m, r) in slots" :key="m">
@@ -119,7 +119,7 @@ function book(o: Record<string, string>) { ui.open(BookingModal, o) }
     <!-- heti nézet -->
     <template v-else-if="ap.calMode === 'week'">
       <div class="scroll-x">
-        <div class="cal week" :style="`min-width:900px;grid-template-columns:52px repeat(${weekDays.length * docs.length},minmax(0,1fr));grid-template-rows:auto auto repeat(${slots.length},28px)`">
+        <div class="cal week thm th-tetel" :style="`min-width:900px;grid-template-columns:52px repeat(${weekDays.length * docs.length},minmax(0,1fr));grid-template-rows:auto auto repeat(${slots.length},28px)`">
           <div class="hd" style="border-left:0;grid-row:1 / span 2" />
           <template v-for="(dd, i) in weekDays" :key="dd">
             <div class="hd day" :class="{ today: dd === t0 }" :style="`grid-column:${2 + i * docs.length} / span ${docs.length};grid-row:1`" @click="ap.openDay(dd)">

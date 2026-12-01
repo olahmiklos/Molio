@@ -461,3 +461,18 @@ ul.sum { margin: 0; padding-left: 20px; line-height: 1.75 }
 .plan-save .ps-acts { display: flex; flex-direction: column; gap: 8px }
 .plan-save .ps-acts .btn { min-height: 48px; width: 100% }
 @media (min-width: 700px) { .plan-save .ps-acts { flex-direction: row } .plan-save .ps-acts .btn { width: auto; flex: 1 } }
+
+/* v2.7e (7. pont befejezése): naptár és időpontok égkék (th-tetel), Teendők barack (th-osszef) – csak keret / fejléc / bal sáv; az időpont-blokkok, ütközés- és állapotszínek változatlanok */
+.cal.thm .hd:not(.today) { background: var(--th-bg) }
+.month.thm .mh-d { background: var(--th-bg) }
+.thm-h { border-left: 4px solid var(--th-bar); padding: 4px 10px; border-radius: 4px }
+.modal.thm-m { border-left: 4px solid var(--th-bar) }
+.modal.thm-m .mh { background: var(--th-bg); padding-bottom: 12px }
+/* v2.7e (B-028 befejezése): asztali nézeten a hosszú táblák saját görgetőt kapnak, így a vízszintes sáv az ablak alján van, a fejléc fent marad.
+   --fit-off = a rögzített fejléc (78 px) + oldalfej és margók; a töréspont a meglévő mobil törésponthoz igazodik (760 px felett = asztali) */
+:root { --fit-off: 190px }
+@media (min-width: 761px) {
+  .card.flush.scroll-x.fit { overflow: auto; max-height: calc(100vh - var(--fit-off)); max-height: calc(100dvh - var(--fit-off)) }
+  .fit table.t thead th { position: sticky; top: 0; z-index: 2; background: #fff }
+  .fit.thm table.t thead th { background: var(--th-bg) }
+}

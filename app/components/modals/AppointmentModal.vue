@@ -61,7 +61,7 @@ function setBuf(v: string) { ap.setBuffer(props.id, Number(v)); ui.toast(Number(
 </script>
 
 <template>
-  <ModalShell v-if="a && p" title="Időpont" wide>
+  <ModalShell v-if="a && p" title="Időpont" wide theme="th-tetel">
     <div v-for="c in confs" :key="c.other.id" :class="c.ok ? 'hint' : 'err'" class="row" style="gap:8px" data-test="utkozes-ablak">
       <span><b>{{ c.ok ? 'Szándékos átfedés' : c.hard ? '‼ Ütközik' : '‼ A ráhagyás ütközik' }}:</b> {{ pn(c.other.patientId) }} · {{ c.other.start }}–{{ fromMin(toMin(c.other.start) + c.other.dur) }} · {{ typeNames(db, c.other.typeIds) }}<template v-if="c.ok"> – jóváhagyta: {{ (a.overlapOk || c.other.overlapOk || []).find(o => o.id === c.other.id || o.id === a!.id)?.by || 'munkatárs' }}</template></span>
       <div class="spacer" />

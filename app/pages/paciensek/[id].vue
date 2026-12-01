@@ -192,7 +192,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
 
     <div class="card thm th-elozm" id="kezelesek">
       <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Kezelések</h2><div class="spacer" /><button class="btn pri sm" @click="ui.open(BookingModal, { patientId: p.id })"><AppIcon name="plus" :size="14" />Új időpont / kezelés előjegyzése</button></div>
-      <h3>Következő kezelések</h3>
+      <h3 class="thm-h th-tetel">Következő kezelések</h3>
       <div v-for="d in liveDrafts(db).filter(x => x.patientId === p!.id)" :key="d.id" class="hint row">Mentetlen diktálási piszkozat ({{ draftDaysLeft(d) }} napig marad meg) <div class="spacer" /><button class="btn sm" @click="d.appointmentId ? tx.startFromAppointment(d.appointmentId) : tx.startNew(p!.id); navigateTo('/kezeles')">Folytatás</button></div>
       <div v-for="a in upcoming" :key="a.id" class="rec" style="cursor:pointer" @click="ui.open(AppointmentModal, { id: a.id })">
         <div class="row">

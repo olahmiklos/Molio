@@ -138,7 +138,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
         </div>
       </div>
       <div class="small muted" style="margin:0 0 6px">{{ shown.length }} / {{ allRows.length }} anyag látszik. A fejlécre kattintva rendezhetsz.</div>
-      <div class="card flush scroll-x thm th-anyag">
+      <div class="card flush scroll-x fit thm th-anyag">
         <table class="t">
           <thead><tr>
             <th class="sortable" @click="sortBy('name')">Anyag{{ arrow('name') }}</th><th class="sortable" @click="sortBy('stock')">Aktuális készlet{{ arrow('stock') }}</th><th class="hide-m sortable" @click="sortBy('price')">Átlagár{{ arrow('price') }}</th>
@@ -252,7 +252,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
           </p>
         </div>
       </div>
-      <div class="card flush scroll-x thm th-anyag">
+      <div class="card flush scroll-x fit thm th-anyag">
         <table class="t">
           <thead><tr><th>Lejárat</th><th>Anyag</th><th>Gyártási szám (LOT)</th><th>Mennyiség</th><th class="hide-m">Bevételezve</th></tr></thead>
           <tbody>

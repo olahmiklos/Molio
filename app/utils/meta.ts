@@ -2,10 +2,10 @@
 declare const __MOLIO_BUILD__: { commit: string; branch: string; builtAt: string } | undefined
 
 export const APP_VERSION = '2.7.0'
-/** a verziójelzés alapja: demó v2.7 (részkiadás: v2.7d) */
-export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.7d (részkiadás)'
-/** a részkiadás rövid jelölése (v2.7d: a gyűjtő 3. pont keret-becslése, 4–7. pont, B-028) */
-export const RELEASE_SHORT = 'v2.7d'
+/** a verziójelzés alapja: demó v2.7 (részkiadás: v2.7e) */
+export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.7e (részkiadás)'
+/** a részkiadás rövid jelölése (v2.7e: a gyűjtő 3. pont keret-becslése, 4–7. pont, B-028) */
+export const RELEASE_SHORT = 'v2.7e'
 export const SPEC = {
   title: 'Molio_fogorvosi_szoftver_specifikacio_v2.6',
   name: 'Molio — Fogorvosi Szoftver — Funkcionális Specifikáció',

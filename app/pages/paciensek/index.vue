@@ -24,7 +24,7 @@ const dName = (id?: string | null) => data.db.doctors.find(d => d.id === id)?.na
       <input v-model="q" class="inp" style="max-width:320px" placeholder="Keresés név, telefon vagy TAJ alapján">
       <button class="btn pri" @click="ui.open(PatientFormModal, {})"><AppIcon name="plus" :size="16" />Új páciens</button>
     </div>
-    <div class="card flush scroll-x">
+    <div class="card flush scroll-x fit">
       <table class="t">
         <thead><tr><th>Név</th><th>Születési dátum</th><th class="hide-m">Kezelő orvos</th><th class="hide-m">TAJ</th><th class="hide-m">Telefon</th><th>Utolsó kezelés</th><th>Következő időpont</th></tr></thead>
         <tbody>

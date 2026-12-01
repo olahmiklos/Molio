@@ -307,7 +307,7 @@ async function save() {
 </script>
 
 <template>
-  <ModalShell :title="ed ? 'Időpont módosítása' : 'Új időpont'" wide>
+  <ModalShell :title="ed ? 'Időpont módosítása' : 'Új időpont'" wide theme="th-tetel">
     <div v-if="ed" class="hint">Eredeti időpont: <b>{{ fmtLong(ed.date) }}, {{ ed.start }}–{{ fromMin(toMin(ed.start) + ed.dur) }}</b>. Válassz új dátumot és kezdést, vagy kattints egy szabad időpontra lent.</div>
     <div class="field">
       <label class="f">Páciens</label>
