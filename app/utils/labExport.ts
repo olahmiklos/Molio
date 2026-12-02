@@ -40,6 +40,8 @@ export interface LabTrial {
   chW?: number | null; chB?: number | null; chMethod?: number | null; chUsed?: number | null
   agreeWord?: number | null; agreeChar?: number | null
   wrongWords?: string[]; split?: string[]
+  /** v2.8 3. pont: fogszám-eltérés a két felismerő között („26 → 25”), és a laborban adott válasz */
+  toothDiff?: string; toothAns?: string
   cats?: CatStats; catPct?: number | null; catPctMethod?: number | null; dataUsed?: number | null; dataMethod?: number | null
   level: string; speech: number; peak: number; seconds: number
   device?: string; version?: string; commit?: string; branch?: string
@@ -65,7 +67,7 @@ function columns(t: LabTrial): [string, unknown][] {
     ['felolvasandó', t.ref], ['Whisper (vizsgált)', t.whisper],
   ]
   for (let i = 0; i < MAX_RUNS; i++) { const r = runs.at(i); cols.push([`${i + 1}. futtatás szövege`, r?.text], [`${i + 1}. futtatás ms`, r?.ms], [`${i + 1}. futtatás gyorsítótárból`, r ? yn(r.cached) : '']) }
-  cols.push(['böngésző', t.browser], ['módszer kimenete', t.methodOut], ['végső', t.text], ['normalizált (szóhatár-javítás után)', t.normalized], ['szóhatár-javítás', (t.split || []).join(' | ')],
+  cols.push(['böngésző', t.browser], ['módszer kimenete', t.methodOut], ['végső', t.text], ['normalizált (szóhatár-javítás után)', t.normalized], ['szóhatár-javítás', (t.split || []).join(' | ')], ['fogszám-eltérés: Whisper → böngésző', t.toothDiff], ['fogszám-kérdés válasza', t.toothAns],
     ['Whisper szó %', t.accW], ['Whisper betű %', t.chW], ['böngésző szó %', t.accB], ['böngésző betű %', t.chB], ['módszer szó %', t.accMethod], ['módszer betű %', t.chMethod], ['végső szó %', t.accUsed], ['végső betű %', t.chUsed],
     ['két felismerő egyezése szó %', t.agreeWord], ['két felismerő egyezése betű %', t.agreeChar], ['hibás szavak (felolvasott → hallott)', (t.wrongWords || []).join(' | ')])
   for (const c of CATS) { const s = t.cats?.[c]; cols.push([`${c}: elvárt`, s?.exp.join(', ')], [`${c}: kinyert`, s?.got.join(', ')], [`${c}: helyes`, s?.ok], [`${c}: hiányzó`, s?.missing], [`${c}: téves`, s?.wrong]) }

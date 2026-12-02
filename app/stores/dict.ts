@@ -4,7 +4,7 @@ import { defineStore } from 'pinia'
 import { DEFAULT_COMPAT } from '~/utils/dict/review'
 import type { PersonalRule } from '~/utils/dict/pipeline'
 import type { ThresholdKey } from '~/utils/dict/similar'
-import { buildInfo, APP_VERSION, SPEC, DEV_TOOLS, BRANCH_TAG } from '~/utils/meta'
+import { buildInfo, SPEC, DEV_TOOLS, BRANCH_TAG, RELEASE_SHORT } from '~/utils/meta'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import type { ResampleMode } from '~/utils/dict/audio'
 import type { Macro } from '~/utils/dict/macro'
@@ -199,7 +199,7 @@ export const useDictStore = defineStore('dict', () => {
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
     const dev = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : 'egyéb'
     const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /Firefox\//.test(ua) ? 'Firefox' : 'egyéb'
-    return { device: `${dev} – ${br}`, version: 'v' + APP_VERSION.replace(/\.0$/, ''), spec: SPEC.version, branch: b.branch || 'fejlesztői' }
+    return { device: `${dev} – ${br}`, version: RELEASE_SHORT, spec: SPEC.version, branch: b.branch || 'fejlesztői' }
   }
   function addLog(e: Omit<LogEntry, 'id' | 'at' | 'device' | 'version' | 'spec' | 'branch' | 'recognizer' | 'noise'> & Partial<Pick<LogEntry, 'recognizer' | 'noise'>>) {
     const full: LogEntry = { id: 'l' + Math.random().toString(36).slice(2, 10), at: new Date().toISOString(), recognizer: s.prefs.recognizer, noise: s.prefs.noise, ...meta(), ...e, raw: scrub(e.raw), interpreted: scrub(e.interpreted), final: scrub(e.final), live: e.live ? scrub(e.live) : undefined, note: e.note ? scrub(e.note) : undefined }

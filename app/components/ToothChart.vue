@@ -18,6 +18,8 @@ const props = defineProps<{
   flags?: Record<string, string>
   /** tétel-jelölés: tervezett (kék), kezelés közben hozzáadott (borostyán), elhalasztott (szürke) */
   marks?: Record<number, 'planned' | 'added' | 'postponed'>
+  /** v2.8 3. pont: a fogszám-kérdés fogai – halvány, szaggatott kiemelés */
+  ask?: number[]
   hl?: number | null
   clickable?: boolean
 }>()
@@ -150,6 +152,7 @@ const statusLabels = (st: string[]) => st.filter(s => s !== 'ep').map(s => STATU
         </g>
         <!-- fogszám -->
         <g :transform="`translate(${g.labelX.toFixed(1)} ${g.labelY.toFixed(1)})`">
+          <rect v-if="ask?.includes(g.n)" x="-22" y="-20" width="44" height="31" rx="15" fill="rgba(245,179,31,.18)" stroke="#f5b31f" stroke-width="2" stroke-dasharray="4 3" data-test="fogszam-kerdes-fog" />
           <rect v-if="hl === g.n" x="-21" y="-19" width="42" height="29" rx="14" fill="none" stroke="#ec2f7b" stroke-width="2.5" />
           <rect v-if="sel.has(g.n) || focus === g.n" x="-17" y="-15" width="34" height="21" rx="10" :fill="focus === g.n ? '#ec2f7b' : 'rgba(236,47,123,.75)'" />
           <text x="0" y="1" text-anchor="middle" font-size="14" font-weight="700" :fill="sel.has(g.n) || focus === g.n ? '#fff' : '#b8c7d6'">{{ g.n }}</text>

@@ -8,6 +8,7 @@
 import { norm } from './dates'
 import { applyBase, baseRules, baseWords } from './dict/base'
 import { canonTokens, sameWord, whisperVerdict, type WhisperVerdict } from './dict/quality'
+import { factCount, factSummary, lostAgreed, type FactsFn } from './facts'
 
 /* ---------- közös: fogászati szavak ---------- */
 const SURF = new Set(['mezialis', 'mesialis', 'disztalis', 'distalis', 'okkluzalis', 'occlusalis', 'incizalis', 'incisalis', 'vesztibularis', 'bukkalis', 'buccalis', 'labialis', 'lingualis', 'palatinalis', 'mo', 'mod', 'do', 'mid', 'nyaki'])
@@ -48,37 +49,79 @@ export function dentalScore(text: string, extra?: (w: string) => boolean): { hit
 
 /* ---------- 1. pont 2. alpont: okosabb választás a két felismerő között ---------- */
 export interface Pick { use: 'whisper' | 'browser'; reason: string; w: number; b: number }
-/** ha mindkét szöveg megvan: az, amelyikből több fogászati adatot ért meg a program (kevesebb ismeretlen szóval); egyenlőségnél a Whisper */
-export function pickText(whisper: string, browser: string, extra?: (w: string) => boolean): Pick {
+/** B-035: a szöveg betűszintű megbízhatósága – az ismert (szótári, fogászati, számként értett) szavak betűinek aránya a szöveg összes betűjéhez (0–1) */
+export function charReliability(text: string, extra?: (w: string) => boolean): number {
+  const toks = canonTokens(applyBase(norm(text)).text)
+  const total = toks.reduce((a, k) => a + k.length, 0)
+  if (!total) return 0
+  return toks.reduce((a, k) => a + (isKnownExact(k, extra) ? k.length : 0), 0) / total
+}
+const pc = (x: number) => Math.round(x * 100) + '%'
+/**
+ * ha mindkét szöveg megvan: az, amelyikből több fogászati adat jön ki.
+ * B-035: ha a hívó megadja az értelmezést (facts: normalizálás + szóhatár-javítás + értelmező – ugyanaz, mint a további feldolgozás), a ténylegesen kinyert tételek
+ * (fogszám, felszín, művelet, anyag, mennyiség) száma dönt, és az ok ezeket sorolja; egyenlőségnél a nagyobb betűszintű megbízhatóságú szöveg nyer.
+ * Értelmezés nélkül (régi hívók) a fogászati szavak száma dönt, egyenlőségnél a Whisper.
+ */
+export function pickText(whisper: string, browser: string, extra?: (w: string) => boolean, facts?: FactsFn): Pick {
+  if (!browser.trim()) return { use: 'whisper', reason: 'a böngésző szövege nem áll rendelkezésre', w: 0, b: 0 }
+  if (!whisper.trim()) return { use: 'browser', reason: 'a Whisper szövege üres', w: 0, b: 0 }
+  if (facts) {
+    const fw = facts(whisper), fb = facts(browser), cw = factCount(fw), cb = factCount(fb)
+    const det = `böngésző: ${factSummary(fb)}; Whisper: ${factSummary(fw)}`
+    if (cb > cw) return { use: 'browser', reason: `a böngésző szövegéből több fogászati adat jön ki (${cb} – ${cw}; ${det})`, w: cw, b: cb }
+    if (cw > cb) return { use: 'whisper', reason: `a Whisper szövegéből több fogászati adat jön ki (${cw} – ${cb}; Whisper: ${factSummary(fw)}; böngésző: ${factSummary(fb)})`, w: cw, b: cb }
+    const rw = charReliability(whisper, extra), rb = charReliability(browser, extra)
+    if (rb > rw) return { use: 'browser', reason: `ugyanannyi fogászati adat (${cw} – ${cb}; ${factSummary(fw)}), a böngésző szövegének betűszintű megbízhatósága nagyobb (${pc(rb)} – ${pc(rw)})`, w: cw, b: cb }
+    return { use: 'whisper', reason: `ugyanannyi fogászati adat (${cw} – ${cb}; ${factSummary(fw)}), a Whisper szövegének betűszintű megbízhatósága ${rw === rb ? 'ugyanakkora' : 'nagyobb'} (${pc(rw)} – ${pc(rb)})`, w: cw, b: cb }
+  }
   const w = dentalScore(whisper, extra), b = dentalScore(browser, extra)
-  if (!browser.trim()) return { use: 'whisper', reason: 'a böngésző szövege nem áll rendelkezésre', w: w.score, b: 0 }
-  if (!whisper.trim()) return { use: 'browser', reason: 'a Whisper szövege üres', w: 0, b: b.score }
   if (b.score > w.score) return { use: 'browser', reason: `a böngésző szövegéből több fogászati adat érthető (${b.hits} – ${w.hits}; ismeretlen szó: ${b.unknown} – ${w.unknown})`, w: w.score, b: b.score }
   return { use: 'whisper', reason: `a Whisper szövege ${w.score === b.score ? 'ugyanannyi' : 'több'} fogászati adatot ad (${w.hits} – ${b.hits})`, w: w.score, b: b.score }
 }
 
 /* ---------- 3. pont: összefésülés (B) és többszöri futtatás (C) ---------- */
 const key = (w: string) => canonTokens(w).join(' ')
+/** pontosan ismert szó: szám, fogszám, a szótár / fogászati szavak pontos alakja, gyakori kötőszó, vagy (a hívó szerint) a szókincsben szereplő */
+function isKnownExact(k: string, extra?: (w: string) => boolean): boolean {
+  if (/^\d+(\.\d+)?$/.test(k) || k.length < 3 || STOPW.has(k) || SURF.has(k)) return true
+  return dentalWords().has(k) || !!extra?.(k)
+}
+/** B-031: egy eltérő szakasz minősítése: ismeretlen (nem létező) szavak száma és az érthető fogászati adat */
+function gapQuality(words: string[], extra?: (w: string) => boolean): { unknown: number; hits: number } {
+  const t = words.join(' ')
+  const toks = canonTokens(applyBase(norm(t)).text)
+  return { unknown: toks.filter(k => !isKnownExact(k, extra)).length, hits: dentalScore(t, extra).hits }
+}
 /** B: a két szöveg szavanként egymás mellé illesztve (LCS); ahol eltérnek, az a rész marad, amelyből több fogászati adat érthető, különben a Whisperé */
 export function mergeWords(whisper: string, browser: string, extra?: (w: string) => boolean): string {
   return mergeWordsInfo(whisper, browser, extra).text
 }
-/** B, részletesen: az összefésült szöveg és hogy hány szó jött a böngésző szövegéből (a „választás oka” mezőhöz, v2.7 1. pont) */
+/**
+ * B, részletesen: az összefésült szöveg és hogy hány szó jött a böngésző szövegéből (a „választás oka” mezőhöz, v2.7 1. pont).
+ * B-031: két szó csak hasonló hosszúság mellett illeszkedik (a „Jobbvent” nem a „Jobb” párja, a „Polírpaszta” nem a „Polír”-é) – így a szóhatár-eltérés
+ * (egy szó ↔ két szó) egy eltérő szakasz lesz, és abból az egyik forrás EGÉSZ alakja kerül be: az, amelyben kevesebb a nem létező (szótárban nem szereplő) szó,
+ * egyenlőségnél amelyikből több fogászati adat érthető, különben a Whisperé. Így „szóvas” ↔ „szuvas” közül a szótári „szuvas” marad.
+ */
 export function mergeWordsInfo(whisper: string, browser: string, extra?: (w: string) => boolean): { text: string; fromBrowser: number } {
   const W = whisper.split(/\s+/).filter(Boolean), B = browser.split(/\s+/).filter(Boolean)
   if (!B.length) return { text: whisper.trim(), fromBrowser: 0 }
   if (!W.length) return { text: browser.trim(), fromBrowser: B.length }
   let fromBrowser = 0
   const kw = W.map(key), kb = B.map(key)
-  const eq = (i: number, j: number) => !!kw[i] && !!kb[j] && (kw[i] === kb[j] || sameWord(kw[i]!, kb[j]!))
+  const lenOk = (a: string, b: string) => Math.min(a.length, b.length) / Math.max(a.length, b.length) >= 0.7
+  const eq = (i: number, j: number) => !!kw[i] && !!kb[j] && (kw[i] === kb[j] || (sameWord(kw[i]!, kb[j]!) && lenOk(kw[i]!, kb[j]!)))
   const dp: number[][] = Array.from({ length: W.length + 1 }, () => new Array(B.length + 1).fill(0))
   for (let i = W.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) dp[i]![j] = eq(i, j) ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!)
   const out: string[] = []
   let i = 0, j = 0, gw: string[] = [], gb: string[] = []
   const flush = () => {
     if (gw.length || gb.length) {
-      const sw = dentalScore(gw.join(' '), extra), sb = dentalScore(gb.join(' '), extra)
-      if (sb.score > sw.score) { out.push(...gb); fromBrowser += gb.length } else out.push(...gw)
+      let useB: boolean
+      // egyoldalú eltérés (csak az egyik hallott valamit): a régi szabály – az marad, amelyből több fogászati adat érthető
+      if (!gw.length || !gb.length) useB = dentalScore(gb.join(' '), extra).score > dentalScore(gw.join(' '), extra).score
+      else { const qw = gapQuality(gw, extra), qb = gapQuality(gb, extra); useB = qb.unknown < qw.unknown || (qb.unknown === qw.unknown && qb.hits > qw.hits) }
+      if (useB) { out.push(...gb); fromBrowser += gb.length } else out.push(...gw)
     }
     gw = []; gb = []
   }
@@ -169,7 +212,7 @@ export interface Decision {
  * az értelmetlenség-vizsgálat a Whisper nyers szövegét minősíti (nem a módszer kimenetét); a tartalékra váltás csak bekapcsolva írja felül a módszert
  * (a main ágon és a diktálás ablakban be van kapcsolva, a laborban alapból ki).
  */
-export function decideText(o: { runs: string[]; browser: string; method: MergeMethod; seconds: number; fallback: boolean; extra?: (w: string) => boolean }): Decision {
+export function decideText(o: { runs: string[]; browser: string; method: MergeMethod; seconds: number; fallback: boolean; extra?: (w: string) => boolean; /** B-035: a további feldolgozással azonos értelmezés (normalizálás + szóhatár-javítás + értelmező) */ facts?: FactsFn }): Decision {
   const runs = o.runs.map(t => (t || '').trim())
   const multi = isMultiRun(o.method) && runs.filter(Boolean).length > 1
   const whisper = multi ? (o.method === 'CS' ? voteWords(runs) : voteTexts(runs)) : (runs[0] || '')
@@ -177,16 +220,26 @@ export function decideText(o: { runs: string[]; browser: string; method: MergeMe
   const verdict = whisperVerdict(whisper, browser, o.seconds)
   let methodOut = whisper, pick = '', fromB: number | null = null
   const cInfo = () => { const ok = runs.filter(Boolean); const distinct = new Set(ok.map(t => canonTokens(t).join(' '))).size; return `${runs.length} futtatásból a többihez leginkább hasonló átirat (${distinct} különböző szöveg${ok.length < runs.length ? `, ${runs.length - ok.length} futtatás sikertelen` : ''})` }
+  /** B-031: az összefésülés nem lehet rosszabb a forrásoknál – ha a két szövegben egyezően szereplő adat elveszne, vagy kevesebb adat jönne ki, mint a jobbik forrásból, a jobbik szöveg egészben marad */
+  const guardMerge = (m: { text: string; fromBrowser: number }, w0: string): { text: string; fromBrowser: number; note: string } => {
+    if (!o.facts) return { ...m, note: '' }
+    const fw = o.facts(w0), fb = o.facts(browser), fm = o.facts(m.text)
+    const lost = lostAgreed(fw, fb, fm), cm = factCount(fm)
+    if (!lost.length && cm >= Math.max(factCount(fw), factCount(fb))) return { ...m, note: '' }
+    const pk = pickText(w0, browser, o.extra, o.facts)
+    const txt = pk.use === 'browser' ? browser : w0
+    return { text: txt, fromBrowser: pk.use === 'browser' ? browser.split(/\s+/).filter(Boolean).length : 0, note: ` – az összefésülés rosszabb lett volna (${lost.length ? 'elveszett: ' + lost.join(', ') : `${cm} adat`}), ezért a ${pk.use === 'browser' ? 'böngésző' : 'Whisper'} szövege egészben (${pk.reason})` }
+  }
   if (o.method === 'A') {
-    if (browser) { const pk = pickText(whisper, browser, o.extra); methodOut = pk.use === 'browser' ? browser : whisper; pick = `A: ${pk.reason}` } else pick = 'A: a böngésző szövege nem áll rendelkezésre – a Whisperé'
+    if (browser) { const pk = pickText(whisper, browser, o.extra, o.facts); methodOut = pk.use === 'browser' ? browser : whisper; pick = `A: ${pk.reason}` } else pick = 'A: a böngésző szövege nem áll rendelkezésre – a Whisperé'
   } else if (o.method === 'B') {
-    if (browser) { const m = mergeWordsInfo(whisper, browser, o.extra); methodOut = m.text; fromB = m.fromBrowser; pick = `B: ${m.fromBrowser} szó a böngészőből, a többi a Whisperből` } else pick = 'B: a böngésző szövege nem áll rendelkezésre – nincs mit összefésülni'
+    if (browser) { const m = guardMerge(mergeWordsInfo(whisper, browser, o.extra), whisper); methodOut = m.text; fromB = m.fromBrowser; pick = `B: ${m.fromBrowser} szó a böngészőből, a többi a Whisperből${m.note}` } else pick = 'B: a böngésző szövege nem áll rendelkezésre – nincs mit összefésülni'
   } else if (o.method === 'C') {
     pick = `C-átirat: ${cInfo()}`
   } else if (o.method === 'CS') {
     const ok = runs.filter(Boolean); pick = `C-szó: ${runs.length} futtatás szavankénti többsége (${new Set(ok.map(t => canonTokens(t).join(' '))).size} különböző szöveg${ok.length < runs.length ? `, ${runs.length - ok.length} futtatás sikertelen` : ''})`
   } else {
-    if (browser) { const m = mergeWordsInfo(whisper, browser, o.extra); methodOut = m.text; fromB = m.fromBrowser; pick = `B+C: ${cInfo()}, összefésülve a böngészőével (${m.fromBrowser} szó a böngészőből)` } else pick = `B+C: ${cInfo()}; a böngésző szövege nem áll rendelkezésre`
+    if (browser) { const m = guardMerge(mergeWordsInfo(whisper, browser, o.extra), whisper); methodOut = m.text; fromB = m.fromBrowser; pick = `B+C: ${cInfo()}, összefésülve a böngészőével (${m.fromBrowser} szó a böngészőből)${m.note}` } else pick = `B+C: ${cInfo()}; a böngésző szövege nem áll rendelkezésre`
   }
   const wouldFallback = !verdict.usable && !!browser
   pick += wouldFallback ? `; tartalék ${o.fallback ? 'lett' : 'lett volna'}: ${verdict.reason}` : `; tartalék nem kell (${verdict.reason})`

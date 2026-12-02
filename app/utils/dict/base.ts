@@ -3,7 +3,7 @@
 import { norm } from '../dates'
 import { BASE_RAW } from './baseData'
 import { FDI_TEETH, numberWord } from './numbers'
-import { similarity } from './similar'
+import { lev, phon, similarity } from './similar'
 
 export interface BaseRow { id: string; cat: string; forms: string[]; official: string; code: string; note: string }
 export const BASE_VERSION = { version: 'v0.2', date: '2026. 11. 30.', rows: 132 }
@@ -92,8 +92,6 @@ export function fuseTeeth(t: string): string {
 export interface BaseHit { from: string; to: string }
 /** „fok” (ragozva: fokon, fokot, foknal) után fogszám: számjegyes FDI-szám (11–48, 51–85), tízes számnév, vagy „jobb / bal felső / alsó” */
 const FOK_RE = /(^|[^a-z0-9])fok(?:on|ot|nal|ra)?(\s+)(?=(?:[1-4][1-8]|[5-8][1-5])(?![0-9])|(?:tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan)|(?:jobb|bal)\s+(?:felso|also|fent|lent))/g
-/** v2.7 2. pont (B-027): a „fog” után egybeírt, esetleg torzult fogszám-számnév („fogharminshat”, „fogharminshatos”) */
-const FOG_GLUED_RE = /(^|[^a-z0-9])fog([a-z]{4,})(?![a-z0-9])/g
 const NUM_TAIL = /(odik|edik|adik|ost|est|ast|os|es|as|ot|et|at|t)$/
 /** a hasonlósági küszöb a torzult számnévre (v2.3 10. pont; a mérés után felülvizsgálandó) */
 export const FOG_SPLIT_MIN = 0.8
@@ -111,26 +109,189 @@ export function nearestToothWord(rest: string): { n: number; word: string; tail:
   }
   return best
 }
-/** „fog” + egybeírt (torzult) számnév szétbontása és a számnév kijavítása számjegyre (v2.7 4. pont): „fogharminshat” → „fog 36”, a rag megmarad: „fogharminshatos” → „fog 36-os” */
-export function splitFogNumber(text: string): { text: string; hits: BaseHit[] } {
+/** v2.8 2. pont: a legközelebbi fogszám-számnevek fogszámonként (csökkenő egyezés szerint) – a kétértelműség felismeréséhez */
+export function rankToothWords(rest: string): { n: number; word: string; tail: string; score: number; raw: number }[] {
+  toothWords ??= FDI_TEETH.map(n => ({ n, w: numberWord(n) }))
+  const stem = rest.replace(NUM_TAIL, '')
+  const best = new Map<number, { n: number; word: string; tail: string; score: number; raw: number }>()
+  for (const cand of stem !== rest && stem.length >= 4 ? [rest, stem] : [rest]) {
+    for (const t of toothWords) {
+      const sc = similarity(cand, t.w)
+      // betű szerinti (hangzásbeli kiegyenlítés nélküli) egyezés: a „tizenegy” ↔ „tizennégy” hangzásra azonos kulcsát különbözteti meg
+      const raw = 1 - lev(cand, t.w) / Math.max(cand.length, t.w.length)
+      const b = best.get(t.n)
+      if (!b || sc > b.score || (sc === b.score && raw > b.raw)) best.set(t.n, { n: t.n, word: t.w, tail: rest.slice(cand.length), score: sc, raw })
+    }
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score || b.raw - a.raw)
+}
+/** ha két különböző fogszám egyezése ennyin belül van, a javítás bizonytalan (nem javít, csak jelöl – v2.6 9. pont) */
+export const FOG_SPLIT_AMBIG = 0.03
+/** a „fog”-gal kezdődő valódi (szak)szavak: ezek maradnak érintetlenül (fogkő, foghúzás, fogsor, fogkefe, fogorvos …) */
+const FOG_REAL = /^fog(?:ko|huz|sor|kef|szab|seg|sely|iny|hus|asz|orv|pot|mos|feh|tech|bel|iv|all|az|ad|ak|ja|ai|an|en|in|ol|ra|ro|ho|ba|bo|na|ig|ru|on$|at$|a$)/
+/** a tördelt alak egy szava: csak betűkből áll, rövid (legfeljebb 10 betű) */
+const SHORT_WORD = /^[a-z]{1,10}$/
+export interface SplitHit extends BaseHit { unsure?: boolean }
+/**
+ * v2.7 2. pont (B-027) + v2.8 2. pont: „fog” + (torzult) számnév szóhatár-javítása, a számnév számjegyre javítva, a rag megmarad.
+ * – egybeírt alak: „fogharminshat” → „fog 36”, „fogharminshatos” → „fog 36-os”;
+ * – tördelt alak: a „fog”-gal kezdődő vagy ahhoz hangzásra közeli szó („fogar”, „fogarminc”, „fok”) után legfeljebb 3 rövid szó összevontan
+ *   (ékezet és szóköz nélkül) vetődik össze a számnevekkel: „fogar minns hatos” → „fog 36-os”, „fog harmint hatos” → „fog 36-os”;
+ * – csak érvényes FDI-fogszámra, legalább 80%-os egyezéssel; ha két fogszám közel azonos egyezést ad, nem javít (bizonytalan: unsure).
+ */
+export function splitFogNumber(text: string): { text: string; hits: SplitHit[] } {
+  const hits: SplitHit[] = []
+  const parts = text.match(/[a-z0-9]+|[^a-z0-9]+/g) || []
+  const isWord = (k: number) => /^[a-z0-9]+$/.test(parts[k] || '')
+  const out: string[] = []
+  for (let i = 0; i < parts.length; i++) {
+    const h = parts[i]!
+    if (!isWord(i) || !/^fo[gk]/.test(h)) { out.push(h); continue }
+    const exact = h === 'fog' || h === 'fok'
+    if (!exact && FOG_REAL.test(h)) { out.push(h); continue }
+    const r = exact ? '' : h.slice(3)
+    if (/[0-9]/.test(r)) { out.push(h); continue }
+    // jelöltek: a fej maradéka + 0…3 következő rövid szó (csak szóköz / kötőjel választhatja el őket)
+    let best: { k: number; joined: string; rank: ReturnType<typeof rankToothWords> } | null = null
+    let joined = r, words: string[] = []
+    for (let k = 0; k <= 3; k++) {
+      if (k > 0) {
+        const sep = parts[i + 2 * k - 1], w = parts[i + 2 * k]
+        if (sep === undefined || w === undefined || !/^[\s-]+$/.test(sep) || !SHORT_WORD.test(w) || /^fo[gk]$/.test(w)) break
+        joined += w; words.push(w)
+      }
+      if (joined.length < 4 || joined.length > 18) continue
+      const rank = rankToothWords(joined)
+      if (rank[0] && rank[0].score >= FOG_SPLIT_MIN && (!best || rank[0].score > best.rank[0]!.score + 1e-9)) best = { k, joined, rank }
+    }
+    if (!best) { out.push(h); continue }
+    const top = best.rank[0]!, second = best.rank[1]
+    // a pontosan kimondott számnév („fog harminchat”, „fog harminc hatos”) nem igényel javítást – az értelmező így is érti
+    if (exact && top.score === 1 && (best.joined === top.word || best.joined.replace(NUM_TAIL, '') === top.word)) { out.push(h); continue }
+    const from = [h, ...parts.slice(i + 1, i + 2 * best.k + 1)].join('').replace(/\s+/g, ' ')
+    if (second && second.score >= top.score - FOG_SPLIT_AMBIG && second.raw >= top.raw - FOG_SPLIT_AMBIG) {
+      hits.push({ from, to: `fog ${top.n} / ${second.n}?`, unsure: true })
+      out.push(h); continue
+    }
+    const to = `fog ${top.n}${top.tail ? '-' + top.tail : ''}`
+    hits.push({ from, to })
+    out.push(to)
+    i += 2 * best.k
+  }
+  return { text: out.join(''), hits }
+}
+
+/* ---------- v2.8 2. pont: a kvadránst jelölő kifejezések torzult alakja („jobbvent”, „jogfemt” → „jobb fent”) ---------- */
+const QUAD_WORDS: [string, string][] = [['jobbfent', 'jobb fent'], ['jobblent', 'jobb lent'], ['balfent', 'bal fent'], ['ballent', 'bal lent'], ['jobbfelso', 'jobb felso'], ['jobbalso', 'jobb also'], ['balfelso', 'bal felso'], ['balalso', 'bal also']]
+/** a kvadráns-szó hasonlósági küszöbe: alacsonyabb, mert csak a pozíció (hatos, 6-os) előtt javít */
+export const QUAD_MIN = 0.7
+const POS_WORD = /^(?:egyes|kettes|harmas|negyes|otos|hatos|hetes|nyolcas)[a-z]{0,4}$/
+const QUAD_OK = new Set(['jobb', 'bal', 'fent', 'lent', 'felso', 'also', 'felul', 'alul'])
+/** hangzásbeli kulcs a kvadráns-szavakhoz: zöngésség-hasonulás az „f” előtt (jobbfent ~ jopfent ~ jokfemt), „v” ~ „f”, „mt” ~ „nt” */
+const quadKey = (w: string) => phon(w).replace(/[bpgk]+(?=f)/g, 'b').replace(/v/g, 'f').replace(/mt/g, 'nt')
+function nearestQuad(p: string): { to: string; score: number } | null {
+  const k = quadKey(p)
+  const r = QUAD_WORDS.map(([w, to]) => { const q = quadKey(w); return { to, score: 1 - lev(k, q) / Math.max(k.length, q.length) } }).sort((a, b) => b.score - a.score)
+  if (!r[0] || r[0].score < QUAD_MIN || (r[1] && r[1].score >= r[0].score - FOG_SPLIT_AMBIG)) return null
+  return r[0]
+}
+/** a torzult / egybeírt kvadráns-szó javítása, ha utána (vagy egybeírva) pozíció áll: „jobbvent hatos” → „jobb fent hatos”, „jokfemthatos” → „jobb fent hatos” */
+export function fixQuadrantWords(text: string): { text: string; hits: BaseHit[] } {
   const hits: BaseHit[] = []
-  const t = text.replace(FOG_GLUED_RE, (m, pre: string, rest: string) => {
-    const b = nearestToothWord(rest)
-    if (!b) return m
-    const to = `fog ${b.n}${b.tail ? '-' + b.tail : ''}`
-    hits.push({ from: `fog${rest}`, to })
-    return pre + to
+  const parts = text.match(/[a-z0-9]+|[^a-z0-9]+/g) || []
+  const out = parts.map((w, i) => {
+    if (!/^[a-z]{6,16}$/.test(w) || QUAD_OK.has(w) || POS_WORD.test(w)) return w
+    // egybeírt pozíció: „jokfemthatos”
+    for (let cut = 6; cut <= w.length - 4; cut++) {
+      const rest = w.slice(cut)
+      if (!POS_WORD.test(rest)) continue
+      const q = nearestQuad(w.slice(0, cut))
+      if (q) { const to = `${q.to} ${rest}`; hits.push({ from: w, to }); return to }
+    }
+    // külön álló pozíció: „jobbvent hatos”, „jobbfent 6-os”
+    const sep = parts[i + 1] || '', nx = parts[i + 2] || ''
+    if (/^\s+$/.test(sep) && (POS_WORD.test(nx) || /^[1-8]$/.test(nx))) {
+      const q = nearestQuad(w)
+      if (q) { hits.push({ from: w, to: q.to }); return q.to }
+    }
+    return w
   })
-  return { text: t, hits }
+  return { text: out.join(''), hits }
+}
+
+/* ---------- B-030: „fok” → „fog” a fogszám után is („36 fok”), hőfok / fokozat jelentésnél nem ---------- */
+const FOK_AFTER_RE = /(^|[^a-z0-9.,])((?:[1-4][1-8]|[5-8][1-5])(?:-[a-z]+)?)(\s+)fok(?![a-z0-9])/g
+const HEAT_AFTER = /^\s*(?:laz|homerseklet|celsius|meleg|hideg|testho|homerseklete)/
+const HEAT_BEFORE = /(?:laz|lazas|lazat|homerseklet|testho|celsius|homero)[a-z]*\s*[^.!?;]{0,12}$/
+/** fogászati környezet: „fog” szó, kvadráns, művelet vagy felszín a közelben (a puszta „37 fok” hőfok is lehet) */
+const DENT_CTX = /(?:^|[^a-z])(?:tej)?fog(?:at|on|nal|ra)?(?![a-z])|tome?s|tomtem|extrakc|kihuz|gyoker|kompozit|mezial|disztal|okkluz|(?:jobb|bal)\s+(?:felso|also|fent|lent)/
+function fokAfterTooth(t: string, hits: BaseHit[]): string {
+  return t.replace(FOK_AFTER_RE, (m, pre: string, num: string, sp: string, off: number, all: string) => {
+    const after = all.slice(off + m.length), before = all.slice(Math.max(0, off - 30), off + pre.length)
+    if (HEAT_AFTER.test(after) || HEAT_BEFORE.test(before)) return m
+    // a képzős szám („36-os fok”) fogszám; a puszta szám („36 fok”) csak fogászati környezetben
+    if (!/-/.test(num) && !DENT_CTX.test(all.slice(Math.max(0, off - 40), off + m.length + 40).replace(/fok(?![a-z])/g, ''))) return m
+    hits.push({ from: `${num} fok`, to: `${num} fog` })
+    return `${pre}${num}${sp}fog`
+  })
+}
+
+/* ---------- B-034: a betűnevekkel kimondott felszín („emodét”, „em ó dé” → MOD) ---------- */
+const LETTER_NAMES: [string, string][] = [['em', 'm'], ['de', 'd'], ['ve', 'v'], ['be', 'b'], ['el', 'l'], ['o', 'o'], ['i', 'i']]
+/** a betűnevek sorozatának betűi („emodet” → mod); nem betűnév-sorozat → null */
+export function spelledLetters(s: string): string | null {
+  const go = (rest: string, acc: string): string | null => {
+    if (!rest) return acc
+    if (rest === 't' && acc && /[odvbi]$/.test(acc)) return acc // tárgyrag: „emodét”
+    for (const [name, l] of LETTER_NAMES) if (rest.startsWith(name)) { const r = go(rest.slice(name.length), acc + l); if (r) return r }
+    return null
+  }
+  const r = go(s, '')
+  // csak érvényes felszín-betűk, ismétlés nélkül, legalább két betű; a rágófelszín (O) és a meziális / disztális (M / D) együtt – így a köznapi szavak („ide”, „emel”, „elő”) kimaradnak
+  if (!r || r.length < 2 || r.length > 5 || new Set(r).size !== r.length || !r.includes('o') || !/[md]/.test(r)) return null
+  return r
+}
+const NAME_TOKEN = /^(?:em|o|de|ve|be|el|i|det|ot)$/
+const SURF_CTX = /(?:^|[^a-z])(?:fog|tejfog|tom|kompozit|felszin|tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan|[1-8][1-8](?![0-9]))/
+/** a betűnevekkel mondott felszín felszínkóddá alakítása – csak fogszám vagy tömés közelében */
+export function fixSpelledSurfaces(text: string): { text: string; hits: BaseHit[] } {
+  const hits: BaseHit[] = []
+  const parts = text.match(/[a-z0-9]+|[^a-z0-9]+/g) || []
+  const near = (k: number) => { const pre = parts.slice(Math.max(0, k - 8), k).join(''), post = parts.slice(k + 1, k + 9).join(''); return SURF_CTX.test(pre.slice(-60)) || SURF_CTX.test(post.slice(0, 60)) }
+  for (let i = 0; i < parts.length; i++) {
+    const w = parts[i]!
+    if (!/^[a-z]+$/.test(w)) continue
+    // külön írt betűnevek: „em o de”, „em ó dét”
+    if (NAME_TOKEN.test(w)) {
+      let j = i, joined = w
+      while (/^\s+$/.test(parts[j + 1] || '') && NAME_TOKEN.test(parts[j + 2] || '')) { j += 2; joined += parts[j] }
+      if (j > i) {
+        const l = spelledLetters(joined)
+        if (l && near(i)) { hits.push({ from: parts.slice(i, j + 1).join(''), to: l }); parts.splice(i, j - i + 1, l); continue }
+      }
+    }
+    // egybeírt: „emodet”, „emode”, „emo”, „ode”
+    if (w.length >= 3) {
+      const l = spelledLetters(w)
+      if (l && near(i)) { hits.push({ from: w, to: l }); parts[i] = l }
+    }
+  }
+  return { text: parts.join(''), hits }
 }
 /** az alapszótár szabályainak alkalmazása a (kisbetűs, ékezet nélküli) szövegen; visszaadja a változásokat is */
 export function applyBase(text: string): { text: string; hits: BaseHit[] } {
   const hits: BaseHit[] = []
   // v2.7 2. pont (B-027): szóhatár-javítás az értelmezés előtt
-  const sp = splitFogNumber(text); hits.push(...sp.hits)
-  let t = ' ' + fuseTeeth(sp.text) + ' '
+  const sp = splitFogNumber(text); hits.push(...sp.hits.filter(h => !h.unsure))
+  // v2.8 2. pont: a kvadráns-szavak torzult alakja („jobbvent hatos” → „jobb fent hatos”)
+  const qd = fixQuadrantWords(sp.text); hits.push(...qd.hits)
+  // B-034: a betűnevekkel kimondott felszín („emodét” → mod)
+  const ss = fixSpelledSurfaces(qd.text); hits.push(...ss.hits)
+  let t = ' ' + fuseTeeth(ss.text) + ' '
   // v2.6 10. pont (SZ-132): a böngésző felismerője a „fog”-ot fogszám előtt „fok”-nak hallja; csak fogszám (számjegy vagy számnév, pozíciónév) előtt javít
   t = t.replace(FOK_RE, (_m, pre: string, sp: string) => { hits.push({ from: 'fok', to: 'fog' }); return pre + 'fog' + sp })
+  // B-030: a fogszám UTÁN álló „fok” is („36 fok”, „36-os fok”), a hőfok jelentés („36 fok láz”) kivételével
+  t = fokAfterTooth(t, hits)
   const c = compile()
   t = t.replace(c.re, m => { const k = m.replace(/\s+/g, ' ').trim(), to = c.map.get(k); if (to === undefined) return m; hits.push({ from: k, to }); return to })
   return { text: t.trim(), hits }

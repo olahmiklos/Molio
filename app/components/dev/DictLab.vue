@@ -19,10 +19,11 @@ import { PROMPT_STYLES, type PromptStyle } from '~/utils/dict/prompt'
 import { canonTokens, charAccuracy, charRatio, overlapRatio, uncertaintyStats, whisperVerdict, wordAccuracy, wordDiff } from '~/utils/dict/quality'
 import { C_RUNS_DEFAULT, dataAccuracy, isMultiRun, MERGE_METHODS, uncertainWords2 as uncertainWords, type MergeMethod } from '~/utils/v26'
 import { correctionPairs } from '~/utils/dict/learn'
-import { applyBase, splitFogNumber } from '~/utils/dict/base'
+import { applyBase, fixQuadrantWords, splitFogNumber } from '~/utils/dict/base'
+import { toothConflicts, toothDiffText, type ToothConflict } from '~/utils/v28'
 import { norm } from '~/utils/dates'
 import { shortUA } from '~/utils/visit'
-import { APP_VERSION, buildInfo, SPEC } from '~/utils/meta'
+import { buildInfo, EXPORT_VERSION } from '~/utils/meta'
 import { scrub } from '~/stores/dict'
 import DevDiag from './DevDiag.vue'
 
@@ -44,7 +45,7 @@ const promptFn = (st?: PromptStyle) => tx.promptText(st, planType.value ? { type
 const cur = ref('')
 
 /** egy labor-próba: a v2.7 3. pont szerinti exportmezők (LabTrial) + a képernyő mezői */
-interface Trial extends LabTrial { opts: DictOpts; runs?: string[]; unc: string[]; uncStats: ReturnType<typeof uncertaintyStats> | null; rerun: boolean; segments: boolean }
+interface Trial extends LabTrial { opts: DictOpts; runs?: string[]; unc: string[]; uncStats: ReturnType<typeof uncertaintyStats> | null; rerun: boolean; segments: boolean; /** v2.8 3. pont: a fogszám-eltérések (a laborban ugyanaz a kérdés jelenik meg) */ toothQ?: ToothConflict[]; toothPick?: Record<string, number> }
 const trials = ref<Trial[]>([])
 const last = computed(() => trials.value[0] || null)
 
@@ -57,6 +58,10 @@ function toTrial(r: DictResult, d: DictDiag | null, rerun: boolean): Trial {
   const ctx = labCtx(), refF = ref0 ? facts(ref0, ctx) : null
   const cs = (h: string | undefined) => (refF && h?.trim() ? catStats(refF, facts(h, ctx)) : null)
   const csU = cs(r.text), csM = r.methodOut !== undefined ? cs(r.methodOut) : null
+  // v2.8 3. pont: fogszám-eltérés a két felismerő között; v2.8 2. pont: a szóhatár-javítás (tördelt „fog” + számnév, kvadráns-szavak) a labor oszlopában
+  const td = toothConflicts(w, b, ctx)
+  const sp = splitFogNumber(norm(r.text)), qd = fixQuadrantWords(sp.text)
+  const splitHits = [...sp.hits.map(h => `${h.from} → ${h.to}${h.unsure ? ' (bizonytalan, nem javítva)' : ''}`), ...qd.hits.map(h => `${h.from} → ${h.to}`)]
   const vd = w ? whisperVerdict(w, b, r.seconds) : null
   const pc = (x: number | null) => (x === null ? null : Math.round(x * 100))
   const ch = (h: string | undefined) => (ref0 && h?.trim() ? (() => { const x = charAccuracy(ref0, h); return x === null ? null : Math.round(x * 100) })() : null)
@@ -65,12 +70,12 @@ function toTrial(r: DictResult, d: DictDiag | null, rerun: boolean): Trial {
     dataUsed: ref0 && r.text.trim() ? (() => { const x = dataAccuracy(ref0, r.text); return x === null ? null : Math.round(x * 100) })() : null, plan: planType.value ? `${planType.value}${planTooth.value ? ' ' + planTooth.value : ''}` : '', pick: r.pick || d?.pick || '',
     methodOut: r.methodOut ?? '', accMethod: r.methodOut !== undefined ? acc(r.methodOut) : null, dataMethod: ref0 && r.methodOut?.trim() ? (() => { const x = dataAccuracy(ref0, r.methodOut!); return x === null ? null : Math.round(x * 100) })() : null,
     runs: r.runs || [], wouldFallback: !!r.wouldFallback, overridden: !!r.overridden,
-    chW: ch(w), chB: ch(b), chMethod: ch(r.methodOut), chUsed: ch(r.text), split: splitFogNumber(norm(r.text)).hits.map(h => `${h.from} → ${h.to}`),
+    chW: ch(w), chB: ch(b), chMethod: ch(r.methodOut), chUsed: ch(r.text), split: splitHits, toothDiff: toothDiffText(td), toothQ: td.conflicts, toothPick: {}, toothAns: '',
     secNo: mode.value === 'sec' ? TRAIN_SECTIONS.findIndex(s => s.id === secId.value) + 1 : null, normalized: applyBase(norm(r.text)).text, garbageWhy: vd && !vd.usable ? vd.reason : '', fromBrowser: r.fromBrowser ?? null,
     agreeWord: w && b ? pc(overlapRatio(w, b)) : null, agreeChar: w && b ? pc(charRatio(w, b)) : null,
     wrongWords: ref0 && r.text.trim() ? wrongTerms(ref0, r.text).map(x => `${x.said} → ${x.heard}`) : [],
     cats: csU?.byCat, catPct: csU?.pct ?? null, catPctMethod: csM?.pct ?? null,
-    device: typeof navigator !== 'undefined' ? shortUA(navigator.userAgent) : '', version: `demó ${APP_VERSION} · spec ${SPEC.version}`, commit: buildInfo().short, branch: buildInfo().branch, meta: r.meta }
+    device: typeof navigator !== 'undefined' ? shortUA(navigator.userAgent) : '', version: EXPORT_VERSION, commit: buildInfo().short, branch: buildInfo().branch, meta: r.meta }
 }
 async function record() {
   if (voice.recording) { voice.stop(); return }
@@ -140,6 +145,18 @@ const ms = (x: { mean: number | null; sd: number | null }, unit = '') => (x.mean
 /* a labor javaslatai a betanítás mintájára jóváhagyhatók (nem lesznek automatikusan tanult szabályok) */
 const props2 = computed(() => (last.value?.ref && last.value.whisper ? correctionPairs(last.value.whisper, last.value.ref).filter(([a, b]) => canonTokens(a).join() !== canonTokens(b).join()) : []))
 function approve(a: string, b: string) { dict.addPersonal(a, b, 'betanitas', 'whisper'); ui.toast(`Javítás jóváhagyva: „${a}” → „${b}”`) }
+/** v2.8 2. pont: a szóhatár-javítás jóváhagyása – személyes szabályként megmarad (v2.4 6. pont) */
+const splitProps = computed(() => {
+  const t = last.value; if (!t?.text) return [] as [string, string][]
+  const sp = splitFogNumber(norm(t.text)), qd = fixQuadrantWords(sp.text)
+  return [...sp.hits.filter(h => !h.unsure), ...qd.hits].map(h => [h.from, h.to] as [string, string])
+})
+/** v2.8 3. pont: a laborban ugyanaz a fogszám-kérdés – a válasz a próbához kerül (export: „fogszám-kérdés válasza”) */
+function labAnswer(t: Trial, c: ToothConflict, n: number) {
+  t.toothPick = { ...(t.toothPick || {}), [c.key]: n }
+  t.toothAns = (t.toothQ || []).map(x => (t.toothPick![x.key] ? `${x.whisper} / ${x.browser} → ${t.toothPick![x.key]}` : '')).filter(Boolean).join(' | ')
+  dict.addLog({ source: 'auto', kind: 'fogszam-elteres', pattern: `fog:${c.whisper}`, outcome: String(n), raw: t.whisper, interpreted: t.browser, final: `Labor – melyik fog: ${c.whisper} (Whisper) vagy ${c.browser} (böngésző)? → ${n}`, recognizer: 'labor' })
+}
 </script>
 
 <template>
@@ -194,6 +211,18 @@ function approve(a: string, b: string) { dict.addPersonal(a, b, 'betanitas', 'wh
           <div v-if="last.runs?.length" class="small muted"><div v-for="(r, i) in last.runs" :key="i">{{ i + 1 }}. futtatás: {{ r || '(sikertelen)' }}</div></div></div>
         <div data-test="labor-vegso"><div class="f">Végső szöveg ({{ last.opts.method || 'A' }}) <b>{{ pctTxt(last.accUsed) }}</b> · betűszinten {{ pctTxt(last.chUsed ?? null) }} · fogászati adat <b>{{ pctTxt(last.dataUsed ?? null) }}</b></div><div>{{ last.text || '–' }}</div><div v-if="last.split?.length" class="small muted" data-test="labor-szohatar">szóhatár-javítás: {{ last.split.join(', ') }}</div><div v-if="last.pick" class="small muted">{{ last.pick }}</div></div>
       </div>
+      <div v-for="c in last.toothQ || []" :key="c.key" class="toothq-lab" data-test="labor-fogszam-kerdes">
+        <b>Fogszám-eltérés – melyik fog: {{ c.whisper }} vagy {{ c.browser }}?</b> <span class="small muted">(Whisper: {{ c.whisper }}, böngésző: {{ c.browser }})</span>
+        <div class="row" style="gap:8px;margin-top:6px">
+          <button v-for="n in [c.whisper, c.browser]" :key="n" class="btn" :class="{ go: last.toothPick?.[c.key] === n }" type="button" style="min-height:44px;min-width:64px" @click="labAnswer(last, c, n)">{{ n }}</button>
+          <span v-if="last.toothPick?.[c.key]" class="small">Válasz: <b>{{ last.toothPick[c.key] }}</b></span>
+        </div>
+      </div>
+      <div v-if="last.toothDiff" class="small muted" data-test="labor-fogszam-elteres">fogszám-eltérés (Whisper → böngésző): {{ last.toothDiff }}</div>
+      <template v-if="splitProps.length">
+        <h3>Szóhatár-javítás (jóváhagyva személyes szabály lesz)</h3>
+        <div v-for="([a, b], i) in splitProps" :key="'sp' + i" class="row small" style="padding:3px 0">„{{ a }}” → „<b>{{ b }}</b>” <button class="btn sm" @click="approve(a, b)">Jóváhagyom</button></div>
+      </template>
       <div class="small muted" style="margin-top:6px">Piros: eltér a felolvasott szövegtől · sárga, szaggatott: bizonytalan (a két felismerő eltér). <template v-if="last.uncStats">Bizonytalan-jelölés: találati arány {{ last.uncStats.precision === null ? '–' : Math.round(last.uncStats.precision * 100) + '%' }}, lefedettség {{ last.uncStats.coverage === null ? '–' : Math.round(last.uncStats.coverage * 100) + '%' }}, jelölt arány {{ Math.round(last.uncStats.share * 100) }}%.</template></div>
       <template v-if="props2.length">
         <h3>Javaslatok (egyenként jóváhagyhatók)</h3>
@@ -228,6 +257,7 @@ function approve(a: string, b: string) { dict.addPersonal(a, b, 'betanitas', 'wh
 </template>
 
 <style scoped>
+.toothq-lab { border: 1.5px solid #f0cf7a; background: #fffaf0; border-radius: 10px; padding: 10px 12px; margin: 8px 0 }
 .lab-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; line-height: 1.6 }
 @media (max-width: 800px) { .lab-grid { grid-template-columns: 1fr } }
 </style>

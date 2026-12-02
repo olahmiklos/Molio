@@ -71,7 +71,7 @@ function abbrev(tok: string | undefined): Surface[] | null {
   return [...out]
 }
 const isSide = (t: string | undefined) => (t === 'jobb' || !!t?.startsWith('jobboldal') ? 'R' : t === 'bal' || !!t?.startsWith('baloldal') ? 'L' : null)
-const isJaw = (t: string | undefined) => (t?.startsWith('felso') ? 'U' : t?.startsWith('also') ? 'D' : null)
+const isJaw = (t: string | undefined) => (t?.startsWith('felso') || t === 'fent' || t === 'felul' ? 'U' : t?.startsWith('also') || t === 'lent' || t === 'alul' ? 'D' : null)
 
 /** a fogszám utáni rövidítés vessző után is a fogé („fog huszonöt, MO kompozit tömés”) – de csak többbetűs (MO, MOD, DO), az egybetűs túl félreérthető */
 function abbrevAfter(toks: string[], end: number): { ab: Surface[]; end: number } | null {
@@ -125,9 +125,15 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
     const tk = toks[i]!
     if (tk === '|' || used.has(i)) continue
     // 1) számjegyes FDI: „36-os”, „36 os fog”, „46-osra”, „13-tól”, „36 MO”
+    let digitUnit: number | null = null
     if (/^\d+$/.test(tk)) {
       const n = parseInt(tk, 10)
-      if (!validTooth(n)) continue
+      // B-029: számjeggyel mondott pozíció a kvadráns után („jobb felső 6-os”, „tejfog jobb felső 4-es”) – lent, a 3) pontban
+      if (!validTooth(n) && n >= 1 && n <= 8 && tk.length === 1) digitUnit = n
+      else if (!validTooth(n)) continue
+    }
+    if (/^\d+$/.test(tk) && digitUnit === null) {
+      const n = parseInt(tk, 10)
       const nx = toks[i + 1] || '', nx2 = toks[i + 2] || ''
       let end = -1
       if (SUFFIX_RE.test(nx)) end = i + 1
@@ -183,7 +189,8 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
     }
     // 3) oldal + állcsont + sorszám (Zsigmondy-féle szokás): „jobb felső hatos”, „felső jobb hatos”, „bal alsó római hármas”
     let ordIdx = -1, unit: number | null = null, roman = false
-    if (tk === 'romai' && ordinalOf(toks[i + 1])) { ordIdx = i + 1; unit = ordinalOf(toks[i + 1]); roman = true }
+    if (digitUnit !== null) { ordIdx = SUFFIX_RE.test(toks[i + 1] || '') ? i + 1 : i; unit = digitUnit }
+    else if (tk === 'romai' && ordinalOf(toks[i + 1])) { ordIdx = i + 1; unit = ordinalOf(toks[i + 1]); roman = true }
     else if (ROMAN[tk] && SUFFIX_RE.test(toks[i + 1] || '')) { ordIdx = i + 1; unit = ROMAN[tk]!; roman = true }
     else if (ordinalOf(tk)) { ordIdx = i; unit = ordinalOf(tk) }
     if (unit === null) continue
@@ -196,6 +203,8 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
     let end = ordIdx
     let primary = roman
     for (let k = ordIdx + 1; k <= ordIdx + 2 && k < toks.length; k++) if (toks[k]!.startsWith('tejfog')) { primary = true; end = k; break }
+    // B-029: a „tejfog” a kvadráns előtt, akár vesszővel elválasztva („Tejfog, jobb felső 4-es”)
+    if (!primary) { let k = first - 1; if (toks[k] === '|') k--; if (k >= 0 && k >= first - 3 && toks[k]!.startsWith('tejfog')) { primary = true; first = k } }
     if (!primary && (toks[end + 1] || '').startsWith('fog')) end++
     let q = side === 'R' ? (jaw === 'U' ? 1 : 4) : jaw === 'U' ? 2 : 3
     if (primary) { if (unit > 5) continue; q += 4 }
@@ -311,9 +320,13 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
       L.end = i + span - 1; return
     }
     let q: number | null = null, qAt = -1
-    for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
+    // B-033: „3-6-os injekció”, „3 6-os ampulla”: a képzős (-os / -es / -as) szám az anyag típusa / mérete, a mennyiség az előtte álló szám
+    let lim = Math.max(0, i - 3)
+    for (let j = i - 1; j >= lim; j--) {
       if (stopAt(j)) break
-      const n = numVal(toks[j]); if (n !== null) { q = n; qAt = j; break }
+      const n = numVal(toks[j])
+      if (n !== null && /^\d+$/.test(toks[j]!) && j + 1 < i && /^(os|es|as)$/.test(toks[j + 1]!)) { lim = Math.max(0, j - 2); continue }
+      if (n !== null) { q = n; qAt = j; break }
     }
     let end = Math.max(i + span - 1, m.ext || 0)
     if (q === null && m.ext) for (let j = i + span; j <= m.ext; j++) { const n = numVal(toks[j]); if (n !== null) { q = n; qAt = j; break } }

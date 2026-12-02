@@ -26,6 +26,7 @@ import { DEV_TOOLS } from '~/utils/meta'
 import NoSaidModal from '~/components/modals/NoSaidModal.vue'
 import MacroModal from '~/components/modals/MacroModal.vue'
 import PlannedSaveModal from '~/components/modals/PlannedSaveModal.vue'
+import { spokenToothAnswer } from '~/utils/v28'
 
 const data = useDataStore()
 const tx = useTreatmentStore()
@@ -43,6 +44,19 @@ function dictDone(r: DictResult) {
   if (s.value?.mode === 'status') return
   if (r.netFail) { ui.toast('A kapcsolat megszakadt – a diktálás nem készült el, mondja újra.'); return }
   if (r.noSpeech) { ui.toast('Nem sikerült megérteni – kérjük, mondja újra.'); return }
+  // v2.8 3. pont 6.: hangos válasz a fogszám-kérdésre – a rövid diktálás („huszonöt”, „25-ös”) a kérdésre adott válasz, nem új szöveg
+  const q = tx.pendingToothQs[0]
+  if (q && r.text.trim()) {
+    const n = spokenToothAnswer(r.text, { items: db.value.items, types: db.value.types })
+    if (n !== null) {
+      const cur = s.value?.text || '', tail = r.text.trim()
+      const at = cur.lastIndexOf(tail)
+      if (at >= 0) tx.setText((cur.slice(0, at) + cur.slice(at + tail.length)).replace(/\s+$/, ''), 0)
+      tx.answerTooth(q.key, n)
+      ui.toast(`Fogszám-kérdés megválaszolva hangon: ${n}`)
+      return
+    }
+  }
   tx.finishDictation(r)
   open.dict = true; open.type = true
   if (tx.toReview) { open.mats = true }
@@ -96,6 +110,8 @@ const flags = computed(() => {
   return f
 })
 const planned = computed(() => s.value?.planned)
+/** v2.8 3. pont: a fogszám-kérdés mindkét foga halványan kiemelve a fogtérképen */
+const askTeeth = computed(() => [...new Set(tx.pendingToothQs.flatMap(q => [q.heard, q.alt]))])
 const hl = ref<number | null>(null)
 const marks = computed(() => {
   const m: Record<number, 'planned' | 'added' | 'postponed'> = {}
@@ -156,7 +172,12 @@ function approve(choice?: 'done' | 'notdone') {
   voice.stop()
   const res = tx.approve(choice)
   if (!res) return
-  if ('error' in res) { ui.toast(res.error!); return }
+  if ('error' in res) {
+    ui.toast(res.error!)
+    // v2.8 3. pont: a megválaszolatlan fogszám-kérdéshez görget
+    if ('scroll' in res && res.scroll) { open.dict = true; nextTick(() => document.querySelector(`[data-test="${res.scroll}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })) }
+    return
+  }
   if ('ask' in res) { ui.open(PlannedSaveModal, { q: res.ask, onPick: (c: 'done' | 'one' | 'notdone') => { if (c === 'one') { open.type = true; nextTick(() => document.querySelector('[data-test="terv-kartyak"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) } else approve(c) } }); return }
   ui.toast('Kezelés mentve, anyagok levonva' + (res.statusChanged ? `, ${res.statusChanged} fogállapot rögzítve` : '') + (res.suggested ? `, ${res.suggested} javaslat a teendők között` : '') + (res.infoQueued ? ', a tájékoztató az orvos jóváhagyására vár a Teendők között' : ''))
   // v2.4 15. pont: frissítési javaslat / rövidítés ajánlása (halvány, egy koppintással elfogadható)
@@ -281,7 +302,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <!-- kezelési tételek: fogtérkép (v2.4 14. pont: a diktálás kártyája alatt) -->
       <div class="tx-chart">
         <ChartPanel :patient-id="p.id" :sess-key="s.key" :selected="s.teeth" :focus="focus"
-          :current="tx.surfaces" :marks="marks" :hl="hl" @hover="hl = $event" :draft="null" :flags="flags" clickable @tooth="chartClick" />
+          :current="tx.surfaces" :marks="marks" :hl="hl" @hover="hl = $event" :draft="null" :flags="flags" :ask="askTeeth" clickable @tooth="chartClick" />
         <template v-if="true">
           <div class="row" style="margin-top:12px">
             <b class="small" style="text-transform:uppercase;letter-spacing:.1em;color:var(--slate)">Érintett fogak:</b>

@@ -17,6 +17,8 @@ const props = defineProps<{
   marks?: Record<number, 'planned' | 'added' | 'postponed'>
   hl?: number | null
   clickable?: boolean
+  /** v2.8 3. pont: a fogszám-kérdés fogai (halvány kiemelés) */
+  ask?: number[]
 }>()
 const emit = defineEmits<{ tooth: [n: number]; hover: [n: number | null] }>()
 const chart = useDentalChartStore()
@@ -50,7 +52,7 @@ const legend = [
       <slot name="tools" />
     </div>
     <div v-if="showXray" class="xchart"><img class="xray-img" :src="files.url(xrayId)" alt="Röntgenkép"></div>
-    <ToothChart v-else :dentition="p.dentition" :model="model" :selected="selected" :focus="focus" :current="current" :draft="draft" :flags="flags" :marks="marks" :hl="hl" :clickable="clickable" @tooth="emit('tooth', $event)" @hover="emit('hover', $event)" />
+    <ToothChart v-else :dentition="p.dentition" :model="model" :selected="selected" :focus="focus" :current="current" :draft="draft" :flags="flags" :marks="marks" :hl="hl" :ask="ask" :clickable="clickable" @tooth="emit('tooth', $event)" @hover="emit('hover', $event)" />
     <div class="xlegend">
       <span v-for="[c, l] in legend" :key="l"><i :style="`background:${c}`" />{{ l }}</span>
       <span><i style="border:1.5px dashed #9fb1c4;background:transparent" />{{ STATUS_STYLE.hianyzik!.label }}</span>

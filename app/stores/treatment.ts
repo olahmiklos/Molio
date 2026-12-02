@@ -8,13 +8,14 @@ import { addDays, fmtDate, fromMin, nowMin, today, uid } from '~/utils/dates'
 import type { LotUse, Planned, PlannedItem, Surface, SurfaceMap, VisitItem } from '~/utils/types'
 import { analyze, analyzeItems, analyzeStatus, type ItemParse, type ParseResult, type StatusParse } from '~/utils/parser'
 import { itemFee, pkgForItems, recordForAppt, typeNames } from '~/utils/logic'
-import { allTeeth, SURFACE_ORDER, toothLabel } from '~/utils/teeth'
+import { allTeeth, SURFACE_ORDER, toothLabel, validTooth } from '~/utils/teeth'
 import { guessDocType } from '~/utils/defaults'
 import { useRepository } from '~/repositories'
 import { consumeStock, previewLots, returnStock } from '~/utils/stock'
 import { patientInfoDraft, usableBatches } from '~/utils/office'
 import { draftExpiry, liveDrafts } from '~/utils/v22'
 import { preprocess, type DictFlag, type PipeResult } from '~/utils/dict/pipeline'
+import { resolveToothQs, toothConflicts, toothQuestions, type ToothConflict, type ToothQuestion } from '~/utils/v28'
 import { buildVocab } from '~/utils/dict/vocab'
 import { reviewFlags, type PairLite } from '~/utils/dict/review'
 import { buildPrompt } from '~/utils/dict/prompt'
@@ -81,7 +82,11 @@ interface Session {
   picks: Record<string, string>
   resolved: Record<string, string>
   toothSub: Record<number, number>
-  dict: { recognizer: string; live: string; seconds: number; differs: boolean; fallback: boolean; noSpeech: boolean; noted: string[]; whisper?: string; browserFinal?: string }
+  dict: { recognizer: string; live: string; seconds: number; differs: boolean; fallback: boolean; noSpeech: boolean; noted: string[]; whisper?: string; browserFinal?: string
+    /** v2.8 3. pont: a két felismerő eltérő fogszámai (az utolsó diktálásból) */
+    toothConf?: ToothConflict[] }
+  /** v2.8 3. pont: a fogszám-kérdésekre adott válaszok (eltérés-kulcs → választott fog) */
+  toothAns?: Record<string, number>
   /** v2.4 8. pont: a tervezett, de szándékosan el nem végzett tételek („Nem történt meg”) – kulcs → megjegyzés */
   notDone: Record<string, string>
   /** v2.4 15. pont: a rövidítéshez választott fog, a kétértelmű elhagyás döntése, a visszaállított (elhagyott) sorok */
@@ -223,7 +228,18 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /** a diktálás végén azonnali feldolgozás: az előnézet azonnal elkészül, nem vár a késleltetésre; a felismerő adatai a naplóhoz és a megjelenítéshez */
   function finishDictation(info?: DictResult) {
     const x = s.value
-    if (x && info) x.dict = { ...x.dict, recognizer: info.recognizer === 'whisper' ? 'Whisper' : info.recognizer === 'browser' ? 'böngésző' : 'nincs', live: info.live || '', seconds: info.seconds, differs: info.differs, fallback: info.fallback, noSpeech: info.noSpeech, whisper: info.whisper, browserFinal: info.browserFinal }
+    if (x && info) {
+      const prevConf = x.dict.toothConf || []
+      x.dict = { ...x.dict, recognizer: info.recognizer === 'whisper' ? 'Whisper' : info.recognizer === 'browser' ? 'böngésző' : 'nincs', live: info.live || '', seconds: info.seconds, differs: info.differs, fallback: info.fallback, noSpeech: info.noSpeech, whisper: info.whisper, browserFinal: info.browserFinal }
+      // v2.8 3. pont: a két felismerő fogszámainak összevetése (ugyanazzal a lánccal, mint a kezelés értelmezése)
+      const br = (info.browserFinal || info.live || '').trim(), wh = (info.whisper || '').trim()
+      const conf = info.recognizer !== 'none' && wh && br && !x.recordId ? toothConflicts(wh, br, { items: db.value.items, types: db.value.types, vocab: vocab.value, personal: dictStore().s.personal.filter(p => p.active) }).conflicts : []
+      // a korábbi diktálások eltérései (megválaszolt és nyitott kérdései) megmaradnak – a szöveg továbbra is tartalmazza őket
+      x.dict.toothConf = [...prevConf, ...conf.filter(c => !prevConf.some(p => p.key === c.key))]
+      // az élő előnézetből (a másik felismerő szövegéből) bekerült fogak nem maradhatnak csendben kijelölve: a válaszig egyik sem
+      const ct = new Set(conf.flatMap(c => [c.whisper, c.browser]))
+      if (ct.size) x.teeth = x.teeth.filter(t => !ct.has(t) || !!x.assign[t]?.length || x.planItems.some(p => p.tooth === t))
+    }
     if (timer) clearTimeout(timer); applyParse(); saveDraft()
     if (x) {
       const key = x.text.trim()
@@ -235,6 +251,19 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const dictStore = () => { const d = useDictStore(); d.init(); return d }
   const vocab = computed(() => buildVocab({ items: db.value.items, types: db.value.types, statusDict: db.value.settings.statusDict }))
   const pipe = ref<PipeResult>({ raw: '', text: '', cleaned: '', steps: [], flags: [], filteredOut: [], unknown: [], contentRemoved: [], complaints: [], advice: [] })
+  /* ---------- v2.8 3. pont: fogszám-eltérés a két felismerő között – kérdés („Melyik fog: 26 vagy 25?”) ---------- */
+  const toothQs = ref<(ToothQuestion & { what: string; answer?: number })[]>([])
+  const pendingToothTypes = ref<Set<string>>(new Set())
+  const pendingToothQs = computed(() => toothQs.value.filter(q => q.answer === undefined))
+  /** a válasz: a tétel (művelet, felszín, anyag) a választott fogra kerül, a másikon semmi nem marad; nem lesz belőle automatikus szabály, csak naplózódik (v2.4 6. pont lánca javasolhat) */
+  function answerTooth(key: string, n: number) {
+    const x = s.value, q = toothQs.value.find(v => v.key === key); if (!x || !q || !validTooth(n)) return
+    const prev = x.toothAns?.[key]
+    x.toothAns = { ...(x.toothAns || {}), [key]: n }
+    x.teeth = x.teeth.filter(t => t !== q.heard && t !== q.alt && t !== prev)
+    dictStore().addLog({ source: 'auto', kind: 'fogszam-elteres', pattern: `fog:${q.heard}`, outcome: String(n), raw: x.dict.live || x.text, interpreted: pipe.value.text, final: `Melyik fog: ${q.whisper} (Whisper) vagy ${q.browser} (böngésző)? → ${n}`, live: x.dict.live || undefined, recognizer: x.dict.recognizer })
+    applyParse(); saveDraft()
+  }
   /* ---------- v2.4 15. pont: rövidítések ---------- */
   const macroHits = ref<MacroHit[]>([])
   /** v2.7 5. pont: rövidítés ↔ katalógustétel ütközések (forrás-jelölés, átváltás, közel azonos esetben egyetlen kérdés) */
@@ -361,13 +390,29 @@ export const useTreatmentStore = defineStore('treatment', () => {
       interpApplied.value = hits.filter(r => r.cat !== 'fogszám' || ruleSub[r.fromTooth!] !== undefined)
       x.seenRules = [...new Set([...(x.seenRules || []), ...interpApplied.value.map(r => r.id), ...pipe.value.steps.filter(st => st.kind === 'personal').map(st => d.s.personal.find(p => p.from === st.from && p.to === st.to)?.id).filter((v): v is string => !!v)])]
     } else interpApplied.value = []
+    // v2.8 3. pont: a két felismerő eltérő fogszáma – kérdés; válaszig a tétel fogszáma üres, válasz után a tétel a választott fogra kerül
+    const heardTeeth = [...new Set([...parsed.value.teeth, ...itemParse.value.done.map(p => p.tooth).filter((n): n is number => !!n)])]
+    const qs = toothQuestions(x.dict.toothConf || [], heardTeeth)
+    const { sub: ansSub, pending: pendingT } = resolveToothQs(qs, x.toothAns)
+    const tnm = (id: string) => db.value.types.find(t => t.id === id)?.name.split(',')[0] || id
+    toothQs.value = qs.map(q => {
+      const ops = [...new Set(itemParse.value.done.filter(p => p.tooth === q.heard).map(p => tnm(p.typeId)))], sf = parsed.value.surfaces[q.heard] || []
+      return { ...q, what: ops.length ? `${ops.join(', ')}${sf.length ? ' (' + SURFACE_ORDER.filter(v => sf.includes(v)).join('') + ')' : ''}` : '', answer: x.toothAns?.[q.key] }
+    })
+    pendingToothTypes.value = new Set(itemParse.value.done.filter(p => p.tooth !== null && pendingT.has(p.tooth)).map(p => p.typeId))
     // ⚠ jóváhagyott fogcsere (15. pont): a diktált fogszám helyett a választott fog (a tanult fogszám-szabály is ide kerül, a választás az erősebb)
-    const sub = { ...ruleSub, ...x.toothSub }
+    const sub = { ...ruleSub, ...ansSub, ...x.toothSub }
     if (Object.keys(sub).length) {
       const m = (n: number) => sub[n] ?? n
       parsed.value.teeth = [...new Set(parsed.value.teeth.map(m))].sort((a, b) => a - b)
       const sf: SurfaceMap = {}; Object.entries(parsed.value.surfaces).forEach(([n, v]) => { sf[m(Number(n))] = v }); parsed.value.surfaces = sf
       itemParse.value = { ...ip, done: ip.done.map(p => ({ ...p, tooth: p.tooth ? m(p.tooth) : p.tooth })), suggested: ip.suggested.map(p => ({ ...p, tooth: p.tooth ? m(p.tooth) : p.tooth })) }
+    }
+    if (pendingT.size) {
+      const ipx = itemParse.value, nul = (n: number | null) => (n !== null && pendingT.has(n) ? null : n)
+      parsed.value.teeth = parsed.value.teeth.filter(t => !pendingT.has(t))
+      itemParse.value = { ...ipx, done: ipx.done.map(p => ({ ...p, tooth: nul(p.tooth) })), suggested: ipx.suggested.map(p => ({ ...p, tooth: nul(p.tooth) })) }
+      x.teeth = x.teeth.filter(t => !pendingT.has(t))
     }
     parsed.value.teeth.forEach(t => { if (!x.rmTeeth.includes(t) && !x.teeth.includes(t)) x.teeth.push(t) })
     parsed.value.types.forEach(t => { if (!x.rmTypes.includes(t) && !x.types.includes(t)) x.types.push(t) })
@@ -538,7 +583,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     })
   }
   const rowsReview = computed(() => s.value?.recordId ? 0 : rows.value.filter(r => r.checked && (r.st === 'diff' || r.st === 'dict') && !s.value?.confirmedRows.includes(r.id)).length)
-  const toReview = computed(() => rowsReview.value + pendingFlags.value.length)
+  const toReview = computed(() => rowsReview.value + pendingFlags.value.length + pendingToothQs.value.length)
 
   /** v2.6 4. pont 3.: a kiszűrt (nem rendeléshez kapcsolódó) szakaszok nem kerülnek mentésre, piszkozatba sem */
   function keptText(x: Session): string {
@@ -591,7 +636,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const d = dictStore()
     const plan = x.planItems
     return reviewFlags({
-      text: pipe.value.text, done: pl(itemParse.value.done), planItems: pl(plan), finalItems: pl(doneItems.value),
+      text: pipe.value.text, done: pl(itemParse.value.done.filter(d => !(d.tooth === null && pendingToothTypes.value.has(d.typeId)))), planItems: pl(plan), finalItems: pl(doneItems.value),
       status: patients.latestStatus(x.patientId)?.teeth || {}, types: db.value.types, catalog: db.value.items, qty: parsed.value.qty,
       pkg: pkgForItems(db.value, doneItems.value), history: db.value.records.flatMap(r => r.materials.map(m => ({ item: m.item, qty: m.qty }))), compat: d.s.compat,
     })
@@ -821,6 +866,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /** jóváhagyás: a kartonba kerül, az anyagok levonódnak a raktárból; visszaadja a készlet-figyelmeztetéseket és a státuszjavaslatot */
   function approve(choice?: PlanChoice) {
     const x = s.value; if (!x) return null
+    // v2.8 3. pont: megválaszolatlan fogszám-kérdés mellett nincs mentés (más bizonytalanság ezt nem érinti)
+    if (pendingToothQs.value.length) return { error: `${pendingToothQs.value.length} fogszám-kérdés megválaszolatlan`, scroll: 'fogszam-kerdes' }
     // v2.7d (6. alpont): ha maradt megerősítetlen tervezett tétel, a mentés előtt egyszer összesítő kérdés („Egyenként” az alapértelmezett)
     if (pendingPlan.value.length) {
       if (!choice || choice === 'one') return { ask: saveQuestion(pendingPlan.value.length)! }
@@ -1007,7 +1054,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     items, doneItems, itemTotal, setItemState, removeItem, addItem, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
     pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, sumAct, setSumLayDev, runSumAi,
-    rows, toReview, rowsReview, flags, pendingFlags, resolveFlag, swapTooth, pipe, promptText, runAi, setChecked, setQty, resetQty, addMaterial, fee, lotPreview, cost, consents,
+    rows, toReview, rowsReview, flags, pendingFlags, resolveFlag, swapTooth, pipe, toothQs, pendingToothQs, answerTooth, promptText, runAi, setChecked, setQty, resetQty, addMaterial, fee, lotPreview, cost, consents,
     attachments, upload, cancel, hasUnsaved, approve, finishDictation, confirmRow, saveDraft, restored, draftOf, dropDraft,
     setMode, setStatusText, statusDraft, setToothStatus, statusConflicts, approveStatus, discardStatus, isDoneAppt,
     // v2.4

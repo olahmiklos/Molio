@@ -10,8 +10,21 @@ import { abbreviateUnits } from '~/utils/dict/quality'
 import { clampRuns, decideText, isMultiRun, type MergeMethod } from '~/utils/v26'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { useDictStore } from './dict'
+import { useDataStore } from './data'
+import { facts as extractFacts } from '~/utils/dict/train'
+import { buildVocab } from '~/utils/dict/vocab'
+import type { FactsFn } from '~/utils/facts'
 
 type Target = { get: () => string; set: (v: string) => void }
+/** B-035: a két felismerő szövegének összevetése ugyanazzal az értelmezéssel, amellyel a kezelés a szöveget feldolgozza (normalizálás + szóhatár-javítás + személyes javítások + értelmező) */
+function factsFn(): FactsFn | undefined {
+  try {
+    const db = useDataStore().db, d = useDictStore()
+    const vocab = buildVocab({ items: db.items, types: db.types, statusDict: db.settings.statusDict })
+    const personal = d.s.personal.filter(p => p.active)
+    return (t: string) => extractFacts(t, { items: db.items, types: db.types, vocab, personal })
+  } catch { return undefined /* adatok nélkül a régi (szószámláló) választás marad */ }
+}
 export interface DictResult {
   text: string; recognizer: 'whisper' | 'browser' | 'none'; live: string; seconds: number; noSpeech: boolean; fallback: boolean; differs: boolean
   /** v2.4 18. pont: a kapcsolat megszakadt – nincs eredmény */
@@ -327,7 +340,7 @@ export const useVoiceStore = defineStore('voice', () => {
         }
         // v2.7 1. pont (B-023): előbb a módszer kimenete; az értelmetlenség-vizsgálat a Whisper nyers szövegét minősíti; a tartalék csak bekapcsolva írja felül
         const browserText = (finalText.trim() || lv).trim()
-        const dec = decideText({ runs, browser: browserText, method, seconds, fallback: opts.fallback !== false })
+        const dec = decideText({ runs, browser: browserText, method, seconds, fallback: opts.fallback !== false, facts: factsFn() })
         d.whisper = dec.whisper; d.model = j.model || ''; d.browserLive = lv; d.browserFinal = finalText.trim()
         d.ratio = dec.verdict.ratio; d.pick = dec.pick; d.methodOut = dec.methodOut; d.wouldFallback = dec.wouldFallback; d.overridden = dec.overridden
         // B-026: ugyanaz a hívás-azonosító kétszer = gyorsítótárból jött
