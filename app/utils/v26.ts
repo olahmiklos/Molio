@@ -9,6 +9,7 @@ import { norm } from './dates'
 import { applyBase, baseRules, baseWords } from './dict/base'
 import { canonTokens, sameWord, whisperVerdict, type WhisperVerdict } from './dict/quality'
 import { factCount, factSummary, lostAgreed, type FactsFn } from './facts'
+import { freeKind, MED_KW } from './v210'
 
 /* ---------- közös: fogászati szavak ---------- */
 const SURF = new Set(['mezialis', 'mesialis', 'disztalis', 'distalis', 'okkluzalis', 'occlusalis', 'incizalis', 'incisalis', 'vesztibularis', 'bukkalis', 'buccalis', 'labialis', 'lingualis', 'palatinalis', 'mo', 'mod', 'do', 'mid', 'nyaki'])
@@ -201,20 +202,34 @@ export function decideText(o: { runs: string[]; browser: string; method: MergeMe
 /* ---------- 4. pont: tartalmi szűrés ---------- */
 export const COMPLAINT_KW = ['faj', 'fajdalm', 'erzekeny', 'verzik', 'verzes', 'duzzad', 'dagad', 'luktet', 'nyomas', 'rag', 'hideg', 'meleg', 'edes', 'kellemetlen', 'gyulladt', 'gennyes', 'panasz']
 export const ADVICE_KW = ['ne egyen', 'ne igyon', 'ne dohanyozzon', 'oblitsen', 'oblites', 'vegyen be', 'szedje', 'jojjon vissza', 'jelentkezzen', 'borogas', 'hutse', 'fajdalomcsillapit', 'kerulje', 'ne ragjon', 'oraig', 'napig ne', 'fogmosas', 'fogkefe', 'fogselyem']
-export interface FilterResult { text: string; kept: string[]; removed: string[]; complaints: string[]; advice: string[] }
+export interface FilterResult { text: string; kept: string[]; removed: string[]; complaints: string[]; advice: string[]; /** v2.10 3. pont: a megtartott szabad közlések (gyógyszer, lefolyás, fogszín, megjegyzés) */ free: string[]; /** v2.10 3. pont 4b: kétes – Megjegyzés-jelöltként megtartva */ doubtful: string[] }
 const hasKw = (n: string, kws: string[]) => kws.some(k => k.includes(' ') ? n.includes(k) : new RegExp(`(?<![a-z])${k}`).test(n))
-/** a szöveg szakaszokra (mondatokra) bontva; csak a rendeléshez kapcsolódó szakasz marad meg (kezelési adat, panasz, tanács); a többi azonnal eldobódik */
+/**
+ * a szöveg szakaszokra (mondatokra) bontva; csak a rendeléshez kapcsolódó szakasz marad meg (kezelési adat, panasz, tanács); a többi azonnal eldobódik.
+ * v2.10 3. pont: a kezeléshez kapcsolódó szabad közlés is marad (gyógyszer / gyógyszer-javaslat – tanácsként is –, lefolyás és a páciens állapota, fogszín,
+ * egyéb kezelési megjegyzés); a kétes mondat Megjegyzés-jelöltként marad; a rendeléstől egyértelműen független beszéd továbbra is kiesik.
+ */
 export function contentFilter(text: string, extra?: (w: string) => boolean): FilterResult {
   const parts = String(text || '').split(/(?<=[.!?;])\s+|\n+/).map(s => s.trim()).filter(Boolean)
-  const kept: string[] = [], removed: string[] = [], complaints: string[] = [], advice: string[] = []
+  const kept: string[] = [], removed: string[] = [], complaints: string[] = [], advice: string[] = [], free: string[] = [], doubtful: string[] = []
   parts.forEach(p => {
     const n = norm(p)
-    const isC = hasKw(n, COMPLAINT_KW), isA = hasKw(n, ADVICE_KW)
     // óvatos szűrés: a számot tartalmazó szakasz is marad (lehet mennyiség, pl. „Még kettőt kérek.”); a hibás eldobás súlyosabb, mint a felesleges megtartás
     const d = dentalScore(p, extra).hits > 0 || canonTokens(n).some(k => /^\d+(\.\d+)?$/.test(k))
-    if (d || isC || isA) { kept.push(p); if (isC && !d) complaints.push(p); if (isA) advice.push(p) } else removed.push(p)
+    const fk = freeKind(p)
+    // a gyógyszer-javaslat szabályalapon is tanács (a „tömést javasoltam” jellegű kezelési javaslat nem: abban fogászati adat van, gyógyszernév nincs)
+    const isMed = fk === 'med' && (!dentalScore(p, extra).hits || MED_KW.some(k => n.includes(k)))
+    const isC = hasKw(n, COMPLAINT_KW) && !isMed && fk !== 'course', isA = hasKw(n, ADVICE_KW) || isMed
+    const isF = !!fk && fk !== 'doubt' && fk !== 'med'
+    if (d || isC || isA || isF || fk === 'doubt') {
+      kept.push(p)
+      if (isC && !d) complaints.push(p)
+      if (isA) advice.push(p)
+      if (isF || isMed) free.push(p)
+      if (fk === 'doubt' && !d && !isC && !isA) doubtful.push(p)
+    } else removed.push(p)
   })
-  return { text: kept.join(' '), kept, removed, complaints, advice }
+  return { text: kept.join(' '), kept, removed, complaints, advice, free, doubtful }
 }
 
 /* ---------- 6. pont: el nem hangzott csomag-anyag ---------- */
@@ -253,18 +268,23 @@ export function usualQty(item: string, pkg: number, history: { item: string; qty
   return pkg
 }
 export interface SummaryInput { complaints: string[]; findings: string[]; done: string[]; mats: { name: string; qty: number; unit: string }[]; advice: string[]; next: string[] }
-export interface SummaryLine { id: string; section: string; text: string; ai: boolean }
-export const SUMMARY_SECTIONS = ['Panasz', 'Lelet / fogállapot', 'Elvégzett kezelés', 'Felhasznált anyagok', 'Tanács a páciensnek', 'Következő lépés / kontroll'] as const
+/** `ai`: jelölt (ellenőrizendő) sor; v2.10: `mark` – ai: ✦ AI-javaslat, raw: nem feldolgozott diktálás (szó szerint), doubt: Megjegyzés-jelölt; `src`: a forrásmondat */
+export interface SummaryLine { id: string; section: string; text: string; ai: boolean; mark?: 'ai' | 'raw' | 'doubt'; src?: string }
+export const SUMMARY_SECTIONS = ['Panasz', 'Lelet / fogállapot', 'Elvégzett kezelés', 'Felhasznált anyagok', 'Tanács a páciensnek', 'Megjegyzés', 'Következő lépés / kontroll'] as const
 /** a váz a jóváhagyott tételekből, mindig ugyanabban a sorrendben; az eltérés-mondatok jelölve (ai: true) */
-export function summarySkeleton(i: SummaryInput, dev: { item: string; text: string }[]): SummaryLine[] {
+export function summarySkeleton(i: SummaryInput, dev: { item: string; text: string }[], free: { id: string; section: string; text: string; mark: 'ai' | 'raw' | 'doubt'; src: string }[] = []): SummaryLine[] {
   const L: SummaryLine[] = []
   const add = (section: string, text: string, ai = false, id = section + ':' + L.length) => L.push({ id, section, text, ai })
+  const addFree = (section: string) => free.filter(f => f.section === section).forEach(f => L.push({ id: f.id, section, text: f.text, ai: true, mark: f.mark, src: f.src }))
   i.complaints.forEach(t => add('Panasz', t))
   i.findings.forEach(t => add('Lelet / fogállapot', t))
   i.done.forEach(t => add('Elvégzett kezelés', t))
   if (i.mats.length) add('Felhasznált anyagok', i.mats.map(m => `${m.name.split(' (')[0]} ${fmtQ(m.qty)} ${m.unit}`).join(', ') + '.')
   dev.forEach(d => add('Felhasznált anyagok', d.text, true, 'dev:' + d.item))
   i.advice.forEach(t => add('Tanács a páciensnek', t))
+  // v2.10 3. pont: a szabad szövegű közlések (AI-mondat vagy szó szerint), jelölve
+  addFree('Tanács a páciensnek')
+  addFree('Megjegyzés')
   i.next.forEach(t => add('Következő lépés / kontroll', t))
   return L
 }

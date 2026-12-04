@@ -4,6 +4,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 import { charAccuracy } from './dict/quality'
 import { clientFailReason, fetchFailKind, workerFailReason } from './v29b'
+import type { LfMeta } from './lfSet'
 
 /** az elvárt / kinyert fogászati adat kategóriái (a 2. pont 1. alpontja szerint: fog, felszín, művelet, anyag, mennyiség, állapot) */
 export const SET_CATS = ['fogszám', 'felszín', 'művelet', 'anyag', 'mennyiség', 'állapot'] as const
@@ -27,6 +28,8 @@ export interface SetItem {
   whisper: string; browser: string
   hasAudio: boolean
   device: string; version: string
+  /** v2.10 2. pont: a diktálási lefedettségi lista adatai (LF-azonosító, kategória, elvárt eredmény, fejlesztési kör) */
+  lf?: LfMeta
 }
 export type RunRecognizer = 'whisper' | 'szimulator'
 export interface RunRow { itemId: string; whisper: string; text: string; ch: number | null; data: number | null; error?: string }

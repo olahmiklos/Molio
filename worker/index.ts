@@ -201,26 +201,53 @@ async function interpret(req: Request, env: Env): Promise<Response> {
   } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }, 502) }
 }
 
-/* ---------- v2.6 8. pont: az eltérés-mondatok megfogalmazása az összefoglalóba (csak a rögzített adatokból, óvatosan, diagnózis nélkül) ---------- */
-const SUM_SYSTEM = 'Fogorvosi kezelési összefoglaló magyar nyelvű, szakmailag óvatos mondatait írod. Minden megadott tényből EGY rövid mondatot írj. Csak a megadott tényt használd, ne találj ki adatot, ne állíts diagnózist; ha következtetés, azt lehetőségként fogalmazd („lehetett”, „utalhat”). Válasz: JSON objektum, kulcs = a tény azonosítója, érték = a mondat.'
+/* ---------- v2.6 8. pont: az eltérés-mondatok megfogalmazása az összefoglalóba (csak a rögzített adatokból, óvatosan, diagnózis nélkül) ----------
+ * v2.10 3. pont: a szabad szövegű közlések (tanács / gyógyszer, lefolyás / megjegyzés, egyéb) rövid szakmai mondata és laikus változata;
+ * a számellenőrzést a kliens végzi (az AI-mondat minden száma a forrásmondatban is szerepeljen), a tokenszám a Workers AI usage-éből, különben becslés. */
+export const SUM_SYSTEM = 'Fogorvosi kezelési összefoglaló magyar nyelvű, szakmailag óvatos mondatait írod. Minden megadott tényből EGY rövid mondatot írj. Csak a megadott tényt használd, ne találj ki adatot, ne állíts diagnózist; ha következtetés, azt lehetőségként fogalmazd („lehetett”, „utalhat”). ' +
+  'A „free” fajtájú tétel az orvos szó szerint diktált közlése (tanács / gyógyszer, a beavatkozás lefolyása, megjegyzés, fogszín): csak az elhangzott tartalmat fogalmazd meg rövid, szakmai mondatban; ne tégy hozzá adatot, ne változtass számot (fogszám, adag, gyakoriság, mennyiség) – minden szám pontosan úgy szerepeljen, ahogy elhangzott. ' +
+  'Válasz: JSON objektum, kulcs = a tény azonosítója, érték = { "text": a szakmai mondat, "lay": ugyanez közérthető, szakszó és rövidítés nélküli nyelven a páciensnek (csak ha kérik) }.'
+export interface SumFact { id: string; text: string; kind: 'dev' | 'free'; cat?: string }
+export function sumFacts(raw: unknown): SumFact[] {
+  const l = Array.isArray(raw) ? raw : []
+  return l.filter(f => f && typeof f.id === 'string' && typeof f.text === 'string').slice(0, 8)
+    .map(f => ({ id: String(f.id).slice(0, 40), text: String(f.text).slice(0, 300), kind: f.kind === 'free' ? 'free' as const : 'dev' as const, ...(typeof f.cat === 'string' ? { cat: f.cat.slice(0, 20) } : {}) }))
+}
+/** a modell válaszából a mondatok: régi alak (kulcs → szöveg) és új alak (kulcs → { text, lay }) is */
+export function sumLines(parsed: Record<string, unknown>, facts: SumFact[]): { lines: Record<string, string>; lay: Record<string, string> } {
+  const lines: Record<string, string> = {}, lay: Record<string, string> = {}
+  facts.forEach(f => {
+    const v = parsed[f.id]
+    if (typeof v === 'string' && v.trim()) lines[f.id] = v.trim().slice(0, 240)
+    else if (v && typeof v === 'object') {
+      const o = v as { text?: unknown; lay?: unknown }
+      if (typeof o.text === 'string' && o.text.trim()) lines[f.id] = o.text.trim().slice(0, 240)
+      if (typeof o.lay === 'string' && o.lay.trim()) lay[f.id] = o.lay.trim().slice(0, 240)
+    }
+  })
+  return { lines, lay }
+}
 async function summarize(req: Request, env: Env): Promise<Response> {
-  let body: { facts?: { id: string; text: string }[] }
+  let body: { facts?: unknown; lay?: boolean }
   try { body = await req.json() } catch { return json({ ok: false, error: 'hibás kérés' }, 400) }
-  const facts = (body.facts || []).filter(f => f && typeof f.id === 'string' && typeof f.text === 'string').slice(0, 8).map(f => ({ id: f.id.slice(0, 40), text: f.text.slice(0, 300) }))
+  const facts = sumFacts(body.facts)
   if (!facts.length) return json({ ok: false, error: 'nincs tény' }, 400)
   const used = await quotaGet(env)
   if (used !== null && used >= DAILY_NEURONS) return json({ ok: false, error: 'a mai AI-keret elfogyott', exhausted: true }, 429)
   const model = env.AI_MODEL || DEFAULT_LLM
+  const user = JSON.stringify({ laikusIs: !!body.lay, tenyek: facts })
   try {
-    const out = await withTimeout(env.AI.run(model, { messages: [{ role: 'system', content: SUM_SYSTEM }, { role: 'user', content: JSON.stringify(facts) }], max_tokens: 400, temperature: 0, response_format: { type: 'json_object' } }), 10_000)
+    const out = await withTimeout(env.AI.run(model, { messages: [{ role: 'system', content: SUM_SYSTEM }, { role: 'user', content: user }], max_tokens: 700, temperature: 0, response_format: { type: 'json_object' } }), 10_000)
     await quotaAdd(env, COST.llm)
     const raw = typeof out?.response === 'string' ? out.response : JSON.stringify(out?.response ?? out)
     const m = raw.match(/\{[\s\S]*\}/)
     const parsed = m ? JSON.parse(m[0]) as Record<string, unknown> : null
     if (!parsed) return json({ ok: false, error: 'a modell válasza nem értelmezhető' }, 502)
-    const lines: Record<string, string> = {}
-    facts.forEach(f => { const v = parsed[f.id]; if (typeof v === 'string' && v.trim()) lines[f.id] = v.trim().slice(0, 240) })
-    return json({ ok: true, model, lines })
+    const { lines, lay } = sumLines(parsed, facts)
+    // 8. alpont: a be- és kimenő tokenszám, ha a Workers AI visszaadja (usage); különben a kliens becsül
+    const u = (out as { usage?: { prompt_tokens?: number; completion_tokens?: number } } | null)?.usage
+    const tokens = u && typeof u.prompt_tokens === 'number' && typeof u.completion_tokens === 'number' ? { in: u.prompt_tokens, out: u.completion_tokens, exact: true } : { in: Math.ceil((SUM_SYSTEM.length + user.length) / 4), out: Math.ceil(raw.length / 4), exact: false }
+    return json({ ok: true, model, lines, lay, tokens })
   } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }, 502) }
 }
 

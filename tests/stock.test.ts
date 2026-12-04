@@ -82,8 +82,8 @@ describe('rendelői adminisztráció', () => {
     expect(recallRows(seed()).length).toBeGreaterThan(2)
   })
   it('közérthető fogmegnevezés', () => {
-    expect(layTooth(46)).toBe('jobb alsó hatos fog (46)')
-    expect(layTooth(75)).toBe('bal alsó ötös tejfog (75)')
+    expect(layTooth(46)).toBe('jobb alsó első nagyőrlőfog (46)') // v2.10 3. pont 6.: a fog közérthető neve
+    expect(layTooth(75)).toBe('bal alsó második tejőrlőfog (75)')
   })
   it('a tájékoztató és a nyilatkozat a kezelésből készül', () => {
     const db = seed()

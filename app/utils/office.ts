@@ -4,11 +4,14 @@ import { addDays, addMonths, dayDiff, fmtDate, fmtLong, today } from './dates'
 import type { DB, Patient, TreatmentRecord } from './types'
 import { doctorName, typeById } from './logic'
 import { isPrimary, quadrant } from './teeth'
+import { laySurfaces } from './v210'
 
 /* ---------- közérthető fogmegnevezés ---------- */
-const NUM = ['', 'egyes', 'kettes', 'hármas', 'négyes', 'ötös', 'hatos', 'hetes', 'nyolcas']
+/** v2.10 3. pont 6.: a fog közérthető neve – „bal alsó első nagyőrlőfog (36)”, tejfognál „bal alsó második tejőrlőfog (75)” */
+const NAME = ['', 'középső metszőfog', 'oldalsó metszőfog', 'szemfog', 'első kisőrlőfog', 'második kisőrlőfog', 'első nagyőrlőfog', 'második nagyőrlőfog', 'bölcsességfog']
+const NAME_PRIMARY = ['', 'középső tejmetszőfog', 'oldalsó tejmetszőfog', 'tejszemfog', 'első tejőrlőfog', 'második tejőrlőfog']
 const SIDE: Record<number, string> = { 1: 'jobb felső', 2: 'bal felső', 3: 'bal alsó', 4: 'jobb alsó', 5: 'jobb felső', 6: 'bal felső', 7: 'bal alsó', 8: 'jobb alsó' }
-export const layTooth = (n: number) => `${SIDE[quadrant(n)] || ''} ${NUM[n % 10] || ''} ${isPrimary(n) ? 'tejfog' : 'fog'} (${n})`.trim()
+export const layTooth = (n: number) => `${SIDE[quadrant(n)] || ''} ${(isPrimary(n) ? NAME_PRIMARY : NAME)[n % 10] || 'fog'} (${n})`.trim()
 export const layTeeth = (teeth: number[]) => teeth.length ? teeth.map(layTooth).join(', ') : ''
 
 /* ---------- kontroll-meghívó (recall) ---------- */
@@ -87,17 +90,24 @@ export const LAY: Record<string, { name: string; what: string; care: string[] }>
   implant: { name: 'Implantátum beültetése', what: 'implantátumot (műgyökeret) ültettünk be.', care: ['Az első napokban hidegen borogassa az arcát, és langyos, puha ételt egyen.', 'Ne dohányozzon, és ne öblögessen erősen.', 'A varratszedés kb. 7–10 nap múlva lesz.'] },
 }
 
-export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' | 'doctorId' | 'date' | 'typeIds' | 'teeth'>) {
+/** v2.10 3. pont 6.: a szabad közlések laikus mondatai – a tanács az otthoni teendők közé, a lefolyás / megjegyzés külön sorba */
+export interface LayExtra { advice?: string[]; notes?: string[] }
+export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' | 'doctorId' | 'date' | 'typeIds' | 'teeth'> & { surfaces?: TreatmentRecord['surfaces'] }, extra: LayExtra = {}) {
   const p = db.patients.find(x => x.id === rec.patientId)
   const lines: string[] = [`Kedves ${p?.name || 'Páciensünk'}!`, '', `Összefoglaló a ${fmtLong(rec.date)} kezeléséről:`]
   const care: string[] = []
   rec.typeIds.forEach(id => {
     const l = LAY[id], t = typeById(db, id)
     const teeth = layTeeth(rec.teeth)
-    if (l) { lines.push(`• ${l.name}${teeth && id !== 'fogko' && id !== 'kontroll' ? ' – ' + teeth : ''}: ${l.what}`); l.care.forEach(c => { if (!care.includes(c)) care.push(c) }) }
+    // v2.10: a tömés felszínei közérthetően („tömés a fog rágófelszínén és két oldalán”)
+    const sf = id === 'tomes' && rec.surfaces ? [...new Set(Object.values(rec.surfaces).flatMap(v => [...(v || [])]))] : []
+    const where = sf.length ? laySurfaces(sf as string[]) : ''
+    if (l) { lines.push(`• ${l.name}${teeth && id !== 'fogko' && id !== 'kontroll' ? ' – ' + teeth : ''}${where ? ' (' + where + ')' : ''}: ${l.what}`); l.care.forEach(c => { if (!care.includes(c)) care.push(c) }) }
     else if (t) lines.push(`• ${t.name}${teeth ? ' – ' + teeth : ''}.`)
   })
+  ;(extra.advice || []).forEach(c => { if (c.trim() && !care.includes(c.trim())) care.push(c.trim()) })
   if (care.length) { lines.push('', 'Otthoni teendők:'); care.forEach(c => lines.push('• ' + c)) }
+  if (extra.notes?.length) lines.push('', `Megjegyzés a kezelésről: ${extra.notes.join(' ')}`)
   const next = db.appointments.filter(a => a.patientId === rec.patientId && a.date > rec.date && a.status !== 'noshow').sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0]
   if (next) lines.push('', `Következő időpontja: ${fmtDate(next.date)} ${next.start}.`)
   else {

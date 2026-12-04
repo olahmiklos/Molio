@@ -53,6 +53,10 @@ export interface PipeResult {
   contentRemoved: string[]
   complaints: string[]
   advice: string[]
+  /** v2.10 3. pont: a megtartott szakaszok, a szabad közlések és a kétes (Megjegyzés-jelölt) mondatok */
+  contentKept?: string[]
+  free?: string[]
+  doubtful?: string[]
 }
 
 const FILL_RE = /(?<![\p{L}])(izé|öö|hát|szóval|na|akkor)(?![\p{L}])/giu
@@ -69,7 +73,7 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   rep.repeats.forEach(r => { steps.push({ kind: 'repeat', from: r, to: '' }); flags.push({ key: 'repeat:' + norm(r), kind: 'repeat', title: `Ismétlődő szöveg: „${r}”`, detail: 'Csak egyszer maradt meg – ellenőrizd, hogy valóban ennyit mondtál-e.', choices: [{ id: 'ok', label: 'Rendben' }], info: true }) })
   // v2.6 4. pont: csak a rendeléshez kapcsolódó szakaszok maradnak (kezelési adat, a páciens panasza, az orvos tanácsa); a többi azonnal kiesik
   const known = o.vocab ? (w: string) => o.vocab!.entries.some(e => e.word.length >= 5 && w.startsWith(e.word.slice(0, 5))) : undefined
-  const cf = o.contentFilter === false ? { text: rep.text, removed: [] as string[], complaints: [] as string[], advice: [] as string[] } : contentFilter(rep.text, known)
+  const cf = o.contentFilter === false ? { text: rep.text, kept: [] as string[], removed: [] as string[], complaints: [] as string[], advice: [] as string[], free: [] as string[], doubtful: [] as string[] } : contentFilter(rep.text, known)
   const cleaned = cf.text
   if (o.seconds && tooDense(cleaned, o.seconds, o.densityWps)) flags.push({ key: 'dense', kind: 'dense', title: 'Valószínűtlenül sűrű átirat', detail: `A felismert szöveg a ${Math.round(o.seconds)} másodperces felvételhez képest túl hosszú – lehet, hogy a felismerő kitalált szöveget is hozzáadott.`, choices: [{ id: 'ok', label: 'Rendben, ellenőriztem' }], info: true })
   // 2) töltelékszavak (SZ-129), normalizálás, tizedes számok
@@ -119,7 +123,7 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
     // a választással beírt szó még átmegy az alapszótáron (pl. „polirpasta” → polírpaszta)
     if (steps.some(s => s.kind === 'pick')) t = applyBase(t).text
   }
-  return { raw, text: t.replace(/\s+/g, ' ').trim(), cleaned, steps, flags, filteredOut: h.removed, unknown: [...new Set(unknown)], contentRemoved: cf.removed, complaints: cf.complaints, advice: cf.advice }
+  return { raw, text: t.replace(/\s+/g, ' ').trim(), cleaned, steps, flags, filteredOut: h.removed, unknown: [...new Set(unknown)], contentRemoved: cf.removed, complaints: cf.complaints, advice: cf.advice, contentKept: cf.kept, free: cf.free, doubtful: cf.doubtful }
 }
 /** a „|” helyett a mondatjelek közti szövegrész */
 function clauseAround(all: string, off: number): string {

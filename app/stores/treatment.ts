@@ -29,6 +29,7 @@ import type { PromptStyle } from '~/utils/dict/prompt'
 import { previousNextSteps, queueInfo } from '~/utils/v24'
 import { deviations, offerMute, summarySkeleton, summaryText, usualQty, type SummaryLine } from '~/utils/v26'
 import { norm } from '~/utils/dates'
+import { freeLine, freeStatements, layCheck, layIncluded, numberCheck, tokenUse, type FreeLine, type TokenUse } from '~/utils/v210'
 import { clauseWithKw, clauseWithTooth, clauseWithWord, matchRules, type InterpRule } from '~/utils/dict/interp'
 import { useUiStore } from './ui'
 import { acceptPkgUpdate, applyChoice, assembleItems, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
@@ -109,9 +110,15 @@ interface Session {
   sumDel?: string[]
   sumOk?: string[]
   sumLayDev?: boolean
-  sumAi?: { state: 'idle' | 'run' | 'done' | 'err'; lines: Record<string, string> }
+  sumAi?: { state: 'idle' | 'run' | 'done' | 'err'; lines: Record<string, string>; /** v2.10 3. pont: a szabad közlések AI-mondata (szakmai + laikus) */ free?: Record<string, { text?: string; lay?: string }>; /** az AI-hoz küldött azonosítók */ sent?: string[]; error?: string; /** 8. alpont: hívásonként a küldött mondatok, a tokenszám és a számellenőrzés */ calls?: SumCall[] }
+  /** v2.10 3. pont 6.: a lefolyás / megjegyzés / egyéb sor a laikus változatba is (kapcsoló); az orvos által egyenként engedett (jelölt) mondatok */
+  sumLayFree?: boolean
+  sumLayForce?: string[]
   ai: { state: 'idle' | 'run' | 'done' | 'err'; model: string; items: { tooth: number | null; typeId: string; status: string }[]; materials: { item: string; qty: number }[]; error: string }
 }
+
+/** v2.10 3. pont 8.: egy összefoglaló-AI hívás a Fejlesztői részletekhez */
+export interface SumCall { at: string; ids: string[]; sentences: string[]; tokens: TokenUse; ok: boolean; error?: string; checks: { id: string; ok: boolean; missing: number[] }[] }
 
 export interface SugDraft { key: string; tooth: number | null; typeId: string; surfaces: Surface[]; urgency: 'urgent' | 'recommended' | 'later'; due: string | null; note: string }
 
@@ -597,37 +604,117 @@ export const useTreatmentStore = defineStore('treatment', () => {
     return deviations(rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { id: r.id, name: it?.name || r.id, unit: it?.unit || '', group: it?.group || '', qty: r.qty, usual: usualQty(r.id, r.pk, hist) } }))
   })
   const statusName = (code: string) => db.value.settings.statusDict.find(d => d.id === code)?.name || code
+  /* ---------- v2.10 3. pont: szabad szövegű közlések (amelyekből az értelmező nem nyert ki tényt, és nem panasz) ---------- */
+  /** a mondatból nyert-e tényt az értelmező (fog, kezelés, anyag, állapot, javaslat) – ugyanazzal a lánccal, mint a kezelés feldolgozása */
+  function sentenceHasFacts(sentence: string): boolean {
+    const t = preprocess(sentence, { vocab: vocab.value, contentFilter: false }).text
+    const st = { items: db.value.items, types: db.value.types }
+    const r = analyze(t, st)
+    if (r.teeth.length || r.types.length || Object.keys(r.qty).length || (r.typeMat || []).length) return true
+    if (Object.keys(analyzeStatus(t, db.value.settings.statusDict, 'permanent', { explicitOnly: true }).teeth).length) return true
+    return analyzeItems(t, st).suggested.length > 0
+  }
+  const freeStmts = computed(() => freeStatements(pipe.value.contentKept || [], { hasFacts: sentenceHasFacts, complaints: pipe.value.complaints, advice: pipe.value.advice }))
+  const freeLines = computed<FreeLine[]>(() => freeStmts.value.map(f => freeLine(f, s.value?.sumAi?.free?.[f.id])))
   const summaryLines = computed<SummaryLine[]>(() => {
     const x = s.value; if (!x) return []
     const tn = (id: string) => db.value.types.find(t => t.id === id)?.name.split(',')[0] || id
+    const freeTexts = new Set(freeStmts.value.map(f => f.text))
     const lines = summarySkeleton({
       complaints: pipe.value.complaints,
       findings: statusChanges.value.map(c => `${c.tooth}: ${c.to.map(statusName).join(', ') || 'állapot törölve'}.`),
       done: doneItems.value.map(i => `${i.tooth ? i.tooth + '-es fog – ' : ''}${tn(i.typeId)}${i.surfaces.length ? ' (' + i.surfaces.join('') + ')' : ''}.`),
       mats: rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { name: it?.name || r.id, qty: r.qty, unit: it?.unit || '' } }),
-      advice: pipe.value.advice,
+      // a szabad közlésként kezelt tanács a jelölt sorba kerül (nem kétszer)
+      advice: pipe.value.advice.filter(a => !freeTexts.has(a)),
       next: [...suggestList.value.map(g => `Javasolt: ${g.tooth ? g.tooth + '-es fog – ' : ''}${tn(g.typeId)}${g.due ? ' (' + fmtDate(g.due) + '-ig)' : ''}.`), ...Object.entries(x.notDone).map(([k, n]) => { const [t, id] = k.split(':'); return `Nem történt meg: ${Number(t) ? t + '-es fog – ' : ''}${tn(id!)}${n ? ' – ' + n : ''}.` })],
-    }, sumDevs.value)
-    return lines.filter(l => !(x.sumDel || []).includes(l.id)).map(l => ({ ...l, text: x.sumEdit?.[l.id] ?? (l.ai ? x.sumAi?.lines[l.id] || l.text : l.text), ai: l.ai && !(x.sumOk || []).includes(l.id) && x.sumEdit?.[l.id] === undefined }))
+    }, sumDevs.value, freeLines.value)
+    return lines.filter(l => !(x.sumDel || []).includes(l.id)).map(l => {
+      const edited = x.sumEdit?.[l.id] !== undefined
+      const marked = l.ai && !(x.sumOk || []).includes(l.id) && !edited
+      return { ...l, text: x.sumEdit?.[l.id] ?? (l.id.startsWith('dev:') ? x.sumAi?.lines[l.id] || l.text : l.text), ai: marked, mark: marked ? l.mark : undefined }
+    })
   })
+  /** 4a: a legutóbb törölt sor – néhány másodpercig visszavonható */
+  const sumUndo = ref<{ id: string; text: string; until: number } | null>(null)
+  let undoTimer: ReturnType<typeof setTimeout> | null = null
   function sumAct(id: string, act: 'ok' | 'del' | 'edit', text?: string) {
     const x = s.value; if (!x) return
+    const line = summaryLines.value.find(l => l.id === id)
     if (act === 'ok') x.sumOk = [...new Set([...(x.sumOk || []), id])]
-    else if (act === 'del') x.sumDel = [...new Set([...(x.sumDel || []), id])]
-    else x.sumEdit = { ...(x.sumEdit || {}), [id]: String(text ?? '') }
-    if (id.startsWith('dev:') && act !== 'ok') dictStore().addLog({ source: 'auto', kind: 'osszefoglalo-ai', raw: summaryLines.value.find(l => l.id === id)?.text || '', interpreted: '', final: act === 'del' ? '(törölve)' : String(text ?? ''), recognizer: x.dict.recognizer })
+    else if (act === 'del') {
+      x.sumDel = [...new Set([...(x.sumDel || []), id])]
+      sumUndo.value = { id, text: line?.text || '', until: Date.now() + 6000 }
+      if (undoTimer) clearTimeout(undoTimer)
+      undoTimer = setTimeout(() => { sumUndo.value = null }, 6000)
+    } else x.sumEdit = { ...(x.sumEdit || {}), [id]: String(text ?? '') }
+    // 7. alpont: a törölt / átírt AI-mondat a javítási naplóba (regressziós példa)
+    const wasAi = id.startsWith('dev:') || line?.mark === 'ai'
+    if (act !== 'ok' && wasAi) dictStore().addLog({ source: 'auto', kind: 'osszefoglalo-ai', raw: line?.src ? `${line.text} [forrás: ${line.src}]` : line?.text || '', interpreted: '', final: act === 'del' ? '(törölve)' : String(text ?? ''), recognizer: x.dict.recognizer })
+  }
+  function sumUndoDel() {
+    const x = s.value, u = sumUndo.value; if (!x || !u) return
+    x.sumDel = (x.sumDel || []).filter(v => v !== u.id); sumUndo.value = null
   }
   function setSumLayDev(on: boolean) { if (s.value) s.value.sumLayDev = on }
-  /** az AI megfogalmazza az eltérés-mondatokat (a meglévő AI-értelmezés kapcsolójával); kikapcsolva a sablonmondat marad */
+  function setSumLayFree(on: boolean) { if (s.value) s.value.sumLayFree = on }
+  function forceLay(id: string, on = true) { const x = s.value; if (!x) return; x.sumLayForce = on ? [...new Set([...(x.sumLayForce || []), id])] : (x.sumLayForce || []).filter(v => v !== id) }
+  /** 6. alpont: a szabad mondatok laikus változata – bekerül-e, és ha nem, miért (jelölve felajánlva) */
+  const layFree = computed(() => {
+    const x = s.value; if (!x) return []
+    return freeLines.value.filter(l => !(x.sumDel || []).includes(l.id)).map(l => {
+      const ed = x.sumEdit?.[l.id]
+      const c = ed !== undefined ? layCheck(ed) : null
+      const lay = c ? c.text : l.lay || l.src
+      const flag = c ? c.flagged : l.layFlag
+      const forced = (x.sumLayForce || []).includes(l.id)
+      return { id: l.id, cat: l.cat, section: l.section, text: lay, flag, included: layIncluded({ cat: l.cat, layFlag: flag }, { otherOn: !!x.sumLayFree, forced }), forced }
+    })
+  })
+  /** van-e mit az AI-nak megfogalmaznia (eltérés vagy szabad közlés), amit még nem küldtünk el */
+  const sumNeedsAi = computed(() => {
+    const ids = [...sumDevs.value.map(v => 'dev:' + v.item), ...freeStmts.value.map(f => f.id)]
+    const sent = s.value?.sumAi?.sent || []
+    return ids.length > 0 && (!s.value?.sumAi || s.value.sumAi.state === 'err' || ids.some(i => !sent.includes(i)))
+  })
+  /** az AI megfogalmazza az eltérés-mondatokat és a szabad közléseket (a meglévő AI-értelmezés kapcsolójával); kikapcsolva / hibánál a sablonmondat, illetve a forrásmondat szó szerint marad */
   async function runSumAi() {
-    const x = s.value, d = dictStore(); if (!x || !d.s.prefs.ai || !sumDevs.value.length || typeof navigator === 'undefined' || !navigator.onLine) return
-    x.sumAi = { state: 'run', lines: {} }
+    const x = s.value, d = dictStore(); if (!x || !d.s.prefs.ai || typeof navigator === 'undefined' || !navigator.onLine) return
+    const facts = [...sumDevs.value.map(v => ({ id: 'dev:' + v.item, text: v.text, kind: 'dev' })), ...freeStmts.value.map(f => ({ id: f.id, text: f.text, kind: 'free', cat: f.cat }))].slice(0, 8)
+    if (!facts.length) return
+    const prevCalls = x.sumAi?.calls || []
+    x.sumAi = { state: 'run', lines: x.sumAi?.lines || {}, free: x.sumAi?.free || {}, sent: facts.map(f => f.id), calls: prevCalls }
+    const body = JSON.stringify({ facts, lay: true })
     try {
-      const r = await fetch('/api/osszefoglalo/javaslat', { method: 'POST', headers: { 'content-type': 'application/json', 'x-molio-device': d.s.deviceId }, body: JSON.stringify({ facts: sumDevs.value.map(v => ({ id: 'dev:' + v.item, text: v.text })) }) })
-      const j = await r.json().catch(() => null) as { ok?: boolean; lines?: Record<string, string> } | null
-      x.sumAi = j?.ok && j.lines ? { state: 'done', lines: Object.fromEntries(Object.entries(j.lines).filter(([k, v]) => k.startsWith('dev:') && typeof v === 'string' && v.trim()).map(([k, v]) => [k, v.trim().slice(0, 240)])) } : { state: 'err', lines: {} }
-    } catch { x.sumAi = { state: 'err', lines: {} } }
+      const r = await fetch('/api/osszefoglalo/javaslat', { method: 'POST', headers: { 'content-type': 'application/json', 'x-molio-device': d.s.deviceId }, body })
+      const raw = await r.text().catch(() => '')
+      let j: { ok?: boolean; lines?: Record<string, string>; lay?: Record<string, string>; usage?: unknown; error?: string } | null = null
+      try { j = raw ? JSON.parse(raw) : null } catch { j = null }
+      const outChars = Object.values(j?.lines || {}).join('').length + Object.values(j?.lay || {}).join('').length
+      const tokens = (j as { tokens?: TokenUse } | null)?.tokens || tokenUse(j?.usage, body.length + 900, outChars)
+      if (!j?.ok || !j.lines) {
+        x.sumAi = { state: 'err', lines: {}, free: {}, sent: facts.map(f => f.id), error: j?.error || `HTTP ${r.status}`, calls: [...prevCalls, { at: new Date().toISOString(), ids: facts.map(f => f.id), sentences: facts.map(f => f.text), tokens, ok: false, error: j?.error || `HTTP ${r.status}`, checks: [] }] }
+        return
+      }
+      const clip = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 240) : undefined)
+      const lines: Record<string, string> = {}, free: Record<string, { text?: string; lay?: string }> = {}
+      for (const f of facts) {
+        const t = clip(j.lines[f.id]), l = clip(j.lay?.[f.id])
+        if (f.kind === 'dev') { if (t) lines[f.id] = t } else free[f.id] = { text: t, lay: l }
+      }
+      const checks = facts.filter(f => f.kind === 'free' && free[f.id]?.text).map(f => { const c = numberCheck(free[f.id]!.text!, f.text); return { id: f.id, ok: c.ok, missing: c.missing } })
+      x.sumAi = { state: 'done', lines, free, sent: facts.map(f => f.id), calls: [...prevCalls, { at: new Date().toISOString(), ids: facts.map(f => f.id), sentences: facts.map(f => f.text), tokens, ok: true, checks }] }
+    } catch (e) { x.sumAi = { state: 'err', lines: {}, free: {}, sent: facts.map(f => f.id), error: String((e as Error)?.message || e), calls: prevCalls } }
   }
+  /** 8. alpont: a Fejlesztői részletek adatai */
+  const sumDiag = computed(() => {
+    const a = s.value?.sumAi
+    return {
+      aiAllapot: a?.state || 'nem futott', hiba: a?.error || null,
+      szabadKozlesek: freeLines.value.map(l => ({ mondat: l.src, kategoria: l.cat, sor: l.section, jeloles: l.mark, ai: a?.free?.[l.id]?.text || null, szamellenorzes: l.check ? (l.check.ok ? 'rendben' : `elvetve – hiányzó szám: ${l.check.missing.join(', ')}`) : 'nem volt AI-mondat', laikus: l.lay, laikusSzakszo: l.layFlag })),
+      hivasok: (a?.calls || []).map(c => ({ ido: c.at, mondatok: c.sentences, bemenoToken: c.tokens.in, kimenoToken: c.tokens.out, tokenszam: c.tokens.exact ? 'a Workers AI usage-e' : 'becslés karakterszámból (kb. 4 karakter / token)', siker: c.ok, hiba: c.error || null, szamellenorzes: c.checks })),
+    }
+  })
 
   /* ---------- ⚠ jelzések: egyetlen ellenőrzés a mentés előtt (spec v2.3, 5., 9., 10., 13., 15., 17. pont) ---------- */
   const pl = (l: { tooth: number | null; typeId: string }[]): PairLite[] => l.map(p => ({ tooth: p.tooth, typeId: p.typeId }))
@@ -922,10 +1009,13 @@ export const useTreatmentStore = defineStore('treatment', () => {
       countPkg()
       // v2.6 8. pont: a véglegesített összefoglaló jelölés nélkül kerül a kartonra; a laikus változatba az eltérés csak a kapcsolóval
       const sl = summaryLines.value, devTxt = sl.filter(l => l.id.startsWith('dev:')).map(l => l.text)
-      const summary = sl.length ? { text: summaryText(sl), aiLines: sl.filter(l => l.id.startsWith('dev:')).length, layDev: !!x.sumLayDev } : undefined
+      // 4a: a jóváhagyáskor a nem törölt jelölt mondatok elfogadottnak számítanak – a kartonra jelölés nélkül kerülnek
+      const summary = sl.length ? { text: summaryText(sl), aiLines: sl.filter(l => l.id.startsWith('dev:') || l.id.startsWith('free:')).length, layDev: !!x.sumLayDev } : undefined
       const rec = { id: recId, patientId: x.patientId, appointmentId: x.appointmentId, date: x.date, time: x.time, ...common, materials: used, eeszt: { status: 'pending' as const }, summary }
-      const lay = patientInfoDraft(db.value, rec)
-      const full = { ...rec, patientInfo: { text: x.sumLayDev && devTxt.length ? lay.replace(/\n\nHa kérdése van/, `\n\nMegjegyzés a kezelésről: ${devTxt.join(' ')}\n\nHa kérdése van`) : lay, status: 'draft' as const } }
+      // 6. alpont: a laikus változatba a tanács alapból, a lefolyás / megjegyzés / egyéb csak a kapcsolóval vagy egyenként engedve
+      const lf = layFree.value.filter(l => l.included)
+      const lay = patientInfoDraft(db.value, rec, { advice: lf.filter(l => l.cat === 'tanacs').map(l => l.text), notes: [...(x.sumLayDev ? devTxt : []), ...lf.filter(l => l.cat !== 'tanacs').map(l => l.text)] })
+      const full = { ...rec, patientInfo: { text: lay, status: 'draft' as const } }
       db.value.records.push(full)
       // v2.4 10. pont: jóváhagyási feladat csak akkor keletkezik, ha a páciens e-mailes értesítést kér
       infoQueued = queueInfo(db.value, db.value.records[db.value.records.length - 1]!)
@@ -1053,7 +1143,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     startFromAppointment, startFromSuggestion, startNew, editRecord, setText, applyParse, toggleTooth, focus, toggleType,
     items, doneItems, itemTotal, setItemState, removeItem, addItem, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
-    pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, sumAct, setSumLayDev, runSumAi,
+    pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag,
     rows, toReview, rowsReview, flags, pendingFlags, resolveFlag, swapTooth, pipe, toothQs, pendingToothQs, answerTooth, promptText, runAi, setChecked, setQty, resetQty, addMaterial, fee, lotPreview, cost, consents,
     attachments, upload, cancel, hasUnsaved, approve, finishDictation, confirmRow, saveDraft, restored, draftOf, dropDraft,
     setMode, setStatusText, statusDraft, setToothStatus, statusConflicts, approveStatus, discardStatus, isDoneAppt,

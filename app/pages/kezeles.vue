@@ -80,7 +80,11 @@ const STATUS_SAMPLE_PRIMARY = '55-ös szuvas, 64-es tömött, jobb alsó római 
 const open = reactive({ dict: true, type: true, stc: true, sug: true, mats: true, att: false, sum: false, status: true, ster: false, consent: false, ksum: false })
 /* v2.6 8. pont: az összefoglaló szerkesztése; megnyitáskor az AI megfogalmazza az eltérés-mondatokat (ha az AI-értelmezés be van kapcsolva) */
 const sumEditing = ref(''), sumDraft = ref('')
-function onSumToggle(o: boolean) { open.ksum = o; if (o && tx.sumDevs.length && s.value && (!s.value.sumAi || s.value.sumAi.state === 'err')) void tx.runSumAi() }
+// v2.10 3. pont: az eltérések mellett a szabad szövegű közlések is az AI-hoz mennek (ha be van kapcsolva); a még el nem küldött mondatoknál újra
+function onSumToggle(o: boolean) { open.ksum = o; if (o && s.value && tx.sumNeedsAi && s.value.sumAi?.state !== 'run') void tx.runSumAi() }
+const MARK_LABEL: Record<string, string> = { ai: '✦ AI-javaslat', raw: 'nem feldolgozott diktálás', doubt: 'Megjegyzés-jelölt' }
+function startSumEdit(l: { id: string; text: string }) { sumEditing.value = l.id; sumDraft.value = l.text }
+const SumDiag = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DevDiag.vue')) : null
 const dtText = computed({ get: () => s.value?.text || '', set: v => tx.setText(v) })
 const stText = computed({ get: () => s.value?.statusText || '', set: v => tx.setStatusText(v) })
 
@@ -524,21 +528,34 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <details v-if="tx.summaryLines.length" class="grp th-osszef" :class="{ flag: tx.summaryLines.some(l => l.ai) }" :open="open.ksum" @toggle="onSumToggle(($event.target as HTMLDetailsElement).open)" data-test="kezelesi-osszefoglalo">
         <summary><span class="gi" style="background:var(--blue)"><AppIcon name="sparkle" :size="18" /></span><span class="gt">Kezelési összefoglaló (tervezet)</span><span class="gs">{{ tx.summaryLines.some(l => l.ai) ? '✦ AI-javaslat – ellenőrizd' : 'a jóváhagyott tételekből' }}</span><span class="chev">▾</span></summary>
         <div class="gb">
-          <div class="small muted" style="margin-bottom:6px">A váz a jóváhagyott tételekből készül, mindig ugyanabban a sorrendben. A „✦ AI-javaslat” sorok a szokásostól eltérő anyagfelhasználásból készültek: elfogadhatod, átírhatod vagy törölheted. A mentéskor a jelölés eltűnik, a szöveg a kartonra kerül.</div>
-          <div v-for="l in tx.summaryLines" :key="l.id" class="sum-line" :class="{ ai: l.ai }">
+          <div class="small muted" style="margin-bottom:6px">A tényrész (fog, felszín, kezelés, anyag, lelet, javaslat) a jóváhagyott tételekből készül, sablonmondatokkal. A jelölt sorok: „✦ AI-javaslat” (eltérés vagy szabad közlés AI-megfogalmazása), „nem feldolgozott diktálás” (szó szerint, AI nélkül), „Megjegyzés-jelölt” (nem biztos, hogy a rendeléshez tartozik). Egyenként elfogadni nem kell: a mentéskor a nem törölt jelölt sorok elfogadottnak számítanak, a jelölés eltűnik. Átíráshoz kattints a mondatra; a ✕ azonnal töröl (néhány másodpercig visszavonható).</div>
+          <div v-for="l in tx.summaryLines" :key="l.id" class="sum-line" :class="{ ai: l.ai }" :data-test="l.id.startsWith('free:') ? 'osszefoglalo-szabad' : undefined">
             <span class="small muted sum-sec">{{ l.section }}</span>
             <template v-if="sumEditing === l.id">
               <input v-model="sumDraft" class="inp" style="flex:1" @keydown.enter="tx.sumAct(l.id, 'edit', sumDraft); sumEditing = ''">
               <button class="btn sm" type="button" @click="tx.sumAct(l.id, 'edit', sumDraft); sumEditing = ''">Kész</button>
             </template>
             <template v-else>
-              <span style="flex:1"><span v-if="l.ai" class="badge b-yellow">✦ AI-javaslat</span> {{ l.text }}</span>
+              <span style="flex:1;cursor:text" title="Kattints az átíráshoz" @click="startSumEdit(l)"><span v-if="l.ai" class="badge" :class="l.mark === 'raw' ? 'b-gray' : l.mark === 'doubt' ? 'b-purple' : 'b-yellow'" data-test="osszefoglalo-jeloles">{{ MARK_LABEL[l.mark || 'ai'] }}</span> {{ l.text }}</span>
               <button v-if="l.ai" class="btn sm" type="button" data-test="osszefoglalo-elfogad" @click="tx.sumAct(l.id, 'ok')">Elfogad</button>
-              <button class="btn sm ghost" type="button" @click="sumEditing = l.id; sumDraft = l.text">Átír</button>
-              <button class="btn sm ghost" type="button" @click="tx.sumAct(l.id, 'del')">Töröl</button>
+              <button class="btn sm ghost" type="button" @click="startSumEdit(l)">Átír</button>
+              <button class="btn sm ghost" type="button" title="Töröl (megerősítés nélkül, visszavonható)" data-test="osszefoglalo-torol" @click="tx.sumAct(l.id, 'del')">✕ Töröl</button>
             </template>
           </div>
+          <div v-if="tx.sumUndo" class="row small" style="gap:8px;margin-top:6px" data-test="osszefoglalo-visszavonas">Törölve: <i>{{ tx.sumUndo.text.slice(0, 60) }}</i><button class="btn sm" type="button" @click="tx.sumUndoDel()">Visszavonás</button></div>
           <label class="switch" style="margin-top:8px" :class="{ on: s.sumLayDev }" @click.prevent="tx.setSumLayDev(!s.sumLayDev)"><i />Az eltérés-mondatok a páciensnek küldött változatba is kerüljenek</label>
+          <template v-if="tx.layFree.length">
+            <label class="switch" style="margin-top:6px" :class="{ on: s.sumLayFree }" data-test="osszefoglalo-laikus-kapcsolo" @click.prevent="tx.setSumLayFree(!s.sumLayFree)"><i />A lefolyás / megjegyzés / egyéb sor a páciensnek küldött változatba is kerüljön</label>
+            <div class="small" style="margin-top:6px" data-test="osszefoglalo-laikus"><b>Páciensnek küldött változat – szabad mondatok</b> <span class="muted">(a tanács alapból bekerül; kiküldés csak orvosi jóváhagyás után)</span>
+              <div v-for="l in tx.layFree" :key="l.id" class="row" style="gap:6px;padding:2px 0">
+                <span :class="l.included ? '' : 'muted'">{{ l.included ? '✓' : '–' }} {{ l.text }}</span>
+                <span v-if="l.flag.length && !l.forced" class="badge b-yellow">szakszó: {{ l.flag.join(', ') }} – átnézendő</span>
+                <button v-if="!l.included" class="btn sm ghost" type="button" @click="tx.forceLay(l.id)">Mégis bekerüljön</button>
+                <button v-else-if="l.forced" class="btn sm ghost" type="button" @click="tx.forceLay(l.id, false)">Kivesz</button>
+              </div>
+            </div>
+          </template>
+          <component :is="SumDiag" v-if="SumDiag" title="kezelési összefoglaló" :extra="tx.sumDiag" />
           <div v-if="s.sumAi?.state === 'run'" class="small muted">AI-megfogalmazás folyamatban…</div>
         </div>
       </details>

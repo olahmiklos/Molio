@@ -18,6 +18,7 @@ import { simulate } from '~/utils/v28b'
 import { allTags, autoTags, buildZip, compareRuns, emptyFacts, filterByTags, mergeById, parseTags, parseZip, realDataHits, runEstimate, runLabel, runOption, itemQualityText, runSummary, scoreRow, SET_CATS, whisperOnce, DAILY_FREE_NEURONS, NEURONS_PER_CALL, type RunRecognizer, type RunRow, type SetFacts, type SetItem, type SetRun } from '~/utils/labSet'
 import { deleteAudio, labPersistent, loadAudio, loadItems, loadRuns, saveAudio, saveItems, saveRuns } from '~/utils/labStore'
 import type { LabTrial } from '~/utils/labExport'
+import { coverage, coverageHeadline, coverageTsv, lfFacts, lfItems, lfVerdict, LF_ROWS, LF_VERDICTS, mergeLf, pctOf, type Counts, type LfVerdict } from '~/utils/lfSet'
 
 const props = defineProps<{ prompt: () => string; vad: boolean; fallback: boolean }>()
 const ui = useUiStore(), voice = useVoiceStore(), dict = useDictStore()
@@ -167,6 +168,31 @@ async function importZip(e: Event) {
   } catch (err) { ui.toast('A csomag nem tölthető be: ' + String((err as Error).message || err)) }
   finally { if (fileIn.value) fileIn.value.value = '' }
 }
+/* ---------- v2.10 2. pont: a diktálási lefedettségi lista (LF-001–LF-028) – egyszeri, idempotens betöltés és lefedettség-összesítő ---------- */
+async function loadLf() {
+  const m = mergeLf(items.value, lfItems(EXPORT_VERSION))
+  if (!m.added) { ui.toast(`A ${LF_ROWS.length} lefedettségi mondat már a készletben van – nincs új tétel`); return }
+  items.value = m.list; await saveItems(items.value)
+  ui.toast(`Betöltve: ${m.added} lefedettségi mondat (hang nélkül)${m.skipped ? ` – ${m.skipped} már bent volt` : ''}`)
+}
+const lfInSet = computed(() => items.value.filter(i => i.lf))
+const lfCtx = () => { const d = db(); return { items: d.items, types: d.types, vocab: vocab.value, statusDict: d.settings.statusDict } }
+/** a jelenlegi értelmezővel (a mentett szövegen, Worker-hívás nélkül) – minden értelmező- és szótármódosítás után újraszámolódik */
+const lfLive = computed(() => lfInSet.value.map(it => { const v = lfVerdict(it.lf!.facts, lfFacts(it.whisper || it.ref, lfCtx())); return { id: it.lf!.id, cat: it.lf!.cat, round: it.lf!.round, baseline: it.lf!.baseline, text: it.ref, ...v } }))
+/** az utolsó futtatás végső szövegein (ha voltak benne LF-tételek) */
+const lfLastRun = computed(() => {
+  const r = lastRun.value; if (!r) return null
+  const l = r.rows.map(row => ({ row, it: items.value.find(i => i.id === row.itemId) })).filter(x => x.it?.lf && !x.row.error)
+  return l.length ? coverage(l.map(x => ({ cat: x.it!.lf!.cat, round: x.it!.lf!.round, verdict: lfVerdict(x.it!.lf!.facts, lfFacts(x.row.text, lfCtx())).verdict }))) : null
+})
+const lfCov = computed(() => coverage(lfLive.value))
+const lfBase = computed(() => coverage(lfInSet.value.map(i => ({ cat: i.lf!.cat, round: i.lf!.round, verdict: i.lf!.baseline }))))
+const cnt = (c: Counts) => LF_VERDICTS.map(v => `${v} ${c[v]} (${pctOf(c[v], c.n)}%)`).join(' · ')
+const vClass = (v: LfVerdict) => (v === '✓' ? 'b-green' : v === 'részben' ? 'b-yellow' : v === 'téves' ? 'b-red' : 'b-gray')
+async function copyLf() {
+  const t = coverageTsv(lfLive.value)
+  try { await navigator.clipboard.writeText(t); ui.toast('A jelenlegi eredmények a vágólapon (a lista „jelenlegi eredmény” oszlopához)') } catch { ui.toast('A vágólap nem érhető el') }
+}
 const factsTxt = (f: SetFacts) => SET_CATS.map(c => `${c}: ${(f[c] || []).join(', ') || '–'}`).join(' · ')
 const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n}. szakasz` : 'saját')
 </script>
@@ -174,6 +200,7 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
 <template>
   <div class="card" data-test="tesztkeszlet">
     <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Tesztkészlet <span class="small muted">– {{ items.length }} tétel (javasolt: 30–50)</span></h2><div class="spacer" />
+      <button class="btn sm" data-test="lf-betoltes" title="A diktálási lefedettségi lista 28 példamondata szöveges tételként (hang nélkül); a már betöltött tétel nem duplikálódik" @click="loadLf">Lefedettségi mondatok betöltése</button>
       <button class="btn sm" data-test="keszlet-export" @click="exportZip">Export (ZIP)</button>
       <button class="btn sm" @click="fileIn?.click()">Import (ZIP)</button><input ref="fileIn" type="file" accept=".zip,application/zip" style="display:none" data-test="keszlet-import" @change="importZip">
     </div>
@@ -192,13 +219,30 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
 
     <div v-if="items.length" class="scroll-x" style="max-height:280px;overflow-y:auto"><table class="t ss" data-test="keszlet-tetelek"><thead><tr><th>Helyes szöveg</th><th>Címkék</th><th>Hang</th><th class="hide-m">Minőség</th><th /></tr></thead>
       <tbody><tr v-for="it in items" :key="it.id">
-        <td class="small" :title="factsTxt(it.expected)">{{ it.ref.length > 90 ? it.ref.slice(0, 90) + '…' : it.ref }} <span class="muted">({{ secTitle(it.secNo) }})</span></td>
+        <td class="small" :title="factsTxt(it.expected) + (it.lf ? ` · elvárt: ${it.lf.expect} · hová kerül: ${it.lf.target}` : '')">{{ it.ref.length > 90 ? it.ref.slice(0, 90) + '…' : it.ref }} <span class="muted">({{ it.lf ? `${it.lf.id} · ${it.lf.cat}` : secTitle(it.secNo) }})</span></td>
         <td class="small">{{ it.tags.join(', ') }}</td>
         <td><button v-if="it.hasAudio" class="btn sm ghost" @click="play(it)">▶</button><span v-else class="small muted">nincs</span>
           <audio v-if="playId === it.id && playUrl" :src="playUrl" controls autoplay style="height:28px;max-width:180px;display:block" /></td>
         <td class="small hide-m">{{ itemQualityText(it) }}</td>
         <td><button class="btn sm ghost" title="Törlés a készletből" @click="removeItem(it)">✕</button></td></tr></tbody></table></div>
     <p v-else class="small muted">Még nincs tétel – a labor egy próbája után az Eredmény kártyán: „Hozzáadás a tesztkészlethez”.</p>
+
+    <div v-if="lfInSet.length" class="card flush lf-box" data-test="lf-osszesito">
+      <div class="row" style="gap:8px"><b>Diktálási lefedettség</b> <span class="small muted">({{ lfInSet.length }} mondat, a jelenlegi értelmezővel, Worker-hívás nélkül)</span><div class="spacer" /><button class="btn sm ghost" @click="copyLf">Eredmények másolása (TSV)</button></div>
+      <div style="font-size:1.1em;margin:4px 0" data-test="lf-szam"><b>{{ coverageHeadline(lfCov.all) }}</b> <span class="small muted">– a v2.9-ben (a60e217): {{ lfBase.all['✓'] }} / {{ lfBase.all.n }}</span></div>
+      <div class="small">{{ cnt(lfCov.all) }}</div>
+      <div v-if="lfLastRun" class="small muted" data-test="lf-utolso-futtatas">Az utolsó futtatás végső szövegein: {{ coverageHeadline(lfLastRun.all) }} · {{ cnt(lfLastRun.all) }}</div>
+      <details class="small" style="margin-top:4px"><summary>Kategóriánként / fejlesztési körönként</summary>
+        <div class="scroll-x"><table class="t ss"><thead><tr><th>Kategória</th><th>db</th><th v-for="v in LF_VERDICTS" :key="v">{{ v }}</th></tr></thead>
+          <tbody><tr v-for="[k, c] in lfCov.byCat" :key="k"><td>{{ k }}</td><td>{{ c.n }}</td><td v-for="v in LF_VERDICTS" :key="v">{{ c[v] || '' }}</td></tr></tbody></table>
+        <table class="t ss" style="margin-top:6px"><thead><tr><th>Fejlesztési kör</th><th>db</th><th v-for="v in LF_VERDICTS" :key="v">{{ v }}</th></tr></thead>
+          <tbody><tr v-for="[k, c] in lfCov.byRound" :key="k"><td>{{ k }}</td><td>{{ c.n }}</td><td v-for="v in LF_VERDICTS" :key="v">{{ c[v] || '' }}</td></tr></tbody></table></div>
+      </details>
+      <details class="small"><summary>Mondatonként</summary>
+        <div class="scroll-x"><table class="t ss"><thead><tr><th>Azonosító</th><th>Mondat</th><th>Most</th><th>v2.9</th><th>Hiányzó / téves</th></tr></thead>
+          <tbody><tr v-for="r in lfLive" :key="r.id"><td>{{ r.id }}</td><td>{{ r.text }}</td><td><span class="badge" :class="vClass(r.verdict)">{{ r.verdict }}</span></td><td class="muted">{{ r.baseline }}</td><td class="muted">{{ [...r.missing.map(m => '– ' + m), ...r.wrong.map(w => '✗ ' + w)].join(' · ') }}</td></tr></tbody></table></div>
+      </details>
+    </div>
 
     <h3 style="margin-top:12px">Készlet futtatása</h3>
     <div v-if="tags.length" class="row" style="gap:6px;flex-wrap:wrap" data-test="keszlet-cimke-szuro"><span class="small muted">Részfuttatás címke szerint:</span>
@@ -241,6 +285,7 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
 </template>
 
 <style scoped>
+.lf-box { padding: 10px 12px; margin: 10px 0; border: 1.5px solid #b9e0c6; background: #f5fbf7 }
 .add-box { padding: 10px 12px; margin: 8px 0 12px; border: 1.5px solid #9cc7f0; background: #f4f9ff }
 tr.worse td { background: #fdf0f0 }
 </style>
