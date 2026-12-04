@@ -101,7 +101,19 @@ export function compareRuns(a: SetRun, b: SetRun, items: SetItem[]): { rows: Com
   })
   return { rows, dCh: d(a.ch, b.ch), dData: d(a.data, b.data) }
 }
-export const runLabel = (r: SetRun) => `${r.at.slice(0, 16).replace('T', ' ')} · ${r.recognizer === 'whisper' ? 'Whisper' : 'szimulátor'} · ${r.method} · ${r.version}${r.tags.length ? ' · ' + r.tags.join(', ') : ''}`
+/** B-042: a labor felületén minden időpont helyi idő szerint (Europe/Budapest), „2026-12-04 13:34” alakban; az export időbélyege marad UTC (Z) */
+export function localStamp(iso: string): string {
+  const d = new Date(iso)
+  if (!iso || Number.isNaN(d.getTime())) return iso || ''
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d).replace(',', '')
+}
+/** B-042: a tétel minősége – hang nélküli (szimulált) tételnél nincs hangadat: „–” */
+export function itemQualityText(it: Pick<SetItem, 'hasAudio' | 'quality'>): string {
+  if (!it.hasAudio) return '–'
+  const q = it.quality
+  return `${q.level} · ${q.seconds.toFixed(1)} s${q.speechDb !== null ? ` · ${q.speechDb} / ${q.noiseDb} dB` : ''}`
+}
+export const runLabel = (r: SetRun) => `${localStamp(r.at)} · ${r.recognizer === 'whisper' ? 'Whisper' : 'szimulátor'} · ${r.method} · ${r.version}${r.tags.length ? ' · ' + r.tags.join(', ') : ''}`
 
 /* ---------- 6. alpont: ZIP-export / -import (WAV-ok + JSON) ---------- */
 export const SET_FORMAT = 'molio-tesztkeszlet'

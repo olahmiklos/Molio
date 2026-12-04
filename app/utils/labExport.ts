@@ -64,6 +64,7 @@ export const trialDay = (t: LabTrial): string => new Intl.DateTimeFormat('sv-SE'
 function columns(t: LabTrial): [string, unknown][] {
   const m = t.meta, runs = m?.runs || [], v = variability(runs.map(r => r.text))
   const [br, dev] = String(t.device || '').split(' · ')
+  const noAudio = isSimulated(t)
   const cols: [string, unknown][] = [
     ['próba-azonosító', t.id], ['forrás', isSimulated(t) ? 'szimuláció' : 'felvétel'], ['felvétel-azonosító', m?.recId], ['mérési csoport', m ? `${m.recId}${m.recAt ? ' · ' + m.recAt : ''}` : ''], ['időpont', t.at], ['demó-verzió', t.version], ['commit', t.commit], ['ág', t.branch],
     ['eszköz / op. rendszer', dev], ['böngésző', br], ['betanító szakasz', t.secNo ?? ''],
@@ -81,7 +82,8 @@ function columns(t: LabTrial): [string, unknown][] {
     ['futtatások páronkénti egyezése %', v.pairPct], ['különböző szövegek', isC(t.opts.method) ? v.distinct : ''], ['gyorsítótárból jött válasz', runs.length ? yn(runs.some(r => r.cached)) : ''],
     ['felvétel hossza s', t.seconds ? Math.round(t.seconds * 10) / 10 : ''], ['előkészítés ms', m?.prepMs], ['Whisper összesen ms (kliens)', runs.length ? sum(runs.map(r => r.ms)) : ''], ['Whisper összesen ms (Worker)', runs.length ? sum(runs.map(r => r.workerMs ?? 0)) : ''], ['teljes idő ms (leállítástól)', m?.totalMs],
     ['keret neuron (becsült)', trialNeurons(t)], ['keret becslés módja', trialNeurons(t) === null ? '' : ESTIMATE_LABEL], ['keret neuron (Worker könyvelt, összevetés)', m?.neurons], ['keret pontos érték', m ? (m.neuronsExact ? 'igen' : 'nem – 55 / hívás') : ''],
-    ['hangerő-állapot', t.level], ['beszéd-arány %', Math.round(t.speech * 100)], ['csúcs', Math.round(t.peak * 100) / 100], ['beszédszint dB', m?.levels.speechDb], ['zajszint dB', m?.levels.noiseDb], ['torzítás %', m?.levels.clipPct])
+    // B-042: szimulált (hang nélküli) próbánál nincs hangadat – üres cella, nem „ok” / 0
+    ['hangerő-állapot', noAudio ? '' : t.level], ['beszéd-arány %', noAudio ? '' : Math.round(t.speech * 100)], ['csúcs', noAudio ? '' : Math.round(t.peak * 100) / 100], ['beszédszint dB', noAudio ? '' : m?.levels.speechDb], ['zajszint dB', noAudio ? '' : m?.levels.noiseDb], ['torzítás %', noAudio ? '' : m?.levels.clipPct])
   return cols
 }
 const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`

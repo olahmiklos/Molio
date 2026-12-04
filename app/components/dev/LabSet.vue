@@ -15,7 +15,7 @@ import { analyzeStatus } from '~/utils/parser'
 import { buildInfo, EXPORT_VERSION } from '~/utils/meta'
 import { shortUA } from '~/utils/visit'
 import { simulate } from '~/utils/v28b'
-import { allTags, autoTags, buildZip, compareRuns, emptyFacts, filterByTags, mergeById, parseTags, parseZip, realDataHits, runEstimate, runLabel, runSummary, scoreRow, SET_CATS, whisperOnce, DAILY_FREE_NEURONS, NEURONS_PER_CALL, type RunRecognizer, type RunRow, type SetFacts, type SetItem, type SetRun } from '~/utils/labSet'
+import { allTags, autoTags, buildZip, compareRuns, emptyFacts, filterByTags, mergeById, parseTags, parseZip, realDataHits, runEstimate, runLabel, itemQualityText, runSummary, scoreRow, SET_CATS, whisperOnce, DAILY_FREE_NEURONS, NEURONS_PER_CALL, type RunRecognizer, type RunRow, type SetFacts, type SetItem, type SetRun } from '~/utils/labSet'
 import { deleteAudio, labPersistent, loadAudio, loadItems, loadRuns, saveAudio, saveItems, saveRuns } from '~/utils/labStore'
 import type { LabTrial } from '~/utils/labExport'
 
@@ -184,7 +184,7 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
       <div class="field" style="margin-top:6px"><label class="f">Helyes (felolvasott) szöveg</label><textarea v-model="draft.ref" class="inp" rows="2" :readonly="draft.kind === 'betanito'" data-test="keszlet-helyes" /></div>
       <div class="small" data-test="keszlet-elvart">Elvárt fogászati adat: {{ factsTxt(draftExpected) }}</div>
       <div class="field" style="margin-top:6px"><label class="f">Címkék (vesszővel; pl. csendes, zajos, hadart)</label><input v-model="draft.tags" class="inp" placeholder="csendes, hadart" data-test="keszlet-cimkek"></div>
-      <div class="small muted">Automatikus címkék: {{ draftAuto.join(', ') || '–' }} · minőség: {{ draft.trial.level }}, beszéd-arány {{ Math.round(draft.trial.speech * 100) }}%, {{ draft.trial.seconds.toFixed(1) }} s<template v-if="draft.trial.meta?.levels"> · beszédszint {{ draft.trial.meta.levels.speechDb ?? '–' }} dB, zaj {{ draft.trial.meta.levels.noiseDb ?? '–' }} dB</template></div>
+      <div class="small muted">Automatikus címkék: {{ draftAuto.join(', ') || '–' }} · minőség: <template v-if="!draft.wav">– (hang nélkül)</template><template v-else>{{ draft.trial.level }}, beszéd-arány {{ Math.round(draft.trial.speech * 100) }}%, {{ draft.trial.seconds.toFixed(1) }} s</template><template v-if="draft.wav && draft.trial.meta?.levels"> · beszédszint {{ draft.trial.meta.levels.speechDb ?? '–' }} dB, zaj {{ draft.trial.meta.levels.noiseDb ?? '–' }} dB</template></div>
       <div v-if="draftHits.length" class="warn small" style="margin-top:6px" data-test="keszlet-valos-adat">Valós adatnak tűnik: {{ draftHits.join(', ') }} – ez a tétel nem kerülhet a készletbe.</div>
       <label v-if="draft.kind === 'sajat'" class="row small" style="margin-top:6px;gap:6px"><input v-model="draft.fictional" type="checkbox" data-test="keszlet-kitalalt"> Kitalált (Cooldent-demó) diktálás, valós betegadat nélkül</label>
       <div class="row" style="margin-top:8px;gap:8px"><button class="btn pri sm" data-test="keszlet-hozzaad" @click="addItem">Hozzáadás</button><button class="btn sm ghost" @click="draft = null">Mégse</button></div>
@@ -196,7 +196,7 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
         <td class="small">{{ it.tags.join(', ') }}</td>
         <td><button v-if="it.hasAudio" class="btn sm ghost" @click="play(it)">▶</button><span v-else class="small muted">nincs</span>
           <audio v-if="playId === it.id && playUrl" :src="playUrl" controls autoplay style="height:28px;max-width:180px;display:block" /></td>
-        <td class="small hide-m">{{ it.quality.level }} · {{ it.quality.seconds.toFixed(1) }} s<template v-if="it.quality.speechDb !== null"> · {{ it.quality.speechDb }} / {{ it.quality.noiseDb }} dB</template></td>
+        <td class="small hide-m">{{ itemQualityText(it) }}</td>
         <td><button class="btn sm ghost" title="Törlés a készletből" @click="removeItem(it)">✕</button></td></tr></tbody></table></div>
     <p v-else class="small muted">Még nincs tétel – a labor egy próbája után az Eredmény kártyán: „Hozzáadás a tesztkészlethez”.</p>
 

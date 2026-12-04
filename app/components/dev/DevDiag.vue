@@ -7,6 +7,7 @@ import { useVoiceStore } from '~/stores/voice'
 import { useDictStore } from '~/stores/dict'
 import { useUiStore } from '~/stores/ui'
 import { buildInfo, VERSION_LINE } from '~/utils/meta'
+import { localStamp } from '~/utils/labSet'
 import { uncertainWords2 as uncertainWords } from '~/utils/v26'
 
 const props = defineProps<{ extra?: Record<string, unknown>; title?: string; pipe?: { steps: { kind: string; from: string; to: string }[]; text: string; cleaned: string; filteredOut: string[]; contentRemoved?: string[] } | null; interp?: Record<string, unknown> | null }>()
@@ -20,7 +21,7 @@ const report = computed(() => {
   const x = d.value
   const L: string[] = [`== Molio – fejlesztői részletek (${props.title || 'diktálás'}) ==`, `${VERSION_LINE} · ${b.env} · ág: ${b.branch || '?'} · commit: ${b.short || '?'}`]
   if (x) {
-    L.push(`Időpont: ${x.at}`, `Beállítás: felismerő=${x.opts.recognizer}, zajszűrés=${x.opts.noise ? 'be' : 'ki'}, átalakítás=${x.opts.resample}, szakszó-szöveg=${x.opts.promptStyle}, beszédészlelés (vad)=${x.opts.vad ? 'be' : 'ki'}`)
+    L.push(`Időpont: ${localStamp(x.at)} (helyi idő)`, `Beállítás: felismerő=${x.opts.recognizer}, zajszűrés=${x.opts.noise ? 'be' : 'ki'}, átalakítás=${x.opts.resample}, szakszó-szöveg=${x.opts.promptStyle}, beszédészlelés (vad)=${x.opts.vad ? 'be' : 'ki'}`)
     if (x.audio) L.push(`Hang: ${x.audio.seconds.toFixed(1)} s, bemenet ${x.audio.inRate} Hz, RMS átlag ${x.audio.avgRms.toFixed(4)}, csúcs ${x.audio.peak.toFixed(3)}, beszéd-arány ${pct(x.audio.speechRatio)}, szintjelzés: ${x.audio.level}`)
     if (x.wav) L.push(`Küldött WAV: ${x.wav.rate} Hz, ${x.wav.channels} csatorna, ${x.wav.bytes} bájt, ${x.wav.seconds.toFixed(2)} s`)
     if (x.worker?.wav) L.push(`A Worker szerint: ${x.worker.wav.rate} Hz, ${x.worker.wav.channels} csatorna, ${x.worker.wav.bits} bit, ${x.worker.wav.seconds.toFixed(2)} s – fejléc = tényleges adat: ${x.worker.wav.headerMatches ? 'igen' : 'NEM'}${x.worker.wav.note ? ' (' + x.worker.wav.note + ')' : ''}`)
@@ -54,7 +55,8 @@ function download() { if (!voice.lastWavUrl) return; const a = document.createEl
       <template v-if="voice.lastWavUrl">
         <audio :src="voice.lastWavUrl" controls preload="none" style="height:32px;max-width:100%" />
         <button class="btn sm" type="button" @click="download">WAV letöltése</button>
-        <span class="small muted">a felvétel csak a munkamenet alatt, a böngésző memóriájában van – a program nem menti el</span>
+        <span v-if="props.title === 'labor'" class="small muted" data-test="fejlesztoi-hang-megorzes">a próbanapló nem tárolja a hangot – megőrzéshez: Hozzáadás a tesztkészlethez (a hang a tesztkészletbe, a böngésző IndexedDB-jébe kerül)</span>
+        <span v-else class="small muted">a felvétel csak a munkamenet alatt, a böngésző memóriájában van – a program nem menti el</span>
       </template>
     </div>
     <div v-if="d?.worker?.segments" class="small"><b>Megbízhatósági adat a modelltől:</b> szakaszonként{{ hasWords ? ' és szavanként' : '' }} érkezett.</div>
