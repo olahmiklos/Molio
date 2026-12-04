@@ -33,7 +33,8 @@ export function facts(text: string, ctx: { items: Item[]; types: TreatmentType[]
     fogszám: [...r.teeth].map(String),
     felszín: Object.entries(r.surfaces).flatMap(([t, s]) => [...s].map(x => `${t}${x}`)),
     művelet: [...r.types],
-    anyag: Object.keys(r.qty),
+    // B-041: a művelet jelzőjeként mondott anyag („kompozit tömés”) is anyag – mennyiség nélkül (a kinyerés és az elvárt adat számítása ugyanígy)
+    anyag: [...Object.keys(r.qty), ...(r.typeMat || []).filter(id => r.qty[id] === undefined)],
     mennyiség: Object.entries(r.qty).map(([k, v]) => `${k}=${v}`),
   }
 }

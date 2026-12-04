@@ -282,9 +282,19 @@ export function fixSpelledSurfaces(text: string): { text: string; hits: BaseHit[
   }
   return { text: parts.join(''), hits }
 }
+/** B-041: az egybeírt anyag + művelet összetétel („kompozittömés”, „üvegionomertömés”) szétválasztása – csak ismert tömőanyag-előtaggal (a „gyökértömés” stb. marad) */
+const MAT_PREFIX = ['kompozit', 'uvegionomer', 'glasszionomer', 'glassionomer', 'ionomer', 'amalgam', 'kompomer', 'ideiglenes', 'vegleges', 'esztetikus', 'feltolto', 'fenyre']
+const MAT_COMPOUND_RE = new RegExp(`(?<![a-z0-9])(${MAT_PREFIX.join('|')})(tom(?:es|esek|est|eset|esre|eshez|esnel|esbol|esen|ese|esei|tem|tuk|tunk|tek|ott|ni|unk|juk)?)(?![a-z0-9])`, 'g')
+export function splitMaterialCompounds(text: string): { text: string; hits: BaseHit[] } {
+  const hits: BaseHit[] = []
+  const t = text.replace(MAT_COMPOUND_RE, (m: string, a: string, b: string) => { if (b === 'tom') return m; const to = `${a} ${b}`; hits.push({ from: m, to }); return to })
+  return { text: t, hits }
+}
 /** az alapszótár szabályainak alkalmazása a (kisbetűs, ékezet nélküli) szövegen; visszaadja a változásokat is */
 export function applyBase(text: string): { text: string; hits: BaseHit[] } {
   const hits: BaseHit[] = []
+  // B-041: egybeírt „kompozittömés” → „kompozit tömés” (a felismerőtől független; a Whisper gyakran egybeírja)
+  const mc = splitMaterialCompounds(text); hits.push(...mc.hits); text = mc.text
   // v2.7 2. pont (B-027): szóhatár-javítás az értelmezés előtt
   const sp = splitFogNumber(text); hits.push(...sp.hits.filter(h => !h.unsure))
   // v2.8 2. pont: a kvadráns-szavak torzult alakja („jobbvent hatos” → „jobb fent hatos”)

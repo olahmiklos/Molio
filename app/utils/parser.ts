@@ -243,6 +243,8 @@ export interface ParseResult {
   /** „még / plusz N”, amikor előtte nem hangzott el szám: a csomag szerinti mennyiséghez adandó többlet */
   rel: Record<string, number>
   offDentition: number[]
+  /** B-041: a művelet jelzőjeként említett anyag („kompozit tömés”) – mennyiség nélkül, a qty-be nem kerül (a kezelés anyagát a csomag adja) */
+  typeMat?: string[]
 }
 
 /** mennyiségjelző és töltelékszavak a szám és az anyagnév között */
@@ -260,7 +262,7 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
   const teeth = new Set<number>(mentions.map(m => m.n))
   const toothIdx = new Set<number>()
   mentions.forEach(m => { for (let k = m.start; k <= m.end; k++) toothIdx.add(k) })
-  const types = new Set<string>(), qty: Record<string, number> = {}, last: Record<string, { end: number; def: boolean }> = {}
+  const types = new Set<string>(), qty: Record<string, number> = {}, typeMat = new Set<string>(), last: Record<string, { end: number; def: boolean }> = {}
 
   // fogfelszínek: rövidítés a fogszám után („36 MO”), vagy felszínnév a tagmondatban;
   // ha a tagmondatban nincs fog, a legutóbb említett foghoz tartozik („a rágófelszínen is tömünk”)
@@ -345,7 +347,7 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
     for (let j = end + 1; j <= Math.min(toks.length - 2, end + 2); j++) {
       if (toks[j] === 'helyett' || toks[j] === 'hanem') { const n = numVal(toks[j + 1]); if (n !== null) { q = n; qAt = j + 1; end = j + 1 } break }
     }
-    if (q === null && isTypeKw(end + 1)) { last[it.id] = { end, def: false }; return } // pl. „kompozit tömés” – csak a kezelést jelzi
+    if (q === null && isTypeKw(end + 1)) { typeMat.add(it.id); last[it.id] = { end, def: false }; return } // pl. „kompozit tömés” – csak a kezelést jelzi (B-041: anyagként jelölve, mennyiség nélkül)
     const def = q === null
     if (def) bare.add(it.id)
     else put(it.id, q!, isRelAt(qAt - 1) || toks[qAt + 1] === 'pluszban')
@@ -368,6 +370,7 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
     qty,
     rel: relPkg,
     offDentition: opts.dentition ? tl.filter(n => dentitionOf(n) !== opts.dentition) : [],
+    typeMat: [...typeMat].filter(id => qty[id] === undefined),
   }
 }
 

@@ -38,6 +38,8 @@ export function groupSurfaces(items: string[]): string[] {
   items.forEach(x => { const t = x.replace(/[A-Za-z]+$/, ''), s = x.slice(t.length); m.set(t, (m.get(t) || '') + s) })
   return [...m.entries()].map(([t, s]) => `${t}${s}`)
 }
+/** B-041: „komp=1” – az alapmennyiség, és az elvárt mennyiségek között nincs „komp=…” */
+export const isDefaultQty = (x: string, exp: string[]) => { const m = /^(.+)=1$/.exec(x); return !!m && !exp.some(e => e.startsWith(m[1] + '=')) }
 const lead = (x: string) => x.replace(/[A-Za-z]+$/, '')
 const joinCat = (cat: string, l: string[]) => `${cat} ${(cat === 'felszín' ? groupSurfaces(l) : l).join(', ')}`
 
@@ -68,7 +70,8 @@ export function buildResultView(ref: CatLists | null, gotRaw: CatLists, qs: Toot
     if (!exp.length && !g.length && !openShown.length) continue
     const okL = exp.filter(x => g.includes(x))
     const missing = ref ? exp.filter(x => !g.includes(x)) : []
-    const wrong = ref ? g.filter(x => !exp.includes(x)) : []
+    // B-041: az anyaghoz automatikusan rendelt alapmennyiség (1) nem téves, ha az elvárt szöveg az anyagra nem mond mennyiséget
+    const wrong = ref ? g.filter(x => !exp.includes(x) && !(cat === 'mennyiség' && isDefaultQty(x, exp))) : []
     // az állapot a % -ba nem számít (a v2.7 3. pont szerinti fogászati adat % kategóriái: fogszám, felszín, művelet, anyag, mennyiség)
     if (cat !== 'állapot') { total += exp.length; okN += okL.length }
     const isOpen = openShown.length > 0
