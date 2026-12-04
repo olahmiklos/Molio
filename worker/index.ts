@@ -37,6 +37,8 @@ export const WHISPER_MODEL = '@cf/openai/whisper-large-v3-turbo'
 export const DEFAULT_LLM = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
 const LIMIT_PER_HOUR = 60
 const MAX_AUDIO_BYTES = 2_200_000
+/** B-040: ennél rövidebb hang nem megy a Whisperre (a kliens v29b.ts MIN_AUDIO_S értékével azonos) */
+export const MIN_AUDIO_S = 0.25
 const DAILY_NEURONS = 10_000
 /** becsült fogyasztás hívásonként (neuron): whisper ~ 30 s hang; nyelvi modell ~ 500 bemeneti + 200 kimeneti token */
 const COST = { whisper: 55, llm: 55 }
@@ -140,25 +142,38 @@ export function wavInfo(b: Uint8Array): { ok: boolean; rate: number; channels: n
 export function whisperInput(audio: string, prompt: string, vad: boolean): Record<string, unknown> {
   return { audio, task: 'transcribe', language: 'hu', vad_filter: vad, initial_prompt: prompt || undefined }
 }
-async function transcribe(req: Request, env: Env): Promise<Response> {
+/** B-040: a szakszó-szöveg fejléc dekódolása hibatűrően (a hibás %-kódolás ne okozzon kezeletlen kivételt → nem JSON 500-as válasz) */
+export function decodePrompt(h: string | null): string {
+  try { return decodeURIComponent(h || '').slice(0, 900) } catch { return '' }
+}
+/** B-040: a Whisper-hívás hibájának oka a kliensnek (timeout / a modell hibája) – a kliens a Fejlesztői részletekben mutatja */
+export function whisperError(e: unknown): string {
+  const m = String((e as Error)?.message || e || '')
+  return m === 'timeout' ? 'timeout: a Whisper 15 s alatt nem válaszolt' : `a Whisper hibát adott: ${m.slice(0, 300) || 'ismeretlen'}`
+}
+/** hang → szöveg (exportálva a helyi egységteszthez, mock AI-kötéssel) */
+export async function transcribe(req: Request, env: Env): Promise<Response> {
   const buf = new Uint8Array(await req.arrayBuffer())
   if (!buf.length) return json({ ok: false, error: 'üres felvétel' }, 400)
   if (buf.length > MAX_AUDIO_BYTES) return json({ ok: false, error: 'a felvétel túl hosszú (legfeljebb ~30 másodperc)' }, 413)
-  const prompt = decodeURIComponent(req.headers.get('x-molio-prompt') || '').slice(0, 900)
+  const prompt = decodePrompt(req.headers.get('x-molio-prompt'))
   // v2.4 12. pont C3: a beszédészlelés (vad_filter) a teszt ági laborban kapcsolható; alapból bekapcsolva
   const vad = req.headers.get('x-molio-vad') !== '0'
   const wav = wavInfo(buf)
+  // B-040: a hibás vagy szinte üres hang ne menjen a Whisperre (a modell erre kivételt dobhat) – érthető hibaüzenet, keretfogyás nélkül
+  if (!wav.ok) return json({ ok: false, error: `hibás WAV: ${wav.note || 'nem PCM'}`, diag: { ms: 0, bytes: buf.length, wav, vad, promptChars: prompt.length } }, 400)
+  if (wav.seconds < MIN_AUDIO_S) return json({ ok: false, tooShort: true, error: `túl rövid felvétel (${wav.seconds.toFixed(2)} s)`, diag: { ms: 0, bytes: buf.length, wav, vad, promptChars: prompt.length } }, 422)
   const t0 = Date.now()
   try {
     const out = await withTimeout(env.AI.run(WHISPER_MODEL, whisperInput(bytesToB64(buf), prompt, vad)), 15_000)
     await quotaAdd(env, COST.whisper)
     // v2.4 17. pont: ha a modell megbízhatósági adatot ad (szakaszonként / szavanként), a teszt ági labor megmutatja
-    const segs = Array.isArray(out?.segments) ? out.segments.slice(0, 60).map((s: any) => ({ start: s.start, end: s.end, text: s.text, avg_logprob: s.avg_logprob, no_speech_prob: s.no_speech_prob, compression_ratio: s.compression_ratio, words: Array.isArray(s.words) ? s.words.slice(0, 80).map((w: any) => ({ word: w.word, probability: w.probability, start: w.start, end: w.end })) : undefined })) : undefined
+    const segs = Array.isArray(out?.segments) ? out.segments.slice(0, 60).map((s: any) => ({ start: s?.start, end: s?.end, text: s?.text, avg_logprob: s?.avg_logprob, no_speech_prob: s?.no_speech_prob, compression_ratio: s?.compression_ratio, words: Array.isArray(s?.words) ? s.words.slice(0, 80).map((w: any) => ({ word: w?.word, probability: w?.probability, start: w?.start, end: w?.end })) : undefined })) : undefined
     const info = out?.transcription_info ? { language: out.transcription_info.language, language_probability: out.transcription_info.language_probability, duration: out.transcription_info.duration, duration_after_vad: out.transcription_info.duration_after_vad } : undefined
     // v2.7 1. és 3. pont (B-025, B-026): minden hívás saját azonosítót kap (így látszik, hogy külön futott, nem gyorsítótárból); a keret-felhasználás a Worker által könyvelt érték – a Workers AI pontos neuron-értéket hívásonként nem ad vissza
     return json({ ok: true, text: String(out?.text || '').trim(), model: 'Whisper large-v3-turbo', leftPct: leftPct(await quotaGet(env)), call: crypto.randomUUID().slice(0, 8), neurons: COST.whisper, neuronsExact: false,
       diag: { ms: Date.now() - t0, bytes: buf.length, wav, vad, promptChars: prompt.length, segments: segs, info, keys: out && typeof out === 'object' ? Object.keys(out) : [] } })
-  } catch (e) { return json({ ok: false, error: String((e as Error).message || e), diag: { ms: Date.now() - t0, bytes: buf.length, wav, vad, promptChars: prompt.length } }, 502) }
+  } catch (e) { return json({ ok: false, error: whisperError(e), diag: { ms: Date.now() - t0, bytes: buf.length, wav, vad, promptChars: prompt.length } }, 502) }
 }
 
 const SYSTEM = `Te egy fogorvosi diktálás értelmező vagy. A bemenet egy magyar nyelvű, kimondott kezelési jegyzet átirata. A feladatod: strukturált tételeket adni, KIZÁRÓLAG a megadott kódkészletekből választva.
@@ -302,7 +317,13 @@ async function visitName(req: Request, env: Env): Promise<Response> {
 }
 
 export default {
+  /** B-040: a kezeletlen kivétel se adjon nem JSON (Cloudflare 1101-es) választ – a kliens így a pontos okot tudja mutatni */
   async fetch(req: Request, env: Env): Promise<Response> {
+    try { return await route(req, env) } catch (e) { return json({ ok: false, error: `a Worker kezeletlen hibája: ${String((e as Error)?.message || e).slice(0, 200)}` }, 500) }
+  },
+}
+async function route(req: Request, env: Env): Promise<Response> {
+  {
     const url = new URL(req.url)
     if (url.pathname === OUTDATED_BUILD_PATH) return outdatedBuild404()
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
@@ -331,5 +352,5 @@ export default {
       return p.endsWith('atiras') ? transcribe(req, env) : interpret(req, env)
     }
     return json({ ok: false, error: 'ismeretlen végpont' }, 404)
-  },
+  }
 }

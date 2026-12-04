@@ -2,12 +2,13 @@
 // (rövid mondatos szakszó-szöveggel); a böngésző beépített felismerője a háttérben fut (élő előnézet a teszt ágon; összevetés és tartalék mindkét ágon).
 // v2.4 5. pont: ha a Whisper szövege láthatóan értelmetlen (a böngészőével vett közös szavak aránya < 30%, vagy a kitaláció-szűrők elbuktatják),
 // a program magától a böngésző szövegét használja, és ezt jelzi. v2.4 18. pont: hálózat nélkül a diktálás nem indul; kapcsolatvesztésnél
-// legfeljebb kb. 15 másodpercig, 3 alkalommal újrapróbálja, utána „A kapcsolat megszakadt – a diktálás nem készült el, mondja újra.”
+// legfeljebb kb. 15 másodpercig, 3 alkalommal újrapróbálja; B-039: utána (és Worker-hibánál, időtúllépésnél is) a böngésző szövegét használja, ha van – „A kapcsolat megszakadt…” csak, ha egyik felismerő sem adott szöveget.
 import { defineStore } from 'pinia'
 import { DICTATION_LIMIT_S, DEV_TOOLS } from '~/utils/meta'
 import { levelState, levelsDb, prepareAudio, summaryLevel, startCapture, toWav, type AudioStats, type Capture, type LevelState, type ResampleMode } from '~/utils/dict/audio'
 import { abbreviateUnits } from '~/utils/dict/quality'
 import { decideText, type MergeMethod } from '~/utils/v26'
+import { clientFailReason, failOutcome, fetchFailKind, PROCESS_FALLBACK_NOTE, SERVER_FALLBACK_NOTE, SERVER_NO_TEXT_MSG, workerFailReason } from '~/utils/v29b'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { useDictStore } from './dict'
 import { useDataStore } from './data'
@@ -29,6 +30,8 @@ export interface DictResult {
   text: string; recognizer: 'whisper' | 'browser' | 'none'; live: string; seconds: number; noSpeech: boolean; fallback: boolean; differs: boolean
   /** v2.4 18. pont: a kapcsolat megszakadt – nincs eredmény */
   netFail?: boolean
+  /** B-039: a Whisper-hívás hibával / időtúllépéssel / megszakadt kapcsolattal végződött, és a böngésző szövege lett használva; B-040: a hiba pontos oka */
+  serverFail?: boolean; failReason?: string
   /** a Whisper nyers szövege (a fejlesztői nézethez és a laborhoz), a böngésző élő és végső szövege */
   whisper?: string; browserFinal?: string
   /** v2.7 1. pont (B-023): a módszer kimenete, a C futtatásai, és hogy a tartalék lett volna / felülírta-e */
@@ -216,6 +219,8 @@ export const useVoiceStore = defineStore('voice', () => {
     try { r.start() } catch { if (!micOnly) wanted = false }
   }
 
+  /** a böngésző felismerőjének eddigi szövege (végső, ha nincs: élő) */
+  const browserNow = () => (finalText.trim() || live.value || '').trim()
   function newDiag(): DictDiag {
     return { at: new Date().toISOString(), opts: { ...opts }, prompt: '', whisper: '', browserLive: live.value, browserFinal: finalText.trim(), used: 'none', model: '', attempts: 0, fallbackReason: '', ratio: null, error: '' }
   }
@@ -262,8 +267,10 @@ export const useVoiceStore = defineStore('voice', () => {
     diag.value = d
     processing.value = false
     if (res.netFail) { message.value = NET_FAIL_MSG; done?.onDone?.(res); return }
+    if (res.serverFail && !res.noSpeech) message.value = SERVER_FALLBACK_NOTE
     if (t && !res.noSpeech) t.set(base + res.text)
     if (res.noSpeech) message.value = recLevel.value === 'quiet' ? 'Nem sikerült megérteni – halk volt a hang, beszéljen közelebb a mikrofonhoz.' : 'Nem sikerült megérteni – kérjük, mondja újra.'
+    if (res.noSpeech && res.serverFail) message.value = SERVER_NO_TEXT_MSG
     else if (res.recognizer === 'whisper') { message.value = msg || 'Diktálás sikeres – feldolgozom az eredményt…'; swapFlash.value++ }
     done?.onDone?.(res)
   }
@@ -304,51 +311,76 @@ export const useVoiceStore = defineStore('voice', () => {
   async function transcribeRaw(wav: Uint8Array, prompt: string, seconds: number, d: DictDiag): Promise<DictResult> {
     const dict = useDictStore()
     const t0 = Date.now()
+    type WResp = { ok?: boolean; text?: string; limited?: boolean; exhausted?: boolean; tooShort?: boolean; model?: string; error?: string; diag?: DictDiag['worker']; call?: string; neurons?: number; neuronsExact?: boolean }
+    let r: Response | null = null, j: WResp | null = null, tc = 0, rawBody = ''
+    // 1) a hálózati rész: csak a fetch és a válasz beolvasása (B-040: a feldolgozás hibája NEM számít kapcsolati hibának, és nem hív újra Whispert)
     for (let attempt = 1; attempt <= NET_RETRIES; attempt++) {
       d.attempts = attempt
       const ac = new AbortController(), to = setTimeout(() => ac.abort(), WORKER_TIMEOUT)
       try {
-        const tc = Date.now()
+        tc = Date.now()
         const hdr: Record<string, string> = { 'content-type': 'audio/wav', 'x-molio-prompt': encodeURIComponent(prompt), 'x-molio-device': dict.s.deviceId, 'x-molio-vad': opts.vad ? '1' : '0' }
-        const r = await fetch('/api/diktalas/atiras', { method: 'POST', cache: 'no-store', body: wav as unknown as BodyInit, signal: ac.signal, headers: hdr })
-        type WResp = { ok?: boolean; text?: string; limited?: boolean; model?: string; error?: string; diag?: DictDiag['worker']; call?: string; neurons?: number; neuronsExact?: boolean }
-        const j = await r.json().catch(() => null) as WResp | null
-        const firstInfo: RunInfo = { text: (j?.text || '').trim(), ms: Date.now() - tc, workerMs: j?.diag?.ms ?? null, call: j?.call || '', cached: r.headers.get('cf-cache-status') === 'HIT' }
-        d.worker = j?.diag
-        if (!r.ok || !j?.ok) return fallbackResult(seconds, d, `a Worker hibát adott: ${j?.error || r.status}${j?.limited ? ' (kéréskorlát)' : ''}`)
-        whisperOk.value = true; canRetry.value = false
-        const first = (j.text || '').trim()
-        const lv = live.value
-        const method: MergeMethod = opts.method === 'B' ? 'B' : 'A'
-        d.method = method
-        const runs = [first]
-        const infos: RunInfo[] = [firstInfo]
-        const neurons = j.neurons ?? 0
-        // v2.7 1. pont (B-023): előbb a módszer kimenete; az értelmetlenség-vizsgálat a Whisper nyers szövegét minősíti; a tartalék csak bekapcsolva írja felül
-        const browserText = (finalText.trim() || lv).trim()
-        const dec = decideText({ runs, browser: browserText, method, seconds, fallback: opts.fallback !== false, facts: factsFn() })
-        d.whisper = dec.whisper; d.model = j.model || ''; d.browserLive = lv; d.browserFinal = finalText.trim()
-        d.ratio = dec.verdict.ratio; d.pick = dec.pick; d.methodOut = dec.methodOut; d.wouldFallback = dec.wouldFallback; d.overridden = dec.overridden
-        // B-026: ugyanaz a hívás-azonosító kétszer = gyorsítótárból jött
-        infos.forEach((x, i) => { if (x.call && infos.findIndex(y => y.call === x.call) < i) x.cached = true })
-        const meta: LabMeta | undefined = DEV_TOOLS ? { recId: lastRecId, recAt: lastRecAt, prepMs: lastPrepMs, totalMs: Date.now() - tc + lastPrepMs, runs: infos, neurons, neuronsExact: j.neuronsExact === true, model: j.model || '', prompt, levels: lastLevels } : undefined
-        const extra = { meta, fromBrowser: dec.fromBrowser, whisper: dec.whisper, browserFinal: finalText.trim(), methodOut: dec.methodOut, runs, wouldFallback: dec.wouldFallback, overridden: dec.overridden, pick: dec.pick }
-        if (dec.recognizer === 'none') { d.used = 'none'; d.fallbackReason = dec.verdict.reason; return { text: '', recognizer: 'none', live: lv, seconds, noSpeech: true, fallback: false, differs: false, ...extra } }
-        const fellBack = opts.fallback !== false && dec.wouldFallback
-        used.value = dec.recognizer; d.used = dec.recognizer
-        d.fallbackReason = fellBack ? dec.verdict.reason : dec.recognizer === 'browser' ? dec.pick : dec.verdict.reason
-        fallbackNote.value = fellBack ? SWITCH_NOTE : ''
-        if (fellBack) canRetry.value = false
-        return { text: dec.text, recognizer: dec.recognizer, live: lv, seconds, noSpeech: false, fallback: fellBack, differs: dec.differs, ...extra }
+        r = await fetch('/api/diktalas/atiras', { method: 'POST', cache: 'no-store', body: wav as unknown as BodyInit, signal: ac.signal, headers: hdr })
+        rawBody = await r.text().catch(() => '')
+        try { j = rawBody ? JSON.parse(rawBody) as WResp : null } catch { j = null }
+        break
       } catch (e) {
-        const aborted = (e as Error)?.name === 'AbortError'
-        // v2.4 18. pont: kapcsolatvesztés → legfeljebb kb. 15 másodpercig újrapróbálja; időtúllépés → tartalék (böngésző)
-        if (!aborted && attempt < NET_RETRIES && Date.now() - t0 < NET_RETRY_MS) { await sleep(Math.min(4000, 1500 * attempt)); continue }
-        if (!online() || (!aborted && attempt >= NET_RETRIES)) { d.error = 'kapcsolatvesztés'; d.fallbackReason = NET_FAIL_MSG; return { text: '', recognizer: 'none', live: live.value, seconds, noSpeech: false, fallback: false, differs: false, netFail: true } }
-        return fallbackResult(seconds, d, aborted ? 'időtúllépés (15 mp)' : 'hálózati hiba')
+        const kind = fetchFailKind(e)
+        // v2.4 18. pont: kapcsolatvesztés → legfeljebb kb. 15 másodpercig újrapróbálja; időtúllépésnél nincs újrapróbálás
+        if (kind === 'network' && online() && attempt < NET_RETRIES && Date.now() - t0 < NET_RETRY_MS) { await sleep(Math.min(4000, 1500 * attempt)); continue }
+        // B-039: ha a böngésző felismerője adott szöveget, azt használjuk (rövid jelzéssel); újradiktálás csak, ha egyik sem adott szöveget
+        const why = clientFailReason(kind, e, attempt)
+        d.error = why
+        if (failOutcome(browserNow()) === 'browser') return { ...fallbackResult(seconds, d, why, SERVER_FALLBACK_NOTE), serverFail: true, failReason: why }
+        d.fallbackReason = `${why} – ${NET_FAIL_MSG}`
+        return { text: '', recognizer: 'none', live: live.value, seconds, noSpeech: false, fallback: false, differs: false, netFail: true, failReason: why }
       } finally { clearTimeout(to) }
     }
-    return fallbackResult(seconds, d, 'ismeretlen hiba')
+    if (!r) { const why = 'ismeretlen hiba (nem indult hívás)'; d.error = why; return { ...fallbackResult(seconds, d, why, SERVER_FALLBACK_NOTE), serverFail: true, failReason: why } }
+    d.worker = j?.diag
+    if (!r.ok || !j?.ok) {
+      // B-040: a pontos ok (HTTP-állapot, a Worker szövege) a Fejlesztői részletekbe
+      const why = workerFailReason(r.status, j, rawBody)
+      d.error = why
+      if (failOutcome(browserNow()) === 'redictate') d.fallbackReason = why
+      return { ...fallbackResult(seconds, d, why, SERVER_FALLBACK_NOTE), serverFail: true, failReason: why }
+    }
+    // 2) a felismert szöveg feldolgozása (módszer, értelmetlenség-vizsgálat, tartalék)
+    try {
+      whisperOk.value = true; canRetry.value = false
+      const firstInfo: RunInfo = { text: (j.text || '').trim(), ms: Date.now() - tc, workerMs: j.diag?.ms ?? null, call: j.call || '', cached: r.headers.get('cf-cache-status') === 'HIT' }
+      const first = (j.text || '').trim()
+      const lv = live.value
+      const method: MergeMethod = opts.method === 'B' ? 'B' : 'A'
+      d.method = method
+      const runs = [first]
+      const infos: RunInfo[] = [firstInfo]
+      const neurons = j.neurons ?? 0
+      // v2.7 1. pont (B-023): előbb a módszer kimenete; az értelmetlenség-vizsgálat a Whisper nyers szövegét minősíti; a tartalék csak bekapcsolva írja felül
+      const browserText = browserNow()
+      d.whisper = first
+      const dec = decideText({ runs, browser: browserText, method, seconds, fallback: opts.fallback !== false, facts: factsFn() })
+      d.whisper = dec.whisper; d.model = j.model || ''; d.browserLive = lv; d.browserFinal = finalText.trim()
+      d.ratio = dec.verdict.ratio; d.pick = dec.pick; d.methodOut = dec.methodOut; d.wouldFallback = dec.wouldFallback; d.overridden = dec.overridden
+      // B-026: ugyanaz a hívás-azonosító kétszer = gyorsítótárból jött
+      infos.forEach((x, i) => { if (x.call && infos.findIndex(y => y.call === x.call) < i) x.cached = true })
+      const meta: LabMeta | undefined = DEV_TOOLS ? { recId: lastRecId, recAt: lastRecAt, prepMs: lastPrepMs, totalMs: Date.now() - tc + lastPrepMs, runs: infos, neurons, neuronsExact: j.neuronsExact === true, model: j.model || '', prompt, levels: lastLevels } : undefined
+      const extra = { meta, fromBrowser: dec.fromBrowser, whisper: dec.whisper, browserFinal: finalText.trim(), methodOut: dec.methodOut, runs, wouldFallback: dec.wouldFallback, overridden: dec.overridden, pick: dec.pick }
+      if (dec.recognizer === 'none') { d.used = 'none'; d.fallbackReason = dec.verdict.reason; return { text: '', recognizer: 'none', live: lv, seconds, noSpeech: true, fallback: false, differs: false, ...extra } }
+      const fellBack = opts.fallback !== false && dec.wouldFallback
+      used.value = dec.recognizer; d.used = dec.recognizer
+      d.fallbackReason = fellBack ? dec.verdict.reason : dec.recognizer === 'browser' ? dec.pick : dec.verdict.reason
+      fallbackNote.value = fellBack ? SWITCH_NOTE : ''
+      if (fellBack) canRetry.value = false
+      return { text: dec.text, recognizer: dec.recognizer, live: lv, seconds, noSpeech: false, fallback: fellBack, differs: dec.differs, ...extra }
+    } catch (e) {
+      // B-040: a feldolgozás hibája (pl. az értelmező kivétele rövid szövegnél) – nem kapcsolati hiba: a böngésző szövege, ha nincs, a nyers Whisper szöveg megy tovább
+      const why = clientFailReason('process', e)
+      d.error = why + ((e as Error)?.stack ? ` | ${String((e as Error).stack).split('\n').slice(0, 3).join(' ← ')}` : '')
+      const w = (j.text || '').trim()
+      if (!browserNow() && w) { d.used = 'whisper'; d.fallbackReason = why; d.whisper = w; fallbackNote.value = ''; return { text: w, recognizer: 'whisper', live: live.value, seconds, noSpeech: false, fallback: false, differs: false, whisper: w, failReason: why } }
+      return { ...fallbackResult(seconds, d, why, PROCESS_FALLBACK_NOTE), whisper: w, failReason: why }
+    }
   }
   /** „Újrapróbálás pontos felismeréssel” (teszt ág): a már rögzített hang újra a Workerre */
   async function retry() {
@@ -376,9 +408,11 @@ export const useVoiceStore = defineStore('voice', () => {
     } finally { opts = keep; processing.value = false; diag.value = d }
   }
   const hasRecording = () => !!lastRaw
+  /** 2. pont: a legutóbbi (előkészített, Whispernek küldött) felvétel a tesztkészlethez – ujjlenyomattal, hogy a próbához tartozása ellenőrizhető legyen */
+  const lastRecording = () => (lastWav ? { wav: lastWav.slice(), recId: lastRecId } : null)
   async function probe() {
     try { const r = await fetch('/api/diktalas/keret', { headers: { 'x-molio-device': useDictStore().s.deviceId } }); const j = await r.json() as { ok: boolean; leftPct: number | null; model: string }; whisperOk.value = !!j?.ok; const d = useDictStore(); if (j?.ok) { d.aiInfo.leftPct = j.leftPct; d.aiInfo.model = j.model }; return j } catch { whisperOk.value = false; return null }
   }
 
-  return { recording, processing, message, supported, remaining, elapsed, level, lvl, recLevel, live, previewOn, previewNote, used, fallbackNote, canRetry, swapFlash, whisperOk, diag, lastWavUrl, detect, start, stop, retry, rerun, hasRecording, probe }
+  return { recording, processing, message, supported, remaining, elapsed, level, lvl, recLevel, live, previewOn, previewNote, used, fallbackNote, canRetry, swapFlash, whisperOk, diag, lastWavUrl, detect, start, stop, retry, rerun, hasRecording, lastRecording, probe }
 })

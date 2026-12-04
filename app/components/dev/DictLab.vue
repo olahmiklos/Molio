@@ -4,7 +4,8 @@
 // – felolvasás után egymás mellett: a felolvasandó szöveg, a Whisper és a böngésző szövege, a szavas eltérések kiemelve, pontosság felismerőnként (számmal);
 // – kapcsolható próbabeállítások: szakszó-szöveg (rövid mondatos / vesszős lista / nincs), beszédészlelés, zajszűrés, átalakítás (régi / új), felismerő;
 // – újrafuttatás ugyanazzal a felvétellel más beállítással; hangerő- és minőségjelzés; visszahallgatás és WAV-letöltés (Fejlesztői részletek);
-// – próbanapló a KV-ben (hang nélkül, 90 napig), összesítő beállítás-kombinációnként, export (CSV / JSON);
+// – próbanapló a KV-ben (hang nélkül, 90 napig) és B-038 óta helyben is (IndexedDB, tartósan), összesítő beállítás-kombinációnként, export (CSV / JSON);
+// – v2.9 2. pont: tesztkészlet (LabSet.vue): hang + helyes szöveg + elvárt adatok + címkék, futtatás, összevetés, ZIP;
 // – a bizonytalan szavak mérése: találati arány, lefedettség, a jelölt szavak aránya (a ⚠-vé emelés kérdése a mérés utánra halasztva).
 import { useDictStore } from '~/stores/dict'
 import { useDataStore } from '~/stores/data'
@@ -31,6 +32,9 @@ import { analyzeStatus } from '~/utils/parser'
 import { CATS } from '~/utils/dict/train'
 import { scrub } from '~/stores/dict'
 import DevDiag from './DevDiag.vue'
+import LabSet from './LabSet.vue'
+import { mergeTrials } from '~/utils/labSet'
+import { clearLog, labPersistent, loadLog, saveLog } from '~/utils/labStore'
 
 const dict = useDictStore(), voice = useVoiceStore(), tx = useTreatmentStore(), ui = useUiStore()
 const dbTypes = computed(() => useDataStore().db.types)
@@ -53,6 +57,27 @@ const cur = ref('')
 interface Trial extends LabTrial { opts: DictOpts; /** v2.8 5. pont: a szimuláció futtatásakori eredmény (Átvitel kezelésbe) */ sim?: DictResult; runs?: string[]; unc: string[]; uncStats: ReturnType<typeof uncertaintyStats> | null; rerun: boolean; segments: boolean; /** v2.8 3. pont: a fogszám-eltérések (a laborban ugyanaz a kérdés jelenik meg) */ toothQ?: ToothConflict[]; toothPick?: Record<string, number> }
 const trials = ref<Trial[]>([])
 const last = computed(() => trials.value[0] || null)
+/* B-038: a próbanapló (felvételek és szimulációk) tartósan, helyben (IndexedDB) – frissítés / újranyitás után is megmarad; törlés csak a „Napló törlése” gombbal */
+const logReady = ref(false), logPersistent = ref(true)
+onMounted(async () => {
+  const saved = await loadLog<Trial>()
+  trials.value = mergeTrials(trials.value, saved)
+  logReady.value = true; logPersistent.value = labPersistent()
+})
+let persistTimer: ReturnType<typeof setTimeout> | null = null
+function persistLog() {
+  if (persistTimer) clearTimeout(persistTimer)
+  persistTimer = setTimeout(() => { persistTimer = null; void saveLog(trials.value) }, 150)
+}
+onBeforeUnmount(() => { if (persistTimer) { clearTimeout(persistTimer); void saveLog(trials.value) } })
+function addTrial(t: Trial) { trials.value.unshift(t); persistLog() }
+async function clearTrialLog() {
+  if (!(await ui.confirm('Törlöd a labor helyi próbanaplóját (felvételek és szimulációk)? A tesztkészletet és a központi (KV) naplót ez nem érinti.', 'Napló törlése', true))) return
+  trials.value = []; central.value = []
+  await clearLog()
+  ui.toast('A próbanapló törölve')
+}
+const setRef = ref<InstanceType<typeof LabSet> | null>(null)
 
 /** ov: a szimulátor saját elvárt szövege, szakasza és beállításai (5. pont) */
 function toTrial(r: DictResult, d: DictDiag | null, rerun: boolean, ov?: { ref: string; secNo: number | null; opts: DictOpts }): Trial {
@@ -87,12 +112,12 @@ async function record() {
   if (voice.recording) { voice.stop(); return }
   if (voice.processing) return
   cur.value = ''
-  await voice.start({ get: () => cur.value, set: v => { cur.value = v } }, { prompt: promptFn, opts: { ...o }, onDone: r => { const t = toTrial(r, voice.diag, false); trials.value.unshift(t); void saveTrial(t) } })
+  await voice.start({ get: () => cur.value, set: v => { cur.value = v } }, { prompt: promptFn, opts: { ...o }, onDone: r => { const t = toTrial(r, voice.diag, false); addTrial(t); void saveTrial(t) } })
 }
 async function rerun() {
   const res = await voice.rerun({ ...o }, promptFn)
   if (!res) { ui.toast('Előbb készíts felvételt'); return }
-  const t = toTrial(res.res, res.diag, true); trials.value.unshift(t); void saveTrial(t)
+  const t = toTrial(res.res, res.diag, true); addTrial(t); void saveTrial(t)
 }
 const quality = (t: Trial) => (t.level === 'none' || t.peak < 0.01 ? 'nincs hang' : t.level === 'quiet' ? 'halk' : t.level === 'loud' || t.peak > 0.98 ? 'túlvezérelt' : 'megfelelő')
 const pctTxt = (x: number | null) => (x === null ? '–' : x + '%')
@@ -112,8 +137,8 @@ async function load() {
   loading.value = true
   try { const r = await fetch('/api/diktalas/proba'); const j = await r.json() as { trials?: Trial[] }; central.value = (j.trials || []).filter(x => x && x.opts) } catch { ui.toast('A próbanapló nem érhető el (KV-kötés a teszt ágon?)') } finally { loading.value = false }
 }
-/** a központi napló mellett a munkamenet szimulált próbái is látszanak (a szimuláció nem kerül a központi naplóba) */
-const all = computed(() => (central.value.length ? [...trials.value.filter(isSimulated), ...central.value] : trials.value))
+/** B-038: a teljes napló = a helyi, tartós napló (felvételek és szimulációk) + a központi naplóból a helyben nem szereplő próbák (azonosító szerint, kettőzés nélkül) */
+const all = computed(() => mergeTrials(trials.value, central.value))
 /** v2.8 5. pont 6.: az összesítő átlagaiba csak a valódi (felvételes) próbák számítanak */
 const real = computed(() => all.value.filter(t => !isSimulated(t)))
 const summary = computed(() => {
@@ -166,6 +191,7 @@ const splitProps = computed(() => {
 function labAnswer(t: Trial, c: ToothConflict, n: number) {
   t.toothPick = { ...(t.toothPick || {}), [c.key]: n }
   t.toothAns = (t.toothQ || []).map(x => (t.toothPick![x.key] ? `${x.whisper} / ${x.browser} → ${t.toothPick![x.key]}` : '')).filter(Boolean).join(' | ')
+  persistLog()
   // v2.8 5. pont 7.: a szimuláció a valódi tanulási adatokat (javítási napló) nem módosítja
   if (isSimulated(t)) return
   dict.addLog({ source: 'auto', kind: 'fogszam-elteres', pattern: `fog:${c.whisper}`, outcome: String(n), raw: t.whisper, interpreted: t.browser, final: `Labor – melyik fog: ${c.whisper} (Whisper) vagy ${c.browser} (böngésző)? → ${n}`, recognizer: 'labor' })
@@ -214,7 +240,7 @@ function runSim() {
   const res: DictResult = { ...r }
   const t = toTrial(res, null, false, { ref: sim.ref, secNo: sim.own ? null : SIM_SECTIONS.findIndex(x => x.id === sim.secId) + 1, opts: { ...o, recognizer: 'whisper', method: sim.method } })
   t.source = SIM_SOURCE; t.sim = res
-  trials.value.unshift(t)
+  addTrial(t)
 }
 /** a próba feldolgozási lépései és kinyert adatai (a kezelés értelmezési láncával: előfeldolgozás + értelmező) */
 const lastSteps = computed(() => {
@@ -356,14 +382,18 @@ async function toTreatment(t: Trial) {
         <button class="btn" title="A szimulált eredmény a próbabeteg új kezelési alkalmának diktálás-előnézetébe kerül (fogszám-kérdés, mentés-tiltás kipróbálása mikrofon nélkül)" @click="toTreatment(last)">Átvitel kezelésbe</button>
         <span class="small muted">csak a teszt ágon</span>
       </div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm" data-test="keszlet-hozzaadas" title="A próba (hang, helyes szöveg, elvárt adatok, címkék) a tesztkészletbe kerül" @click="setRef?.openAdd(last)">Hozzáadás a tesztkészlethez</button></div>
       <DevDiag title="labor" :extra="{ proba: last }" />
     </div>
+
+    <LabSet ref="setRef" :prompt="() => promptFn()" :vad="o.vad" :fallback="o.fallback !== false" />
 
     <div class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Próbanapló és összesítő</h2><div class="spacer" />
         <button class="btn sm" :disabled="loading" @click="load">{{ loading ? 'Betöltés…' : 'Központi napló betöltése' }}</button>
-        <button class="btn sm" @click="exportData('csv')">Export CSV</button><button class="btn sm" @click="exportData('json')">Export JSON</button></div>
-      <p class="small muted" style="margin-top:0">{{ central.length ? `${central.length} próba a központi naplóból (90 napig őrizzük)` : `${trials.length} próba ebben a munkamenetben – a központi napló a gombbal tölthető be` }}. A main ágra csak olyan beállítás kerülhet, amely itt és a kiadás előtti tesztfelvételen nem rosszabb az előző változatnál.</p>
+        <button class="btn sm" @click="exportData('csv')">Export CSV</button><button class="btn sm" @click="exportData('json')">Export JSON</button>
+        <button class="btn sm ghost" data-test="naplo-torles" @click="clearTrialLog">Napló törlése</button></div>
+      <p class="small muted" style="margin-top:0" data-test="naplo-allapot">{{ all.length }} próba a naplóban: {{ trials.length }} helyben őrzött ({{ logPersistent ? 'ebben a böngészőben, frissítés után is megmarad' : 'az IndexedDB nem érhető el – a frissítéskor elvész' }}; szimuláció: {{ trials.filter(isSimulated).length }}){{ central.length ? ` + ${all.length - trials.length} csak a központi naplóban (90 napig őrizzük)` : ' – a központi napló a gombbal tölthető be' }}. Az export a teljes naplót tartalmazza; törlés csak a „Napló törlése” gombbal. A main ágra csak olyan beállítás kerülhet, amely itt és a kiadás előtti tesztfelvételen nem rosszabb az előző változatnál.</p>
       <div class="scroll-x"><table class="t ss"><thead><tr><th>Beállítás</th><th>Próbák</th><th>Whisper</th><th>Böngésző</th><th>Végső</th><th>Fogászati adat</th><th>Értelmetlen Whisper</th><th>Tartalékra váltás</th><th class="hide-m">Bizonytalan: találat / lefedettség / arány</th></tr></thead>
         <tbody><tr v-for="r in summary" :key="r.k"><td class="small">{{ r.k }}</td><td>{{ r.n }}</td><td><b>{{ pctTxt(r.w) }}</b></td><td>{{ pctTxt(r.b) }}</td><td><b>{{ pctTxt(r.u) }}</b></td><td>{{ pctTxt(r.dat) }}</td><td>{{ r.garbage }}%</td><td>{{ r.fb }}</td><td class="small hide-m">{{ pctTxt(r.unc.p) }} / {{ pctTxt(r.unc.c) }} / {{ pctTxt(r.unc.share) }}</td></tr>
           <tr v-if="!summary.length"><td colspan="7" class="muted">Még nincs próba.</td></tr></tbody></table></div>

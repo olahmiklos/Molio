@@ -106,7 +106,8 @@ function bareToothOk(toks: string[], i: number, ctx: BareToothCtx): boolean {
   if ((nx && nx !== '|' && UNIT_AFTER.test(nx)) || (pv && (MONTHS.test(pv) || /^\d+$/.test(pv) || pv.startsWith('qx')))) return false
   let a = i; while (a > 0 && toks[a - 1] !== '|') a--
   let b = i; while (b < toks.length - 1 && toks[b + 1] !== '|') b++
-  if (a === i && b === i && toks[i + 1] === '|') { b = i + 2; while (b < toks.length - 1 && toks[b + 1] !== '|') b++ }
+  // B-040: a mondatvégi elválasztó után nincs több szó („25.” → ['25', '|']) – a vizsgált szakasz nem lóghat túl a szövegen
+  if (a === i && b === i && toks[i + 1] === '|' && i + 2 < toks.length) { b = i + 2; while (b < toks.length - 1 && toks[b + 1] !== '|') b++ }
   let op = false
   for (let k = a; k <= b; k++) {
     if (k === i || toks[k] === '|') continue
@@ -225,7 +226,8 @@ const SURF_STEMS: [string, Surface][] = [
   ['lingv', 'L'], ['lingu', 'L'], ['palat', 'L'], ['oralis', 'L'], ['oralisan', 'L'],
 ]
 function surfaceWord(toks: string[], i: number): { s: Surface; span: number } | null {
-  const t = toks[i]!
+  const t = toks[i]
+  if (!t) return null
   if (t === 'rago' && /^(felsz|felul)/.test(toks[i + 1] || '')) return { s: 'O', span: 2 }
   for (const [stem, s] of SURF_STEMS) if (t.startsWith(stem)) return { s, span: 1 }
   return null

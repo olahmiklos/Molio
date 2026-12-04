@@ -27,6 +27,7 @@ import NoSaidModal from '~/components/modals/NoSaidModal.vue'
 import MacroModal from '~/components/modals/MacroModal.vue'
 import PlannedSaveModal from '~/components/modals/PlannedSaveModal.vue'
 import { spokenToothAnswer } from '~/utils/v28'
+import { SERVER_FALLBACK_NOTE, SERVER_NO_TEXT_MSG } from '~/utils/v29b'
 
 const data = useDataStore()
 const tx = useTreatmentStore()
@@ -43,7 +44,9 @@ onMounted(() => { voice.detect(); dict.init() })
 function dictDone(r: DictResult) {
   if (s.value?.mode === 'status') return
   if (r.netFail) { ui.toast('A kapcsolat megszakadt – a diktálás nem készült el, mondja újra.'); return }
-  if (r.noSpeech) { ui.toast('Nem sikerült megérteni – kérjük, mondja újra.'); return }
+  if (r.noSpeech) { ui.toast(r.serverFail ? SERVER_NO_TEXT_MSG : 'Nem sikerült megérteni – kérjük, mondja újra.'); return }
+  // B-039: a Whisper-hívás elbukott, a böngésző felismerése ment tovább – rövid jelzés (a hangos fogszám-válasznál is)
+  const note = r.serverFail ? ` (${SERVER_FALLBACK_NOTE.replace(/\.$/, '').toLowerCase()})` : ''
   // v2.8 3. pont 6.: hangos válasz a fogszám-kérdésre – a rövid diktálás („huszonöt”, „25-ös”) a kérdésre adott válasz, nem új szöveg
   const q = tx.pendingToothQs[0]
   if (q && r.text.trim()) {
@@ -53,14 +56,14 @@ function dictDone(r: DictResult) {
       const at = cur.lastIndexOf(tail)
       if (at >= 0) tx.setText((cur.slice(0, at) + cur.slice(at + tail.length)).replace(/\s+$/, ''), 0)
       tx.answerTooth(q.key, n)
-      ui.toast(`Fogszám-kérdés megválaszolva hangon: ${n}`)
+      ui.toast(`Fogszám-kérdés megválaszolva hangon: ${n}${note}`)
       return
     }
   }
   tx.finishDictation(r)
   open.dict = true; open.type = true
   if (tx.toReview) { open.mats = true }
-  ui.toast(tx.toReview ? `Az eredmény elkészült – ${tx.toReview} ellenőrizendő sor vár megerősítésre` : 'Az eredmény elkészült – nézd át, majd mentsd')
+  ui.toast((tx.toReview ? `Az eredmény elkészült – ${tx.toReview} ellenőrizendő sor vár megerősítésre` : 'Az eredmény elkészült – nézd át, majd mentsd') + note)
 }
 onBeforeUnmount(() => voice.stop())
 
