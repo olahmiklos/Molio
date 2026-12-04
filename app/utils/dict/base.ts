@@ -239,7 +239,10 @@ function fokAfterTooth(t: string, hits: BaseHit[]): string {
 /* ---------- B-034: a betűnevekkel kimondott felszín („emodét”, „em ó dé” → MOD) ---------- */
 const LETTER_NAMES: [string, string][] = [['em', 'm'], ['de', 'd'], ['ve', 'v'], ['be', 'b'], ['el', 'l'], ['o', 'o'], ['i', 'i']]
 /** a betűnevek sorozatának betűi („emodet” → mod); nem betűnév-sorozat → null */
-export function spelledLetters(s: string): string | null {
+/** B-036: az ismétlődő betűk összevonása illesztés előtt („emmódét” → „emodét”, „óó” → „ó”) – nem alakonként felsorolva */
+export const collapseRepeats = (s: string) => s.replace(/([a-z])\1+/g, '$1')
+export function spelledLetters(s0: string): string | null {
+  const s = collapseRepeats(s0)
   const go = (rest: string, acc: string): string | null => {
     if (!rest) return acc
     if (rest === 't' && acc && /[odvbi]$/.test(acc)) return acc // tárgyrag: „emodét”
@@ -251,7 +254,8 @@ export function spelledLetters(s: string): string | null {
   if (!r || r.length < 2 || r.length > 5 || new Set(r).size !== r.length || !r.includes('o') || !/[md]/.test(r)) return null
   return r
 }
-const NAME_TOKEN = /^(?:em|o|de|ve|be|el|i|det|ot)$/
+const NAME_TOKEN_RE = /^(?:em|o|de|ve|be|el|i|det|ot)$/
+const NAME_TOKEN = { test: (w: string) => NAME_TOKEN_RE.test(collapseRepeats(w)) }
 const SURF_CTX = /(?:^|[^a-z])(?:fog|tejfog|tom|kompozit|felszin|tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan|[1-8][1-8](?![0-9]))/
 /** a betűnevekkel mondott felszín felszínkóddá alakítása – csak fogszám vagy tömés közelében */
 export function fixSpelledSurfaces(text: string): { text: string; hits: BaseHit[] } {

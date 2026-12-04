@@ -18,7 +18,7 @@ describe('CSV', () => {
     const csv = buildCsv([base({ opts: { ...base().opts, method: 'C', runs: 3 }, meta: meta(['első', 'második', 'első']) })])
     const [h, r] = csv.slice(1).split('\r\n').map(l => l.slice(1, -1).split('";"'))
     const col = (name: string) => r![h!.indexOf(name)]
-    expect(col('módszer')).toBe('C'); expect(col('futtatások száma')).toBe('3'); expect(col('2. futtatás szövege')).toBe('második'); expect(col('különböző szövegek')).toBe('2'); expect(col('keret pontos érték')).toMatch(/^nem/)
+    expect(col('módszer')).toBe('C (megszűnt)'); expect(col('futtatások száma')).toBe('3'); expect(col('2. futtatás szövege')).toBe('második'); expect(col('különböző szövegek')).toBe('2'); expect(col('keret pontos érték')).toMatch(/^nem/)
   })
   it('a régi (új mezők nélküli) próbák is exportálhatók', () => { expect(() => buildCsv([base()])).not.toThrow() })
 })

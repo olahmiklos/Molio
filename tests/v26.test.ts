@@ -6,7 +6,7 @@ import { buildVocab } from '../app/utils/dict/vocab'
 import { buildPrompt, contextPrompt, toothSpoken } from '../app/utils/dict/prompt'
 import { DEFAULT_STATUS_DICT, analyze } from '../app/utils/parser'
 import { defaultItems, defaultTypes } from '../app/utils/defaults'
-import { contentFilter, dataAccuracy, deviations, mergeWords, offerMute, pickText, pkgSuggestions, summarySkeleton, summaryText, uncertainWords2, usualQty, voteTexts } from '../app/utils/v26'
+import { contentFilter, dataAccuracy, deviations, mergeWords, offerMute, pickText, pkgSuggestions, summarySkeleton, summaryText, uncertainWords2, usualQty } from '../app/utils/v26'
 
 const items = defaultItems(), types = defaultTypes()
 const vocab = buildVocab({ items, types, statusDict: DEFAULT_STATUS_DICT })
@@ -46,10 +46,6 @@ describe('3. pont: összefésülés (B) és többszöri futtatás (C)', () => {
     expect(mergeWords('Tejfog jobb felső 4-es tömés.', 'Tejfog jobb felső 4-es.')).toContain('tömés')
   })
   it('B: azonos szövegnél változatlan', () => expect(mergeWords('Fog 47 szuvas.', 'Fog 47 szuvas.')).toBe('Fog 47 szuvas.'))
-  it('C: a többségi változat', () => {
-    expect(voteTexts(['Fog 36 extrakció.', 'Fókármintzhat.', 'Fog 36 extrakció.'])).toBe('Fog 36 extrakció.')
-    expect(voteTexts(['egy'])).toBe('egy')
-  })
   it('a fogászati adat pontossága', () => {
     expect(dataAccuracy('Polírpaszta öt darab. Két szuri.', 'Polírpaszta 5 darab, 2 szuri.')).toBe(1)
     expect(dataAccuracy('Fog harminchat, extrakció.', 'Fókármintzhat.')!).toBeLessThan(0.5)

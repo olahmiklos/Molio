@@ -11,6 +11,14 @@ export const archOf = (d: Dentition) =>
   d === 'primary' ? { upper: PRIMARY_UPPER, lower: PRIMARY_LOWER } : { upper: PERMANENT_UPPER, lower: PERMANENT_LOWER }
 export const allTeeth = (d: Dentition) => { const a = archOf(d); return [...a.upper, ...a.lower] }
 
+/**
+ * v2.9 4. pont (B-037): a fogszám-legördülő listák egységes sorrendje – emelkedő számsorrend (11–18, 21–28, 31–38, 41–48);
+ * ha tejfogak is vannak, azok a maradó fogak UTÁN, szintén emelkedően (51–55, 61–65, 71–75, 81–85). A fogtérkép fogív szerinti elrendezése (allTeeth, PERMANENT_*) nem változik.
+ */
+export const sortTeeth = (list: readonly number[]): number[] => [...list].sort((a, b) => (a >= 51 ? 1 : 0) - (b >= 51 ? 1 : 0) || a - b)
+/** a legördülő listák fogai (emelkedő sorrendben) */
+export const selectTeeth = (d: Dentition) => sortTeeth(allTeeth(d))
+
 export const isPermanent = (n: number) => n >= 11 && n <= 48 && n % 10 >= 1 && n % 10 <= 8 && Math.floor(n / 10) <= 4
 export const isPrimary = (n: number) => n >= 51 && n <= 85 && n % 10 >= 1 && n % 10 <= 5
 export const validTooth = (n: number) => isPermanent(n) || isPrimary(n)

@@ -1,13 +1,13 @@
 // A program verziója és a specifikáció, amely alapján készült
 declare const __MOLIO_BUILD__: { commit: string; branch: string; builtAt: string } | undefined
 
-export const APP_VERSION = '2.8.0'
-/** a verziójelzés alapja: demó v2.8 (részkiadás: v2.8b) */
-export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.8b (részkiadás)'
-/** a részkiadás rövid jelölése (v2.8b: a v2.8 gyűjtő 1., 4., 5. pontja; előtte v2.8a: 2–3. pont, B-029–B-035) */
-export const RELEASE_SHORT = 'v2.8b'
+export const APP_VERSION = '2.9.0'
+/** a verziójelzés alapja: demó v2.9 */
+export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.9'
+/** a kiadás rövid jelölése (v2.9: a v2.9 gyűjtő pontjai; előtte v2.8b, v2.8a) */
+export const RELEASE_SHORT = 'v2.9'
 /** a módosítási gyűjtő, amely alapján a részkiadás készült */
-export const COLLECTOR = 'v2.8'
+export const COLLECTOR = 'v2.9'
 export const SPEC = {
   title: 'Molio_fogorvosi_szoftver_specifikacio_v2.6',
   name: 'Molio — Fogorvosi Szoftver — Funkcionális Specifikáció',
@@ -41,7 +41,7 @@ export const BUILD_TIME_HU = `${HU_DATE(buildInfo().builtAt)} ${HU_TIME(buildInf
 export const VERSION_LINE = `Demó ${RELEASE_SHORT} – a ${COLLECTOR} módosítási gyűjtő alapján készült`
 /** rövid jelvény a láblécben és a bejelentkezési képernyőn: „v2.5 · spec 2.5 · 2026-11-26” */
 export const VERSION_BADGE = `Demó ${RELEASE_SHORT} · gyűjtő ${COLLECTOR.replace(/^v/, '')} · ${BUILD_DATE}`
-/** B-032: az exportok (labor CSV, próbanapló) verziójelölése – ugyanabból a forrásból, mint a lábléc: „demó v2.8b · gyűjtő v2.8” (a commit külön oszlopban) */
+/** B-032: az exportok (labor CSV, próbanapló) verziójelölése – ugyanabból a forrásból, mint a lábléc: „demó v2.9 · gyűjtő v2.9” (a commit külön oszlopban) */
 export const EXPORT_VERSION = `demó ${RELEASE_SHORT} · gyűjtő ${COLLECTOR}`
 /** a verzióadatok másolható, szöveges formában (hibabejelentéshez) */
 export function versionReport(dataVersion: number): string {

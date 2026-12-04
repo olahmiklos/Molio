@@ -16,7 +16,7 @@ import { recordForAppt } from '~/utils/logic'
 import { bufferFor, feeFor, itemFee, riskFor, suggestBufferFlag } from '~/utils/logic'
 import { freeSlots, overlaps, slotsList } from '~/utils/calendar'
 import { analyze } from '~/utils/parser'
-import { allTeeth, teethStr } from '~/utils/teeth'
+import { selectTeeth, teethStr } from '~/utils/teeth'
 import type { PatientDraft } from '../PatientFields.vue'
 import { DURS, NEAR_DAYS, itemFromSuggestion, lateDue, patientDayCheck, patientFuture, recalcAppt, performerOf, schedulable, scheduleRatio } from '~/utils/v22'
 import { isOverdue, URGENCY } from '~/utils/suggest'
@@ -388,7 +388,7 @@ async function save() {
         <button class="btn sm" @click="rmItem(k)">×</button>
       </div>
       <div class="row" style="margin-top:6px">
-        <select v-model="newItemTooth" class="inp auto"><option value="">fog…</option><option v-for="n in allTeeth('permanent')" :key="n" :value="n">{{ n }}</option></select>
+        <select v-model="newItemTooth" class="inp auto"><option value="">fog…</option><option v-for="n in selectTeeth('permanent')" :key="n" :value="n">{{ n }}</option></select>
         <select v-model="newItemType" class="inp auto"><option value="">művelet…</option><option v-for="t in db.types" :key="t.id" :value="t.id">{{ t.name }}</option></select>
         <button class="btn sm" @click="addItem">+ Tétel</button>
       </div>

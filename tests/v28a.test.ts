@@ -95,13 +95,13 @@ describe('B-031: a B módszer összefésülése nem keveri a szóhatár-eltéré
 
 describe('B-032: az export verziója a lábléc forrásából', () => {
   it('egyetlen forrás', () => {
-    expect(RELEASE_SHORT).toBe('v2.8b'); expect(EXPORT_VERSION).toBe('demó v2.8b · gyűjtő v2.8')
+    expect(RELEASE_SHORT).toBe('v2.9'); expect(EXPORT_VERSION).toBe('demó v2.9 · gyűjtő v2.9')
     expect(VERSION_LINE).toContain(RELEASE_SHORT); expect(VERSION_BADGE).toContain(RELEASE_SHORT)
   })
   it('a CSV-ben a demó-verzió és az új oszlop', () => {
     const t: LabTrial = { id: 'x', at: '2026-12-02T10:00:00Z', ref: '', opts: { recognizer: 'whisper', promptStyle: 'mondat', vad: true, noise: true, resample: 'uj' }, text: '', whisper: '', browser: '', used: 'whisper', fallback: false, garbage: false, reason: '', accW: null, accB: null, accUsed: null, level: 'ok', speech: 0, peak: 0, seconds: 0, version: EXPORT_VERSION, commit: 'abc1234', toothDiff: '26 → 25' }
     const csv = buildCsv([t])
-    expect(csv).toContain('"demó v2.8b · gyűjtő v2.8"'); expect(csv).toContain('"fogszám-eltérés: Whisper → böngésző"'); expect(csv).toContain('"26 → 25"')
+    expect(csv).toContain('"demó v2.9 · gyűjtő v2.9"'); expect(csv).toContain('"fogszám-eltérés: Whisper → böngésző"'); expect(csv).toContain('"26 → 25"')
   })
 })
 

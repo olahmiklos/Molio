@@ -4,7 +4,8 @@ import { CATS, type Cat, type Facts } from './dict/train'
 import { canonTokens, charRatio, CHAR_THRESHOLD, SWITCH_THRESHOLD, wordAccuracy } from './dict/quality'
 import type { LabMeta } from '~/stores/voice'
 import { ESTIMATE_LABEL, estimateNeurons } from './labCost'
-import { C_VARIANTS, isSimulated } from './v28b'
+import { methodLabel } from './v26'
+import { isSimulated } from './v28b'
 
 export interface CatStat { exp: string[]; got: string[]; ok: number; missing: number; wrong: number }
 export type CatStats = Record<Cat, CatStat>
@@ -51,6 +52,7 @@ export interface LabTrial {
   source?: 'szimuláció'
 }
 const yn = (b: boolean | undefined) => (b === undefined ? '' : b ? 'igen' : 'nem')
+/** a megszűnt C módszerek (v2.9 5. pont) – csak a régi próbanapló-bejegyzések olvashatóságához */
 const isC = (m?: string) => m === 'C' || m === 'CS' || m === 'BC'
 const sum = (l: number[]) => l.reduce((a, b) => a + b, 0)
 /** a próba becsült kerete (neuron) a felvétel hosszából: hívásonként a teljes felvétel megy a Whisperhez */
@@ -66,7 +68,7 @@ function columns(t: LabTrial): [string, unknown][] {
     ['próba-azonosító', t.id], ['forrás', isSimulated(t) ? 'szimuláció' : 'felvétel'], ['felvétel-azonosító', m?.recId], ['mérési csoport', m ? `${m.recId}${m.recAt ? ' · ' + m.recAt : ''}` : ''], ['időpont', t.at], ['demó-verzió', t.version], ['commit', t.commit], ['ág', t.branch],
     ['eszköz / op. rendszer', dev], ['böngésző', br], ['betanító szakasz', t.secNo ?? ''],
     ['felismerő', t.opts.recognizer], ['modell', m?.model], ['szakszó-szöveg', t.opts.promptStyle], ['szakszó-szöveg hossza (karakter)', m?.prompt.length], ['vad', t.opts.vad ? 'be' : 'ki'], ['zajszűrés', t.opts.noise ? 'be' : 'ki'], ['átalakítás', t.opts.resample],
-    ['módszer', t.opts.method || 'A'], ['futtatások száma', isC(t.opts.method) ? runs.length || t.opts.runs : 1], ['tartalékra váltás', t.opts.fallback === false ? 'ki' : 'be'], ['küszöb szavankénti %', Math.round(SWITCH_THRESHOLD * 100)], ['küszöb betűszintű %', Math.round(CHAR_THRESHOLD * 100)], ['tervezett kezelés', t.plan],
+    ['módszer', methodLabel(t.opts.method)], ['futtatások száma', isC(t.opts.method) ? runs.length || t.opts.runs : 1], ['tartalékra váltás', t.opts.fallback === false ? 'ki' : 'be'], ['küszöb szavankénti %', Math.round(SWITCH_THRESHOLD * 100)], ['küszöb betűszintű %', Math.round(CHAR_THRESHOLD * 100)], ['tervezett kezelés', t.plan],
     ['felolvasandó', t.ref], ['Whisper (vizsgált)', t.whisper],
   ]
   for (let i = 0; i < MAX_RUNS; i++) { const r = runs.at(i); cols.push([`${i + 1}. futtatás változat`, r?.variantName], [`${i + 1}. futtatás paraméterei`, r?.params], [`${i + 1}. futtatás szövege`, r?.text], [`${i + 1}. futtatás ms`, r?.ms], [`${i + 1}. futtatás gyorsítótárból`, r ? yn(r.cached) : '']) }
@@ -114,42 +116,6 @@ export function methodSummary(rows: LabTrial[]): MethodRow[] {
   const a = out.find(r => r.method === 'A')?.ms.mean ?? null
   const best = Math.max(...out.map(r => r.data.mean ?? -1))
   out.forEach(r => { r.bestData = r.data.mean !== null && r.data.mean === best; if (a && r.ms.mean !== null) { r.msVsA = Math.round(r.ms.mean / a * 100) / 100; r.msOk = r.msVsA <= 1.5 } })
-  const order = ['A', 'B', 'C', 'CS', 'BC']
+  const order = ['A', 'B', 'C', 'CS', 'BC'] // a megszűnt C-k a régi próbák miatt maradnak a sorrendben
   return out.sort((x, y) => order.indexOf(x.method) - order.indexOf(y.method))
-}
-
-/* ---------- v2.8 1. pont: változatonkénti eredmény (a C futtatásai önmagukban) ---------- */
-export interface VariantRow { id: string; name: string; n: number; acc: Stat; data: Stat; ms: Stat; distinctShare: number | null; better: boolean }
-/** „egyértelműen jobb”: legalább ennyi mérés, és a fogászati adat % átlaga legalább ennyi ponttal nagyobb az 1. (jelenlegi) változaténál, a pontosság nem rosszabb */
-export const BETTER_MIN_N = 3, BETTER_MIN_GAIN = 10
-/**
- * a C-futtatások változatonként: melyik változat önmagában milyen pontosságot (szó %) és fogászati adat %-ot ad a felolvasott szöveghez képest.
- * Csak a felolvasott szöveggel rendelkező, valódi (nem szimulált) próbák és a változattal jelölt futtatások számítanak.
- * A „jobb” jelzés csak tájékoztat: az A alapbeállítását a program NEM állítja át (felhasználói döntés 2026-12-04).
- */
-export function variantSummary(rows: LabTrial[], factsOf: (text: string) => Facts): VariantRow[] {
-  const g = new Map<string, { name: string; acc: number[]; data: number[]; ms: number[]; texts: Set<string>; first: number }>()
-  for (const t of rows) {
-    if (isSimulated(t) || !t.ref?.trim()) continue
-    const runs = t.meta?.runs || []
-    if (!runs.some(r => r.variant)) continue
-    const refF = factsOf(t.ref), base = runs.find(r => r.variant === 'alap')?.text.trim()
-    for (const r of runs) {
-      if (!r.variant || !r.text.trim()) continue
-      const e = g.get(r.variant) || { name: r.variantName || r.variant, acc: [], data: [], ms: [], texts: new Set<string>(), first: 0 }
-      e.acc.push(Math.round(wordAccuracy(t.ref, r.text).ratio * 100))
-      const cs = catStats(refF, factsOf(r.text)); if (cs.pct !== null) e.data.push(cs.pct)
-      e.ms.push(r.ms)
-      if (r.variant !== 'alap' && base !== undefined) { e.first++; if (canonTokens(r.text).join(' ') !== canonTokens(base).join(' ')) e.texts.add(t.id) }
-      g.set(r.variant, e)
-    }
-  }
-  const order = C_VARIANTS.map(v => v.id as string)
-  const out: VariantRow[] = [...g.entries()].map(([id, e]) => ({ id, name: e.name, n: e.acc.length, acc: stat(e.acc), data: stat(e.data), ms: stat(e.ms), distinctShare: id === 'alap' || !e.first ? null : Math.round(e.texts.size / e.first * 100), better: false }))
-  const b = out.find(r => r.id === 'alap')
-  out.forEach(r => {
-    if (!b || r.id === 'alap' || r.n < BETTER_MIN_N || r.data.mean === null || b.data.mean === null) return
-    r.better = r.data.mean >= b.data.mean + BETTER_MIN_GAIN && (r.acc.mean ?? 0) >= (b.acc.mean ?? 0)
-  })
-  return out.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id))
 }

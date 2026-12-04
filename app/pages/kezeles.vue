@@ -11,7 +11,7 @@ import type { Surface } from '~/utils/types'
 import { recordForAppt, typeNames } from '~/utils/logic'
 import { URGENCY } from '~/utils/suggest'
 import { DICTATION_LIMIT_S } from '~/utils/meta'
-import { allTeeth } from '~/utils/teeth'
+import { selectTeeth } from '~/utils/teeth'
 import { surfaceStr, teethStr, toothLabel } from '~/utils/teeth'
 import { ATT_ACCEPT, DOC_TYPES, STATUS_STYLE } from '~/utils/defaults'
 import AttachmentViewer from '~/components/modals/AttachmentViewer.vue'
@@ -121,7 +121,7 @@ const marks = computed(() => {
 const tname = (id: string) => db.value.types.find(x => x.id === id)?.name || id
 const addTooth = ref<number | ''>(''), addType = ref('')
 const sugTooth = ref<number | ''>(''), sugType = ref('')
-const teethList = computed(() => allTeeth(p.value?.dentition || 'permanent'))
+const teethList = computed(() => selectTeeth(p.value?.dentition || 'permanent'))
 function addItem() {
   if (!addType.value) return
   const bound = db.value.types.find(x => x.id === addType.value)?.toothBound

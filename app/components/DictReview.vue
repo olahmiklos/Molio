@@ -6,7 +6,7 @@
 import { useTreatmentStore } from '~/stores/treatment'
 import { useDataStore } from '~/stores/data'
 import { DEV_TOOLS } from '~/utils/meta'
-import { allTeeth } from '~/utils/teeth'
+import { selectTeeth } from '~/utils/teeth'
 const DevDiag = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DevDiag.vue')) : null
 const tx = useTreatmentStore()
 const data = useDataStore()
@@ -16,7 +16,7 @@ const done = (k: string) => s.value.resolved[k]
 const ai = computed(() => s.value.ai)
 const shown = computed(() => tx.pendingFlags)
 const learned = computed(() => tx.learnedApplied.filter(l => l.risky && l.first))
-const teeth = computed(() => allTeeth(tx.patient?.dentition || 'permanent'))
+const teeth = computed(() => selectTeeth(tx.patient?.dentition || 'permanent'))
 const omitted = computed(() => tx.macroHits.flatMap(h => h.lines.map((l, i) => ({ h, l, i })).filter(x => tx.lineOmitted(x.h, x.i))))
 const interp = computed(() => ({ tanultSzabalyok: tx.learnedApplied.map(l => ({ fajta: l.interp ? 'értelmezési' : 'szó', mit: l.rule.from, mire: l.rule.to, kategoria: l.rule.cat, lefutott: l.rule.uses || 0, elsoAlkalmazas: l.first })), visszavonva: s.value.undoRules, szabaly: tx.doneItems.map(i => ({ fog: i.tooth, muvelet: i.typeId })), anyagok: tx.rows.filter(r => r.checked).map(r => ({ anyag: r.id, db: r.qty, allapot: r.st })), ai: ai.value.state === 'done' ? { tetelek: ai.value.items, anyagok: ai.value.materials, modell: ai.value.model } : ai.value.state, jelzesek: tx.flags.map(f => f.key), rovidites: tx.macroHits.map(h => ({ nev: h.name, fogak: h.teeth })) }))
 const typeName = (id: string) => data.db.types.find(t => t.id === id)?.name || id
