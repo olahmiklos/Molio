@@ -2,10 +2,10 @@
 declare const __MOLIO_BUILD__: { commit: string; branch: string; builtAt: string } | undefined
 
 export const APP_VERSION = '2.8.0'
-/** a verziójelzés alapja: demó v2.8 (részkiadás: v2.8a) */
-export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.8a (részkiadás)'
-/** a részkiadás rövid jelölése (v2.8a: a v2.8 gyűjtő 2–3. pontja, B-029–B-035) */
-export const RELEASE_SHORT = 'v2.8a'
+/** a verziójelzés alapja: demó v2.8 (részkiadás: v2.8b) */
+export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.8b (részkiadás)'
+/** a részkiadás rövid jelölése (v2.8b: a v2.8 gyűjtő 1., 4., 5. pontja; előtte v2.8a: 2–3. pont, B-029–B-035) */
+export const RELEASE_SHORT = 'v2.8b'
 /** a módosítási gyűjtő, amely alapján a részkiadás készült */
 export const COLLECTOR = 'v2.8'
 export const SPEC = {
@@ -38,10 +38,10 @@ export const BUILD_DATE = ISO_DAY(buildInfo().builtAt)
 export const BUILD_DATE_HU = HU_DATE(buildInfo().builtAt)
 export const BUILD_TIME_HU = `${HU_DATE(buildInfo().builtAt)} ${HU_TIME(buildInfo().builtAt)}`
 /** a felületi verziójelzés: „Demó v2.5 – a specifikáció v2.5 alapján készült” (a build dátumával együtt jelenik meg) */
-export const VERSION_LINE = `Demó ${RELEASE_SHORT} (részkiadás) – a ${COLLECTOR} módosítási gyűjtő (2–3. pont) és a B-029–B-035 javítása alapján`
+export const VERSION_LINE = `Demó ${RELEASE_SHORT} – a ${COLLECTOR} módosítási gyűjtő alapján készült`
 /** rövid jelvény a láblécben és a bejelentkezési képernyőn: „v2.5 · spec 2.5 · 2026-11-26” */
 export const VERSION_BADGE = `Demó ${RELEASE_SHORT} · gyűjtő ${COLLECTOR.replace(/^v/, '')} · ${BUILD_DATE}`
-/** B-032: az exportok (labor CSV, próbanapló) verziójelölése – ugyanabból a forrásból, mint a lábléc: „demó v2.8a · gyűjtő v2.8” (a commit külön oszlopban) */
+/** B-032: az exportok (labor CSV, próbanapló) verziójelölése – ugyanabból a forrásból, mint a lábléc: „demó v2.8b · gyűjtő v2.8” (a commit külön oszlopban) */
 export const EXPORT_VERSION = `demó ${RELEASE_SHORT} · gyűjtő ${COLLECTOR}`
 /** a verzióadatok másolható, szöveges formában (hibabejelentéshez) */
 export function versionReport(dataVersion: number): string {

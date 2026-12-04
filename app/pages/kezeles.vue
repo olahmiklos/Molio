@@ -330,9 +330,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <details class="grp th-tetel" :class="{ flag: !tx.items.length }" :open="open.type" @toggle="open.type = ($event.target as HTMLDetailsElement).open">
         <summary><span class="gi" style="background:var(--blue)"><AppIcon name="clipboard" :size="18" /></span><span class="gt">Kezelési tételek</span><span class="gs">{{ tx.items.length ? `${tx.items.length} tétel` : 'nincs kiválasztva' }} · {{ fmtFt(tx.fee) }}</span><span class="chev">▾</span></summary>
         <div class="gb">
-          <div class="row">
-            <span v-for="t in db.types" :key="t.id" class="chip" :class="{ on: s.types.includes(t.id) }" @click="tx.toggleType(t.id)">{{ t.name }}</span>
-          </div>
+          <!-- v2.8 4. pont: a felső művelet-gombsor kikerült (nem volt hatása); a tétel diktálással vagy a „Tétel hozzáadása kezelés közben” sorral kerül be, a kezelés típusa az időpontból / a tervezett tételekből jön -->
           <div v-if="planCards.length" class="plan-cards" data-test="terv-kartyak">
             <div v-for="i in planCards" :key="i.key" class="plan-card" :class="'pc-' + i.state" data-test="terv-kartya">
               <div class="pc-head">

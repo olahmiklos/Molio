@@ -7,7 +7,8 @@ import { defineStore } from 'pinia'
 import { DICTATION_LIMIT_S, DEV_TOOLS } from '~/utils/meta'
 import { levelState, levelsDb, prepareAudio, summaryLevel, startCapture, toWav, type AudioStats, type Capture, type LevelState, type ResampleMode } from '~/utils/dict/audio'
 import { abbreviateUnits } from '~/utils/dict/quality'
-import { clampRuns, decideText, isMultiRun, type MergeMethod } from '~/utils/v26'
+import { decideText, isMultiRun, type MergeMethod } from '~/utils/v26'
+import { cRunPlan, paramsText, type CRunParams } from '~/utils/v28b'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { useDictStore } from './dict'
 import { useDataStore } from './data'
@@ -37,7 +38,7 @@ export interface DictResult {
   meta?: LabMeta
 }
 /** egy Whisper-futtatás: szöveg, válaszidő (a kliens és a Worker szerint), a hívás azonosítója, gyorsítótárból jött-e */
-export interface RunInfo { text: string; ms: number; workerMs: number | null; call: string; cached: boolean }
+export interface RunInfo { text: string; ms: number; workerMs: number | null; call: string; cached: boolean; /** v2.8 1. pont: a C-változat azonosítója, neve és a használt paraméterek */ variant?: string; variantName?: string; params?: string }
 export interface LabMeta {
   /** a felvétel ujjlenyomata (a nyers hang SHA-256-ja, 12 jegy) és időpontja – az újrafuttatások ugyanazt kapják */
   recId: string; recAt: string
@@ -49,7 +50,7 @@ export interface LabMeta {
   levels: { speechDb: number | null; noiseDb: number | null; clipPct: number }
 }
 /** a próbabeállítások (v2.4 12. pont D: a Diktálás-laborban kapcsolhatók; a main ágon rögzítettek) */
-export interface DictOpts { noise: boolean; resample: ResampleMode; promptStyle: PromptStyle; vad: boolean; recognizer: 'whisper' | 'browser'; /** v2.6 3. pont: a két felismerő szövegének kezelése (A: jobbik, B: összefésülés, C: többszöri futtatás) – a laborban választható */ method?: MergeMethod; runs?: number; /** v2.7 1. pont: tartalékra váltás (alapból be; a laborban a méréshez alapból ki) */ fallback?: boolean }
+export interface DictOpts { noise: boolean; resample: ResampleMode; promptStyle: PromptStyle; vad: boolean; recognizer: 'whisper' | 'browser'; /** v2.6 3. pont: a két felismerő szövegének kezelése (A: jobbik, B: összefésülés, C: többszöri futtatás) – a laborban választható */ method?: MergeMethod; runs?: number; /** v2.7 1. pont: tartalékra váltás (alapból be; a laborban a méréshez alapból ki) */ fallback?: boolean; /** v2.8 1. pont: a laborban bekapcsolt C-változatok (azonosítók; hiányában mind) */ variants?: string[] }
 export interface StartCtx { prompt: (style?: PromptStyle) => string; onDone?: (r: DictResult) => void; opts?: Partial<DictOpts> }
 /** a fejlesztői diagnosztika (v2.4 4. és 12. pont D): hang, felismerők, döntések – a teszt ágon jelenik meg */
 export interface DictDiag {
@@ -309,11 +310,17 @@ export const useVoiceStore = defineStore('voice', () => {
       const ac = new AbortController(), to = setTimeout(() => ac.abort(), WORKER_TIMEOUT)
       try {
         const tc = Date.now()
-        const r = await fetch('/api/diktalas/atiras', { method: 'POST', cache: 'no-store', body: wav as unknown as BodyInit, signal: ac.signal, headers: { 'content-type': 'audio/wav', 'x-molio-prompt': encodeURIComponent(prompt), 'x-molio-device': dict.s.deviceId, 'x-molio-vad': opts.vad ? '1' : '0' } })
+        // v2.8 1. pont: a C módszer futtatásai a változatok rögzített sorrendjében, eltérő beállítással; az 1. futtatás a jelenlegi beállítás
+        const multiRun = isMultiRun(opts.method)
+        const plan: CRunParams[] = multiRun ? cRunPlan(opts.runs, { vad: opts.vad, prompt }, opts.variants) : []
+        const hdr = (p: CRunParams | undefined): Record<string, string> => ({ 'content-type': 'audio/wav', 'x-molio-prompt': encodeURIComponent(p ? p.prompt : prompt), 'x-molio-device': dict.s.deviceId, 'x-molio-vad': (p ? p.vad : opts.vad) ? '1' : '0',
+          ...(p?.beam ? { 'x-molio-beam': String(p.beam) } : {}), ...(p?.prefix ? { 'x-molio-prefix': encodeURIComponent(p.prefix) } : {}), ...(p ? { 'x-molio-variant': encodeURIComponent(p.name) } : {}) })
+        const tag = (p: CRunParams | undefined) => (p ? { variant: p.id, variantName: p.name, params: paramsText(p) } : {})
+        const r = await fetch('/api/diktalas/atiras', { method: 'POST', cache: 'no-store', body: wav as unknown as BodyInit, signal: ac.signal, headers: hdr(plan[0]) })
         type WResp = { ok?: boolean; text?: string; limited?: boolean; model?: string; error?: string; diag?: DictDiag['worker']; call?: string; neurons?: number; neuronsExact?: boolean }
         const j = await r.json().catch(() => null) as WResp | null
-        const runInfo = (resp: Response, jj: WResp | null, t: number, txt: string): RunInfo => ({ text: txt, ms: Date.now() - t, workerMs: jj?.diag?.ms ?? null, call: jj?.call || '', cached: resp.headers.get('cf-cache-status') === 'HIT' })
-        const firstInfo = runInfo(r, j, tc, (j?.text || '').trim())
+        const runInfo = (resp: Response, jj: WResp | null, t: number, txt: string, p?: CRunParams): RunInfo => ({ text: txt, ms: Date.now() - t, workerMs: jj?.diag?.ms ?? null, call: jj?.call || '', cached: resp.headers.get('cf-cache-status') === 'HIT', ...tag(p) })
+        const firstInfo = runInfo(r, j, tc, (j?.text || '').trim(), plan[0])
         d.worker = j?.diag
         if (!r.ok || !j?.ok) return fallbackResult(seconds, d, `a Worker hibát adott: ${j?.error || r.status}${j?.limited ? ' (kéréskorlát)' : ''}`)
         whisperOk.value = true; canRetry.value = false
@@ -325,16 +332,15 @@ export const useVoiceStore = defineStore('voice', () => {
         const runs = [first]
         const infos: RunInfo[] = [firstInfo]
         let neurons = j.neurons ?? 0
-        if (isMultiRun(method)) {
-          const n = clampRuns(opts.runs)
-          for (let k = 1; k < n; k++) {
-            const t2 = Date.now()
+        if (multiRun) {
+          for (let k = 1; k < plan.length; k++) {
+            const t2 = Date.now(), pk = plan[k]!
             try {
-              const r2 = await fetch('/api/diktalas/atiras', { method: 'POST', cache: 'no-store', body: wav as unknown as BodyInit, headers: { 'content-type': 'audio/wav', 'x-molio-prompt': encodeURIComponent(prompt), 'x-molio-device': dict.s.deviceId, 'x-molio-vad': opts.vad ? '1' : '0' } })
+              const r2 = await fetch('/api/diktalas/atiras', { method: 'POST', cache: 'no-store', body: wav as unknown as BodyInit, headers: hdr(pk) })
               const j2 = await r2.json().catch(() => null) as WResp | null
               const tx2 = r2.ok && j2?.ok ? (j2.text || '').trim() : ''
-              runs.push(tx2); infos.push(runInfo(r2, j2, t2, tx2)); neurons += j2?.neurons ?? 0
-            } catch { runs.push(''); infos.push({ text: '', ms: Date.now() - t2, workerMs: null, call: '', cached: false }) /* a sikertelen futtatás üresként látszik a naplóban */ }
+              runs.push(tx2); infos.push(runInfo(r2, j2, t2, tx2, pk)); neurons += j2?.neurons ?? 0
+            } catch { runs.push(''); infos.push({ text: '', ms: Date.now() - t2, workerMs: null, call: '', cached: false, ...tag(pk) }) /* a sikertelen futtatás üresként látszik a naplóban */ }
           }
           d.runs = runs
         }

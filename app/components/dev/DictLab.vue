@@ -13,7 +13,7 @@ import { useUiStore } from '~/stores/ui'
 import { useVoiceStore, type DictOpts, type DictResult, type DictDiag } from '~/stores/voice'
 import { TRAIN_SECTIONS, facts, wrongTerms } from '~/utils/dict/train'
 import { buildVocab } from '~/utils/dict/vocab'
-import { buildCsv, catStats, methodSummary, trialDay, trialNeurons, type LabTrial } from '~/utils/labExport'
+import { buildCsv, catStats, methodSummary, trialDay, trialNeurons, variantSummary, BETTER_MIN_GAIN, BETTER_MIN_N, type LabTrial } from '~/utils/labExport'
 import { dailyDiff, ESTIMATE_LABEL, PRICING_CHECKED, PRICING_SOURCE, WHISPER_NEURONS_PER_MIN } from '~/utils/labCost'
 import { PROMPT_STYLES, type PromptStyle } from '~/utils/dict/prompt'
 import { canonTokens, charAccuracy, charRatio, overlapRatio, uncertaintyStats, whisperVerdict, wordAccuracy, wordDiff } from '~/utils/dict/quality'
@@ -23,7 +23,11 @@ import { applyBase, fixQuadrantWords, splitFogNumber } from '~/utils/dict/base'
 import { toothConflicts, toothDiffText, type ToothConflict } from '~/utils/v28'
 import { norm } from '~/utils/dates'
 import { shortUA } from '~/utils/visit'
-import { buildInfo, EXPORT_VERSION } from '~/utils/meta'
+import { buildInfo, EXPORT_VERSION, DEV_TOOLS } from '~/utils/meta'
+import { C_VARIANTS, isSimulated, simulate, SIM_SOURCE, type SimMethod } from '~/utils/v28b'
+import { preprocess } from '~/utils/dict/pipeline'
+import { analyzeStatus } from '~/utils/parser'
+import { CATS } from '~/utils/dict/train'
 import { scrub } from '~/stores/dict'
 import DevDiag from './DevDiag.vue'
 
@@ -38,19 +42,31 @@ const mode = ref<'sec' | 'own' | 'free'>('sec')
 const secId = ref(TRAIN_SECTIONS[0]!.id)
 const own = ref('')
 const refText = computed(() => (mode.value === 'sec' ? TRAIN_SECTIONS.find(s => s.id === secId.value)!.text : mode.value === 'own' ? own.value : ''))
-const o = reactive<DictOpts>({ noise: dict.s.prefs.noise, resample: 'uj', promptStyle: 'mondat', vad: true, recognizer: 'whisper', method: 'A', runs: C_RUNS_DEFAULT, fallback: false })
+const o = reactive<DictOpts>({ noise: dict.s.prefs.noise, resample: 'uj', promptStyle: 'mondat', vad: true, recognizer: 'whisper', method: 'A', runs: C_RUNS_DEFAULT, fallback: false, variants: C_VARIANTS.map(v => v.id) })
+/* ---------- v2.8 1. pont: a C futtatásainak változatai – a lista egy helyen (utils/v28b.ts: C_VARIANTS), itt a 2–5. egyenként kikapcsolható ---------- */
+const VAR_KEY = 'molio.labor.cValtozatok'
+onMounted(() => { try { const v = JSON.parse(localStorage.getItem(VAR_KEY) || 'null'); if (Array.isArray(v)) o.variants = C_VARIANTS.map(x => x.id).filter(id => id === 'alap' || v.includes(id)) } catch { /* alapértelmezés: mind */ } })
+function toggleVariant(id: string) {
+  if (id === 'alap') return
+  const cur = new Set(o.variants || [])
+  if (cur.has(id)) cur.delete(id); else cur.add(id)
+  o.variants = C_VARIANTS.map(x => x.id).filter(x => x === 'alap' || cur.has(x))
+  try { localStorage.setItem(VAR_KEY, JSON.stringify(o.variants)) } catch { /* nem kritikus */ }
+}
+const activeVariants = computed(() => C_VARIANTS.filter(v => v.id === 'alap' || (o.variants || []).includes(v.id)))
 /** v2.6 2. pont 5.: kitalált „tervezett kezelés” a szakszó-szöveg alkalmi részének kiméréséhez */
 const planType = ref(''), planTooth = ref<number | null>(null)
 const promptFn = (st?: PromptStyle) => tx.promptText(st, planType.value ? { types: [planType.value], teeth: planTooth.value ? [planTooth.value] : [] } : undefined)
 const cur = ref('')
 
 /** egy labor-próba: a v2.7 3. pont szerinti exportmezők (LabTrial) + a képernyő mezői */
-interface Trial extends LabTrial { opts: DictOpts; runs?: string[]; unc: string[]; uncStats: ReturnType<typeof uncertaintyStats> | null; rerun: boolean; segments: boolean; /** v2.8 3. pont: a fogszám-eltérések (a laborban ugyanaz a kérdés jelenik meg) */ toothQ?: ToothConflict[]; toothPick?: Record<string, number> }
+interface Trial extends LabTrial { opts: DictOpts; /** v2.8 5. pont: a szimuláció futtatásakori eredmény (Átvitel kezelésbe) */ sim?: DictResult; runs?: string[]; unc: string[]; uncStats: ReturnType<typeof uncertaintyStats> | null; rerun: boolean; segments: boolean; /** v2.8 3. pont: a fogszám-eltérések (a laborban ugyanaz a kérdés jelenik meg) */ toothQ?: ToothConflict[]; toothPick?: Record<string, number> }
 const trials = ref<Trial[]>([])
 const last = computed(() => trials.value[0] || null)
 
-function toTrial(r: DictResult, d: DictDiag | null, rerun: boolean): Trial {
-  const ref0 = refText.value.trim()
+/** ov: a szimulátor saját elvárt szövege, szakasza és beállításai (5. pont) */
+function toTrial(r: DictResult, d: DictDiag | null, rerun: boolean, ov?: { ref: string; secNo: number | null; opts: DictOpts }): Trial {
+  const ref0 = (ov ? ov.ref : refText.value).trim()
   const w = r.whisper ?? (r.recognizer === 'whisper' ? r.text : '')
   const b = r.browserFinal || r.live || ''
   const acc = (h: string) => (ref0 && h.trim() ? Math.round(wordAccuracy(ref0, h).ratio * 100) : null)
@@ -65,13 +81,13 @@ function toTrial(r: DictResult, d: DictDiag | null, rerun: boolean): Trial {
   const vd = w ? whisperVerdict(w, b, r.seconds) : null
   const pc = (x: number | null) => (x === null ? null : Math.round(x * 100))
   const ch = (h: string | undefined) => (ref0 && h?.trim() ? (() => { const x = charAccuracy(ref0, h); return x === null ? null : Math.round(x * 100) })() : null)
-  return { id: Math.random().toString(36).slice(2, 9), at: new Date().toISOString(), ref: ref0, opts: { ...(d?.opts || o) }, text: r.text, whisper: w, browser: b, used: r.recognizer, fallback: r.fallback, reason: d?.fallbackReason || '', accW: acc(w), accB: acc(b), accUsed: acc(r.text),
+  return { id: Math.random().toString(36).slice(2, 9), at: new Date().toISOString(), ref: ref0, opts: { ...(ov?.opts || d?.opts || o) }, text: r.text, whisper: w, browser: b, used: r.recognizer, fallback: r.fallback, reason: d?.fallbackReason || '', accW: acc(w), accB: acc(b), accUsed: acc(r.text),
     garbage: !!w && !whisperVerdict(w, b, r.seconds).usable, level: d?.audio?.level || 'ok', speech: d?.audio?.speechRatio ?? 0, peak: d?.audio?.peak ?? 0, seconds: r.seconds, unc, uncStats: ref0 && w ? uncertaintyStats(ref0, w, unc) : null, rerun, segments: !!d?.worker?.segments,
     dataUsed: ref0 && r.text.trim() ? (() => { const x = dataAccuracy(ref0, r.text); return x === null ? null : Math.round(x * 100) })() : null, plan: planType.value ? `${planType.value}${planTooth.value ? ' ' + planTooth.value : ''}` : '', pick: r.pick || d?.pick || '',
     methodOut: r.methodOut ?? '', accMethod: r.methodOut !== undefined ? acc(r.methodOut) : null, dataMethod: ref0 && r.methodOut?.trim() ? (() => { const x = dataAccuracy(ref0, r.methodOut!); return x === null ? null : Math.round(x * 100) })() : null,
     runs: r.runs || [], wouldFallback: !!r.wouldFallback, overridden: !!r.overridden,
     chW: ch(w), chB: ch(b), chMethod: ch(r.methodOut), chUsed: ch(r.text), split: splitHits, toothDiff: toothDiffText(td), toothQ: td.conflicts, toothPick: {}, toothAns: '',
-    secNo: mode.value === 'sec' ? TRAIN_SECTIONS.findIndex(s => s.id === secId.value) + 1 : null, normalized: applyBase(norm(r.text)).text, garbageWhy: vd && !vd.usable ? vd.reason : '', fromBrowser: r.fromBrowser ?? null,
+    secNo: ov ? ov.secNo : mode.value === 'sec' ? TRAIN_SECTIONS.findIndex(s => s.id === secId.value) + 1 : null, normalized: applyBase(norm(r.text)).text, garbageWhy: vd && !vd.usable ? vd.reason : '', fromBrowser: r.fromBrowser ?? null,
     agreeWord: w && b ? pc(overlapRatio(w, b)) : null, agreeChar: w && b ? pc(charRatio(w, b)) : null,
     wrongWords: ref0 && r.text.trim() ? wrongTerms(ref0, r.text).map(x => `${x.said} → ${x.heard}`) : [],
     cats: csU?.byCat, catPct: csU?.pct ?? null, catPctMethod: csM?.pct ?? null,
@@ -96,6 +112,8 @@ const optTxt = (x: DictOpts) => `${x.recognizer} · ${PROMPT_STYLES[x.promptStyl
 const central = ref<(Trial & { key?: string })[]>([])
 const loading = ref(false)
 async function saveTrial(t: Trial) {
+  // v2.8 5. pont: a szimuláció nem hív Workert (a próbanaplóba csak helyben, ebben a munkamenetben kerül, onnan az exportba)
+  if (isSimulated(t)) return
   try {
     await fetch('/api/diktalas/proba', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...t, ref: scrub(t.ref), text: scrub(t.text), whisper: scrub(t.whisper), browser: scrub(t.browser), methodOut: scrub(t.methodOut || ''), runs: (t.runs || []).map(scrub), device: shortUA(navigator.userAgent), branch: buildInfo().branch, commit: buildInfo().short }) })
   } catch { /* a próbanapló hibája nem zavarja a labort */ }
@@ -104,17 +122,20 @@ async function load() {
   loading.value = true
   try { const r = await fetch('/api/diktalas/proba'); const j = await r.json() as { trials?: Trial[] }; central.value = (j.trials || []).filter(x => x && x.opts) } catch { ui.toast('A próbanapló nem érhető el (KV-kötés a teszt ágon?)') } finally { loading.value = false }
 }
-const all = computed(() => (central.value.length ? central.value : trials.value))
+/** a központi napló mellett a munkamenet szimulált próbái is látszanak (a szimuláció nem kerül a központi naplóba) */
+const all = computed(() => (central.value.length ? [...trials.value.filter(isSimulated), ...central.value] : trials.value))
+/** v2.8 5. pont 6.: az összesítő átlagaiba csak a valódi (felvételes) próbák számítanak */
+const real = computed(() => all.value.filter(t => !isSimulated(t)))
 const summary = computed(() => {
   const g = new Map<string, Trial[]>()
-  all.value.forEach(t => { const k = optTxt(t.opts); g.set(k, [...(g.get(k) || []), t]) })
+  real.value.forEach(t => { const k = optTxt(t.opts); g.set(k, [...(g.get(k) || []), t]) })
   const avg = (l: (number | null)[]) => { const v = l.filter((x): x is number => x !== null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null }
   return [...g.entries()].map(([k, l]) => ({ k, n: l.length, w: avg(l.map(t => t.accW)), b: avg(l.map(t => t.accB)), u: avg(l.map(t => t.accUsed)), dat: avg(l.map(t => t.dataUsed ?? null)), garbage: Math.round(l.filter(t => t.garbage).length / l.length * 100), fb: l.filter(t => t.fallback).length,
     unc: (() => { const s = l.map(t => t.uncStats).filter((x): x is NonNullable<typeof x> => !!x); const p = s.map(x => x.precision).filter((x): x is number => x !== null), c = s.map(x => x.coverage).filter((x): x is number => x !== null); return { p: p.length ? Math.round(p.reduce((a, b) => a + b, 0) / p.length * 100) : null, c: c.length ? Math.round(c.reduce((a, b) => a + b, 0) / c.length * 100) : null, share: s.length ? Math.round(s.reduce((a, x) => a + x.share, 0) / s.length * 100) : null } })() })).sort((a, b) => (b.w ?? -1) - (a.w ?? -1))
 })
 const topWrong = computed(() => {
   const m = new Map<string, number>()
-  all.value.forEach(t => { if (!t.ref) return; wordDiff(t.ref, t.whisper).filter(d => !d.ok).forEach(d => m.set(d.word, (m.get(d.word) || 0) + 1)) })
+  real.value.forEach(t => { if (!t.ref) return; wordDiff(t.ref, t.whisper).filter(d => !d.ok).forEach(d => m.set(d.word, (m.get(d.word) || 0) + 1)) })
   return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15)
 })
 function exportData(kind: 'csv' | 'json') {
@@ -125,13 +146,15 @@ function exportData(kind: 'csv' | 'json') {
 }
 /** v2.7 3. pont: módszerenkénti összesítő (átlag ± szórás), a v2.6 3. pont döntési feltételeivel */
 const methodRows = computed(() => methodSummary(all.value))
+/** v2.8 1. pont: változatonkénti eredmény (a C futtatásai önmagukban); a „jobb” jelzés csak tájékoztat, az A alapbeállítása nem változik */
+const variantRows = computed(() => { const ctx = labCtx(); return variantSummary(all.value, t => facts(t, ctx)) })
 /** napi összevetés (kézi bevitel): a Cloudflare felületén látott napi neuron-összeg és a becsült napi összeg; a böngészőben őrzött */
 const CMP_KEY = 'molio.labor.napiOsszevetes'
 const todayStr = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Budapest' }).format(new Date())
 const cmpDay = ref(todayStr), cmpCf = ref<number | null>(null)
 const cmpSaved = ref<{ day: string; cf: number; est: number }[]>([])
 onMounted(() => { try { cmpSaved.value = JSON.parse(localStorage.getItem(CMP_KEY) || '[]') } catch { cmpSaved.value = [] } })
-const estFor = (day: string) => Math.round(all.value.filter(t => trialDay(t) === day).reduce((a, t) => a + (trialNeurons(t) ?? 0), 0) * 10) / 10
+const estFor = (day: string) => Math.round(real.value.filter(t => trialDay(t) === day).reduce((a, t) => a + (trialNeurons(t) ?? 0), 0) * 10) / 10
 const cmpEst = computed(() => estFor(cmpDay.value))
 const cmpD = computed(() => dailyDiff(cmpEst.value, Number(cmpCf.value) || 0))
 const cmpHist = computed(() => cmpSaved.value.slice(0, 7))
@@ -143,11 +166,11 @@ function saveCmp() {
 }
 const ms = (x: { mean: number | null; sd: number | null }, unit = '') => (x.mean === null ? '–' : `${x.mean}${unit} ± ${x.sd}`)
 /* a labor javaslatai a betanítás mintájára jóváhagyhatók (nem lesznek automatikusan tanult szabályok) */
-const props2 = computed(() => (last.value?.ref && last.value.whisper ? correctionPairs(last.value.whisper, last.value.ref).filter(([a, b]) => canonTokens(a).join() !== canonTokens(b).join()) : []))
-function approve(a: string, b: string) { dict.addPersonal(a, b, 'betanitas', 'whisper'); ui.toast(`Javítás jóváhagyva: „${a}” → „${b}”`) }
+const props2 = computed(() => (last.value?.ref && last.value.whisper && !isSimulated(last.value) ? correctionPairs(last.value.whisper, last.value.ref).filter(([a, b]) => canonTokens(a).join() !== canonTokens(b).join()) : []))
+function approve(a: string, b: string) { if (last.value && isSimulated(last.value)) return; dict.addPersonal(a, b, 'betanitas', 'whisper'); ui.toast(`Javítás jóváhagyva: „${a}” → „${b}”`) }
 /** v2.8 2. pont: a szóhatár-javítás jóváhagyása – személyes szabályként megmarad (v2.4 6. pont) */
 const splitProps = computed(() => {
-  const t = last.value; if (!t?.text) return [] as [string, string][]
+  const t = last.value; if (!t?.text || isSimulated(t)) return [] as [string, string][]
   const sp = splitFogNumber(norm(t.text)), qd = fixQuadrantWords(sp.text)
   return [...sp.hits.filter(h => !h.unsure), ...qd.hits].map(h => [h.from, h.to] as [string, string])
 })
@@ -155,7 +178,49 @@ const splitProps = computed(() => {
 function labAnswer(t: Trial, c: ToothConflict, n: number) {
   t.toothPick = { ...(t.toothPick || {}), [c.key]: n }
   t.toothAns = (t.toothQ || []).map(x => (t.toothPick![x.key] ? `${x.whisper} / ${x.browser} → ${t.toothPick![x.key]}` : '')).filter(Boolean).join(' | ')
+  // v2.8 5. pont 7.: a szimuláció a valódi tanulási adatokat (javítási napló) nem módosítja
+  if (isSimulated(t)) return
   dict.addLog({ source: 'auto', kind: 'fogszam-elteres', pattern: `fog:${c.whisper}`, outcome: String(n), raw: t.whisper, interpreted: t.browser, final: `Labor – melyik fog: ${c.whisper} (Whisper) vagy ${c.browser} (böngésző)? → ${n}`, recognizer: 'labor' })
+}
+
+/* ---------- v2.8 5. pont: szöveges diktálás-szimulátor (mikrofon és Worker-hívás nélkül) ---------- */
+const SIM_SECTIONS = TRAIN_SECTIONS.slice(0, 8)
+const sim = reactive({ secId: SIM_SECTIONS[0]!.id as string, own: false, ref: SIM_SECTIONS[0]!.text, whisper: '', browser: '', method: 'A' as SimMethod })
+watch(() => [sim.secId, sim.own] as const, ([id, own]) => { if (!own) sim.ref = SIM_SECTIONS.find(x => x.id === id)?.text || '' })
+const simRefFacts = computed(() => (sim.ref.trim() ? facts(sim.ref, labCtx()) : null))
+const factsTxt = (f: ReturnType<typeof facts> | null) => (f ? CATS.map(c => `${c}: ${f[c].join(', ') || '–'}`).join(' · ') : '–')
+/** a valódi diktálással azonos értelmezés (a személyes javításokkal együtt) – a választás alapja */
+const simFacts = (t: string) => { const db = useDataStore().db; return facts(t, { items: db.items, types: db.types, vocab: labVocab.value, personal: dict.s.personal.filter(p => p.active) }) }
+function runSim() {
+  if (!sim.whisper.trim() && !sim.browser.trim()) { ui.toast('Írd be legalább az egyik felismerő szövegét'); return }
+  const r = simulate({ whisper: sim.whisper, browser: sim.browser, method: sim.method, fallback: o.fallback !== false, facts: simFacts })
+  const res: DictResult = { ...r }
+  const t = toTrial(res, null, false, { ref: sim.ref, secNo: sim.own ? null : SIM_SECTIONS.findIndex(x => x.id === sim.secId) + 1, opts: { ...o, recognizer: 'whisper', method: sim.method, runs: 1 } })
+  t.source = SIM_SOURCE; t.sim = res
+  trials.value.unshift(t)
+}
+/** a próba feldolgozási lépései és kinyert adatai (a kezelés értelmezési láncával: előfeldolgozás + értelmező) */
+const lastSteps = computed(() => {
+  const t = last.value; if (!t?.text) return null
+  const db = useDataStore().db
+  const p = preprocess(t.text, { vocab: labVocab.value, personal: dict.s.personal.filter(x => x.active) })
+  const f = facts(t.text, { items: db.items, types: db.types, vocab: labVocab.value, personal: dict.s.personal.filter(x => x.active) })
+  const st = analyzeStatus(p.text, db.settings.statusDict, 'permanent', { explicitOnly: true })
+  const status = Object.entries(st.teeth).map(([n, l]) => `${n}: ${l.join(', ')}`).join('; ')
+  return { steps: p.steps.map(x => `${x.kind}: „${x.from}” → „${x.to || '(törölve)'}”`), facts: f, status, parsed: p.text }
+})
+/* 7a. Átvitel kezelésbe (csak a teszt ágon – ugyanaz az ágfelismerés, mint a laboré: DEV_TOOLS) */
+const simPatient = ref('')
+const patients = computed(() => useDataStore().db.patients.slice(0, 50))
+async function toTreatment(t: Trial) {
+  if (!DEV_TOOLS || !t.sim) return
+  const pid = simPatient.value || patients.value[0]?.id
+  if (!pid) { ui.toast('Nincs próbabeteg'); return }
+  tx.startNew(pid)
+  tx.setText(t.sim.text, 0)
+  tx.finishDictation(t.sim)
+  ui.toast('A szimulált diktálás a próbabeteg kezelési alkalmának előnézetébe került')
+  await navigateTo('/kezeles')
 }
 </script>
 
@@ -181,6 +246,14 @@ function labAnswer(t: Trial, c: ToothConflict, n: number) {
         <div class="field"><label class="f">Tervezett kezelés (kitalált, 2. pont)</label><select v-model="planType" class="inp"><option value="">– nincs –</option><option v-for="t in dbTypes" :key="t.id" :value="t.id">{{ t.name }}</option></select></div>
         <div v-if="planType" class="field"><label class="f">Tervezett fog</label><input v-model.number="planTooth" class="inp" type="number" min="11" max="85" placeholder="pl. 36"></div>
       </div>
+      <div v-if="isMultiRun(o.method)" class="hint small" data-test="labor-c-valtozatok">
+        <b>C futtatásai – változatok (v2.8 1. pont).</b> A Whisper ugyanarra a hangra és beállításra mindig ugyanazt adja, ezért a futtatások eltérő beállítással, ebben a sorrendben mennek ({{ o.runs || C_RUNS_DEFAULT }} futtatásnál az első {{ Math.min(o.runs || C_RUNS_DEFAULT, activeVariants.length) }} bekapcsolt változat):
+        <div v-for="(v, i) in C_VARIANTS" :key="v.id" class="row" style="gap:8px;padding:2px 0">
+          <label class="switch" :class="{ on: v.id === 'alap' || (o.variants || []).includes(v.id) }" :title="v.id === 'alap' ? 'Az 1. változat mindig fut' : 'Ki- / bekapcsolás'" @click.prevent="toggleVariant(v.id)"><i /><b>{{ v.name }}</b></label>
+          <span class="muted">{{ v.hint }}</span><span v-if="i >= (o.runs || C_RUNS_DEFAULT)" class="muted"> (csak {{ i + 1 }}+ futtatásnál)</span>
+        </div>
+        <span v-if="activeVariants.length < (o.runs || C_RUNS_DEFAULT)" class="badge b-yellow">csak {{ activeVariants.length }} változat van bekapcsolva – ennyi futtatás lesz</span>
+      </div>
       <div class="row" style="gap:10px 20px">
         <label class="switch" :class="{ on: o.vad }" @click.prevent="o.vad = !o.vad"><i />Beszédészlelés (vad)</label>
         <label class="switch" :class="{ on: o.noise }" @click.prevent="o.noise = !o.noise"><i />Zajszűrés</label>
@@ -192,6 +265,25 @@ function labAnswer(t: Trial, c: ToothConflict, n: number) {
       <DictBar />
     </div>
 
+    <div class="card" data-test="labor-szimulacio">
+      <h2>Szöveges szimuláció <span class="small muted">– az értelmező kipróbálása mikrofon nélkül (v2.8 5. pont)</span></h2>
+      <p class="small muted" style="margin-top:0">A két felismerő szövegét beírva pontosan ugyanaz a feldolgozás fut, mint valódi diktálásnál (szóhatár-javítás, szinonimaszótár, A / B választás, értelmező, fogszám-összevetés). <b>Nincs Worker-hívás, nem fogy a Workers AI keret.</b> A szimulált próba a próbanaplóba és az exportba „forrás: szimuláció” jelöléssel kerül, az összesítő átlagaiba nem számít bele, és személyes javítási szabály nem lesz belőle.</p>
+      <div class="row" style="margin-bottom:8px">
+        <div class="seg"><button :class="{ on: !sim.own }" @click="sim.own = false">Betanító szakasz</button><button :class="{ on: sim.own }" @click="sim.own = true">Saját szöveg</button></div>
+        <select v-if="!sim.own" v-model="sim.secId" class="inp auto" data-test="szim-szakasz"><option v-for="x in SIM_SECTIONS" :key="x.id" :value="x.id">{{ x.title }}</option></select>
+        <div class="field" style="margin:0"><select v-model="sim.method" class="inp auto" data-test="szim-modszer"><option value="A">{{ MERGE_METHODS.A }}</option><option value="B">{{ MERGE_METHODS.B }}</option></select></div>
+      </div>
+      <div class="field"><label class="f">Elvárt (felolvasott) szöveg{{ sim.own ? ' – üresen is hagyható' : '' }}</label>
+        <textarea v-if="sim.own" v-model="sim.ref" class="inp" rows="2" placeholder="Az elvárt szöveg (nem kötelező)" />
+        <div v-else class="train-text">{{ sim.ref }}</div>
+        <div class="small muted" data-test="szim-elvart-adat">Elvárt fogászati adat: {{ factsTxt(simRefFacts) }}</div></div>
+      <div class="grid2">
+        <div class="field"><label class="f">Whisper szövege</label><textarea v-model="sim.whisper" class="inp" rows="3" placeholder="pl. Fogar minns hat, fogar minns hatos…" data-test="szim-whisper" /></div>
+        <div class="field"><label class="f">Böngésző szövege</label><textarea v-model="sim.browser" class="inp" rows="3" placeholder="pl. Fok 36 fok, 36-os fok…" data-test="szim-bongeszo" /></div>
+      </div>
+      <div class="row"><span class="small muted">Tartalékra váltás: {{ o.fallback ? 'be' : 'ki' }} (a fenti kapcsoló szerint)</span><div class="spacer" /><button class="btn pri" data-test="szim-feldolgozas" @click="runSim">Feldolgozás</button></div>
+    </div>
+
     <div v-if="last" class="card">
       <h2>Eredmény <span class="small muted">{{ optTxt(last.opts) }}{{ last.rerun ? ' · újrafuttatás' : '' }}</span></h2>
       <div class="row small" style="margin-bottom:6px">
@@ -201,14 +293,15 @@ function labAnswer(t: Trial, c: ToothConflict, n: number) {
         <span v-if="last.fallback" class="badge b-yellow">tartalék: {{ last.reason }}</span>
         <span v-else-if="last.wouldFallback" class="badge b-yellow" data-test="labor-tartalek-lett-volna">tartalék lett volna (kikapcsolva)</span>
         <span v-if="last.overridden" class="badge b-red">a tartalék felülírta a módszert</span>
-        <span class="badge b-gray">megbízhatósági adat a modelltől: {{ last.segments ? 'van (szakaszonként)' : 'nincs' }}</span>
+        <span v-if="isSimulated(last)" class="badge b-blue" data-test="labor-forras-szimulacio">forrás: szimuláció</span>
+        <span v-else class="badge b-gray">megbízhatósági adat a modelltől: {{ last.segments ? 'van (szakaszonként)' : 'nincs' }}</span>
       </div>
       <div class="lab-grid">
         <div v-if="last.ref"><div class="f">Felolvasandó</div><div>{{ last.ref }}</div></div>
         <div><div class="f">Whisper <b>{{ pctTxt(last.accW) }}</b> · betűszinten {{ pctTxt(last.chW ?? null) }}</div><div><span v-for="(w, i) in wordDiff(last.ref || last.browser, last.whisper)" :key="i" :class="{ 'wdiff-bad': last.ref && !w.ok, 'wdiff-unc': last.unc.includes(w.word) }">{{ w.word }} </span><span v-if="!last.whisper" class="muted">–</span></div></div>
         <div><div class="f">Böngésző <b>{{ pctTxt(last.accB) }}</b> · betűszinten {{ pctTxt(last.chB ?? null) }}</div><div><span v-for="(w, i) in wordDiff(last.ref || last.whisper, last.browser)" :key="i" :class="{ 'wdiff-bad': last.ref && !w.ok }">{{ w.word }} </span><span v-if="!last.browser" class="muted">–</span></div></div>
         <div v-if="last.methodOut !== undefined" data-test="labor-modszer-kimenet"><div class="f">Módszer kimenete ({{ last.opts.method || 'A' }}) <b>{{ pctTxt(last.accMethod ?? null) }}</b> · betűszinten {{ pctTxt(last.chMethod ?? null) }} · fogászati adat <b>{{ pctTxt(last.dataMethod ?? null) }}</b></div><div>{{ last.methodOut || '–' }}</div>
-          <div v-if="last.runs?.length" class="small muted"><div v-for="(r, i) in last.runs" :key="i">{{ i + 1 }}. futtatás: {{ r || '(sikertelen)' }}</div></div></div>
+          <div v-if="last.runs?.length && !isSimulated(last)" class="small muted"><div v-for="(r, i) in last.runs" :key="i">{{ i + 1 }}. futtatás<template v-if="last.meta?.runs?.[i]?.variantName"> ({{ last.meta.runs[i]!.variantName }} · {{ last.meta.runs[i]!.params }})</template>: {{ r || '(sikertelen)' }}</div></div></div>
         <div data-test="labor-vegso"><div class="f">Végső szöveg ({{ last.opts.method || 'A' }}) <b>{{ pctTxt(last.accUsed) }}</b> · betűszinten {{ pctTxt(last.chUsed ?? null) }} · fogászati adat <b>{{ pctTxt(last.dataUsed ?? null) }}</b></div><div>{{ last.text || '–' }}</div><div v-if="last.split?.length" class="small muted" data-test="labor-szohatar">szóhatár-javítás: {{ last.split.join(', ') }}</div><div v-if="last.pick" class="small muted">{{ last.pick }}</div></div>
       </div>
       <div v-for="c in last.toothQ || []" :key="c.key" class="toothq-lab" data-test="labor-fogszam-kerdes">
@@ -217,6 +310,10 @@ function labAnswer(t: Trial, c: ToothConflict, n: number) {
           <button v-for="n in [c.whisper, c.browser]" :key="n" class="btn" :class="{ go: last.toothPick?.[c.key] === n }" type="button" style="min-height:44px;min-width:64px" @click="labAnswer(last, c, n)">{{ n }}</button>
           <span v-if="last.toothPick?.[c.key]" class="small">Válasz: <b>{{ last.toothPick[c.key] }}</b></span>
         </div>
+      </div>
+      <div v-if="lastSteps" class="small" style="margin-top:8px" data-test="labor-kinyert">
+        <div><b>Feldolgozási lépések:</b> {{ lastSteps.steps.length ? lastSteps.steps.join(' · ') : 'nincs javítás' }}<span class="muted"> → „{{ lastSteps.parsed }}”</span></div>
+        <div><b>Kinyert adatok:</b> {{ factsTxt(lastSteps.facts) }} · állapot: {{ lastSteps.status || '–' }}</div>
       </div>
       <div v-if="last.toothDiff" class="small muted" data-test="labor-fogszam-elteres">fogszám-eltérés (Whisper → böngésző): {{ last.toothDiff }}</div>
       <template v-if="splitProps.length">
@@ -228,6 +325,11 @@ function labAnswer(t: Trial, c: ToothConflict, n: number) {
         <h3>Javaslatok (egyenként jóváhagyhatók)</h3>
         <div v-for="([a, b], i) in props2" :key="i" class="row small" style="padding:3px 0">„{{ a }}” → „<b>{{ b }}</b>” <button class="btn sm" @click="approve(a, b)">Jóváhagyom</button></div>
       </template>
+      <div v-if="DEV_TOOLS && isSimulated(last) && last.sim" class="row" style="gap:8px;margin-top:10px" data-test="szim-atvitel">
+        <select v-model="simPatient" class="inp auto"><option value="">{{ patients[0]?.name || '–' }} (alap)</option><option v-for="pt in patients" :key="pt.id" :value="pt.id">{{ pt.name }}</option></select>
+        <button class="btn" title="A szimulált eredmény a próbabeteg új kezelési alkalmának diktálás-előnézetébe kerül (fogszám-kérdés, mentés-tiltás kipróbálása mikrofon nélkül)" @click="toTreatment(last)">Átvitel kezelésbe</button>
+        <span class="small muted">csak a teszt ágon</span>
+      </div>
       <DevDiag title="labor" :extra="{ proba: last }" />
     </div>
 
@@ -243,6 +345,11 @@ function labAnswer(t: Trial, c: ToothConflict, n: number) {
       <div class="scroll-x"><table class="t ss" data-test="labor-modszer-osszesito"><thead><tr><th>Módszer</th><th>Próbák</th><th>Pontosság (szó)</th><th>Betűszinten</th><th>Fogászati adat</th><th>Teljes idő</th><th>× az A-hoz</th><th>Keret / próba (becslés)</th><th class="hide-m">Worker könyvelt</th><th>Próba / nap az ingyenes keretből</th></tr></thead>
         <tbody><tr v-for="r in methodRows" :key="r.method"><td><b>{{ r.method }}</b></td><td>{{ r.n }}</td><td>{{ ms(r.acc, '%') }}</td><td>{{ ms(r.ch, '%') }}</td><td :class="{ 'b-green': r.bestData }">{{ ms(r.data, '%') }}{{ r.bestData ? ' · legtöbb' : '' }}</td><td>{{ ms(r.ms, ' ms') }}</td><td :class="{ 'b-red': r.msOk === false }">{{ r.msVsA ?? '–' }}{{ r.msOk === false ? ' (> 1,5)' : '' }}</td><td>{{ ms(r.neurons) }}</td><td class="hide-m muted">{{ ms(r.workerNeurons) }}</td><td>{{ r.perDay ?? '–' }}</td></tr>
           <tr v-if="!methodRows.length"><td colspan="10" class="muted">Még nincs próba.</td></tr></tbody></table></div>
+      <h3 style="margin-top:14px">C-változatok önmagukban (v2.8 1. pont)</h3>
+      <div class="scroll-x"><table class="t ss" data-test="labor-valtozat-osszesito"><thead><tr><th>Változat</th><th>Futtatások</th><th>Pontosság (szó)</th><th>Fogászati adat</th><th>Whisper-idő</th><th>Eltér az 1. változattól</th><th></th></tr></thead>
+        <tbody><tr v-for="r in variantRows" :key="r.id"><td><b>{{ r.name }}</b></td><td>{{ r.n }}</td><td>{{ ms(r.acc, '%') }}</td><td :class="{ 'b-green': r.better }">{{ ms(r.data, '%') }}</td><td>{{ ms(r.ms, ' ms') }}</td><td>{{ r.distinctShare === null ? '–' : r.distinctShare + '% próbában' }}</td><td class="small">{{ r.better ? 'egyértelműen jobbnak tűnik – a döntés a tiéd' : '' }}</td></tr>
+          <tr v-if="!variantRows.length"><td colspan="7" class="muted">Még nincs változattal jelölt C-futtatás (felolvasott szöveggel).</td></tr></tbody></table></div>
+      <p class="small muted">„Egyértelműen jobb”: legalább {{ BETTER_MIN_N }} futtatás, a fogászati adat % legalább {{ BETTER_MIN_GAIN }} ponttal több, mint az 1. (jelenlegi) változaté, a pontosság nem rosszabb. A labor csak jelzi – az A módszer alapbeállítását nem állítja át.</p>
       <p class="small muted" data-test="labor-keret-megjegyzes">A keret <b>{{ ESTIMATE_LABEL }}</b>: a felvétel hossza × {{ WHISPER_NEURONS_PER_MIN }} neuron / hangperc (Whisper large-v3-turbo, Cloudflare díjszabás: {{ PRICING_SOURCE }}, ellenőrizve: {{ PRICING_CHECKED }} – a díjszabás változhat, a Cloudflare oldalán érdemes újra ellenőrizni). A „Worker könyvelt” oszlop a Worker saját számlálója (55 / hívás) – csak összevetésre; a Workers AI hívásonként pontos értéket nem ad vissza.</p>
       <div class="card flush" style="padding:10px;margin-top:8px" data-test="labor-napi-osszevetes">
         <b>Napi összevetés a Cloudflare felületével</b>

@@ -1,6 +1,7 @@
 // Molio demó – kis Cloudflare Worker a statikus oldal előtt (spec v2.3, 5., 7., 17. pont; v2.4 5., 6., 12., 15., 17., 20. pont).
 // Csak az /api/* kérések futnak ezen (wrangler.jsonc: assets.run_worker_first); minden más kérés változatlanul a statikus fájlokhoz kerül (env.ASSETS).
 //   POST /api/diktalas/atiras        – hang → szöveg (Workers AI: Whisper large-v3-turbo, magyar, szakszó-szöveggel); a válasz a fejlesztői nézethez diagnosztikát is ad
+//                                      v2.8 1. pont: a labor C-változatai fejlécben (x-molio-vad, x-molio-beam, x-molio-prefix, x-molio-variant, x-molio-prompt)
 //   POST /api/diktalas/ertelmezes    – szöveg → strukturált tételek (Workers AI nyelvi modell), csak a Molio kódkészleteiből választva
 //   POST /api/diktalas/naplo         – anonimizált javítási napló központi gyűjtése (Cloudflare KV, ha be van kötve)
 //   GET  /api/diktalas/keret         – a napi ingyenes AI-keret becsült állapota
@@ -135,6 +136,23 @@ export function wavInfo(b: Uint8Array): { ok: boolean; rate: number; channels: n
   return { ok: fmt === 1 && rate > 0, rate, channels, bits, dataBytes, seconds: dataBytes / frame / Math.max(1, rate), headerMatches: actual === dataBytes, note: fmt === 1 ? '' : 'nem PCM kódolás' }
 }
 
+/** v2.8 1. pont: a C futtatásainak változat-paraméterei a kérés fejléceiből (x-molio-beam: 1–10, x-molio-prefix: legfeljebb 40 karakter, x-molio-variant: a változat neve a naplóhoz) */
+export function whisperVariant(h: Headers): { beam: number | null; prefix: string; variant: string } {
+  const b = Number(h.get('x-molio-beam') || '')
+  const beam = Number.isInteger(b) && b >= 1 && b <= 10 ? b : null
+  let prefix = ''
+  try { prefix = decodeURIComponent(h.get('x-molio-prefix') || '').slice(0, 40).trim() } catch { prefix = '' }
+  let variant = ''
+  try { variant = decodeURIComponent(h.get('x-molio-variant') || '').slice(0, 40) } catch { variant = '' }
+  return { beam, prefix, variant }
+}
+/** a Whisper bemenete (Workers AI, whisper-large-v3-turbo: audio, task, language, vad_filter, initial_prompt, prefix, beam_size) – csak a megadott változat-paraméterek kerülnek bele */
+export function whisperInput(audio: string, prompt: string, vad: boolean, wv: { beam: number | null; prefix: string }): Record<string, unknown> {
+  const inp: Record<string, unknown> = { audio, task: 'transcribe', language: 'hu', vad_filter: vad, initial_prompt: prompt || undefined }
+  if (wv.beam !== null) inp.beam_size = wv.beam
+  if (wv.prefix) inp.prefix = wv.prefix
+  return inp
+}
 async function transcribe(req: Request, env: Env): Promise<Response> {
   const buf = new Uint8Array(await req.arrayBuffer())
   if (!buf.length) return json({ ok: false, error: 'üres felvétel' }, 400)
@@ -142,17 +160,19 @@ async function transcribe(req: Request, env: Env): Promise<Response> {
   const prompt = decodeURIComponent(req.headers.get('x-molio-prompt') || '').slice(0, 900)
   // v2.4 12. pont C3: a beszédészlelés (vad_filter) a teszt ági laborban kapcsolható; alapból bekapcsolva
   const vad = req.headers.get('x-molio-vad') !== '0'
+  // v2.8 1. pont: a C módszer változatai (csak a teszt ági laborból érkeznek) – beam_size és prefix; hiányzó fejlécnél a Workers AI alapértéke marad
+  const wv = whisperVariant(req.headers)
   const wav = wavInfo(buf)
   const t0 = Date.now()
   try {
-    const out = await withTimeout(env.AI.run(WHISPER_MODEL, { audio: bytesToB64(buf), task: 'transcribe', language: 'hu', vad_filter: vad, initial_prompt: prompt || undefined }), 15_000)
+    const out = await withTimeout(env.AI.run(WHISPER_MODEL, whisperInput(bytesToB64(buf), prompt, vad, wv)), 15_000)
     await quotaAdd(env, COST.whisper)
     // v2.4 17. pont: ha a modell megbízhatósági adatot ad (szakaszonként / szavanként), a teszt ági labor megmutatja
     const segs = Array.isArray(out?.segments) ? out.segments.slice(0, 60).map((s: any) => ({ start: s.start, end: s.end, text: s.text, avg_logprob: s.avg_logprob, no_speech_prob: s.no_speech_prob, compression_ratio: s.compression_ratio, words: Array.isArray(s.words) ? s.words.slice(0, 80).map((w: any) => ({ word: w.word, probability: w.probability, start: w.start, end: w.end })) : undefined })) : undefined
     const info = out?.transcription_info ? { language: out.transcription_info.language, language_probability: out.transcription_info.language_probability, duration: out.transcription_info.duration, duration_after_vad: out.transcription_info.duration_after_vad } : undefined
     // v2.7 1. és 3. pont (B-025, B-026): minden hívás saját azonosítót kap (így látszik, hogy külön futott, nem gyorsítótárból); a keret-felhasználás a Worker által könyvelt érték – a Workers AI pontos neuron-értéket hívásonként nem ad vissza
     return json({ ok: true, text: String(out?.text || '').trim(), model: 'Whisper large-v3-turbo', leftPct: leftPct(await quotaGet(env)), call: crypto.randomUUID().slice(0, 8), neurons: COST.whisper, neuronsExact: false,
-      diag: { ms: Date.now() - t0, bytes: buf.length, wav, vad, promptChars: prompt.length, segments: segs, info, keys: out && typeof out === 'object' ? Object.keys(out) : [] } })
+      diag: { ms: Date.now() - t0, bytes: buf.length, wav, vad, promptChars: prompt.length, beam: wv.beam, prefix: wv.prefix, variant: wv.variant, segments: segs, info, keys: out && typeof out === 'object' ? Object.keys(out) : [] } })
   } catch (e) { return json({ ok: false, error: String((e as Error).message || e), diag: { ms: Date.now() - t0, bytes: buf.length, wav, vad, promptChars: prompt.length } }, 502) }
 }
 
