@@ -15,7 +15,7 @@ import { analyzeStatus } from '~/utils/parser'
 import { buildInfo, EXPORT_VERSION } from '~/utils/meta'
 import { shortUA } from '~/utils/visit'
 import { simulate } from '~/utils/v28b'
-import { allTags, autoTags, buildZip, compareRuns, emptyFacts, filterByTags, mergeById, parseTags, parseZip, realDataHits, runEstimate, runLabel, itemQualityText, runSummary, scoreRow, SET_CATS, whisperOnce, DAILY_FREE_NEURONS, NEURONS_PER_CALL, type RunRecognizer, type RunRow, type SetFacts, type SetItem, type SetRun } from '~/utils/labSet'
+import { allTags, autoTags, buildZip, compareRuns, emptyFacts, filterByTags, mergeById, parseTags, parseZip, realDataHits, runEstimate, runLabel, runOption, itemQualityText, runSummary, scoreRow, SET_CATS, whisperOnce, DAILY_FREE_NEURONS, NEURONS_PER_CALL, type RunRecognizer, type RunRow, type SetFacts, type SetItem, type SetRun } from '~/utils/labSet'
 import { deleteAudio, labPersistent, loadAudio, loadItems, loadRuns, saveAudio, saveItems, saveRuns } from '~/utils/labStore'
 import type { LabTrial } from '~/utils/labExport'
 
@@ -223,12 +223,13 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
     <template v-if="runs.length">
       <h3 style="margin-top:12px">Futtatások összevetése</h3>
       <div class="row" style="gap:8px">
-        <select v-model="cmpB" class="inp auto" data-test="keszlet-cmp-regi"><option value="">– korábbi futtatás –</option><option v-for="r in runs" :key="r.id" :value="r.id">{{ runLabel(r) }} ({{ pct(r.ch) }} / {{ pct(r.data) }})</option></select>
+        <select v-model="cmpB" class="inp auto" data-test="keszlet-cmp-regi"><option value="">– korábbi futtatás –</option><option v-for="r in runs" :key="r.id" :value="r.id">{{ runOption(r, pct) }}</option></select>
         <span>↔</span>
-        <select v-model="cmpA" class="inp auto" data-test="keszlet-cmp-uj"><option value="">– újabb futtatás –</option><option v-for="r in runs" :key="r.id" :value="r.id">{{ runLabel(r) }} ({{ pct(r.ch) }} / {{ pct(r.data) }})</option></select>
+        <select v-model="cmpA" class="inp auto" data-test="keszlet-cmp-uj"><option value="">– újabb futtatás –</option><option v-for="r in runs" :key="r.id" :value="r.id">{{ runOption(r, pct) }}</option></select>
       </div>
       <div v-if="cmp" class="scroll-x" style="margin-top:6px" data-test="keszlet-osszevetes">
-        <div class="small">Összesítve: betű {{ pct(cmp.a.ch) }} → {{ pct(cmp.b.ch) }} (<b>{{ sign(cmp.dCh) }}</b>) · fogászati adat {{ pct(cmp.a.data) }} → {{ pct(cmp.b.data) }} (<b>{{ sign(cmp.dData) }}</b>)</div>
+        <div v-if="!cmp.sum.common" class="small warn" data-test="keszlet-cmp-nincs-kozos">Nincs közös tétel – nem összevethető <span class="muted">({{ cmp.a.n }} ↔ {{ cmp.b.n }} tétel)</span></div>
+        <div v-else class="small" data-test="keszlet-cmp-osszesito">Közös tételek: <b>{{ cmp.sum.common }}</b><span v-if="cmp.sum.common !== cmp.a.n || cmp.sum.common !== cmp.b.n" class="muted"> (a futtatásokban {{ cmp.a.n }} ↔ {{ cmp.b.n }} tétel)</span> – betű {{ pct(cmp.sum.aCh) }} → {{ pct(cmp.sum.bCh) }} (<b>{{ sign(cmp.dCh) }}</b>) · fogászati adat {{ pct(cmp.sum.aData) }} → {{ pct(cmp.sum.bData) }} (<b>{{ sign(cmp.dData) }}</b>)</div>
         <table class="t ss"><thead><tr><th>Helyes szöveg</th><th>Korábbi</th><th>Újabb</th><th>Δ betű</th><th>Δ adat</th></tr></thead>
           <tbody><tr v-for="r in cmp.rows" :key="r.itemId" :class="{ worse: (r.dData ?? 0) < 0 || (r.dCh ?? 0) < 0 }"><td class="small">{{ r.ref.slice(0, 60) }}</td><td class="small">{{ r.a?.text || '–' }} <span class="muted">({{ pct(r.a?.ch) }} / {{ pct(r.a?.data) }})</span></td><td class="small">{{ r.b?.text || '–' }} <span class="muted">({{ pct(r.b?.ch) }} / {{ pct(r.b?.data) }})</span></td><td>{{ sign(r.dCh) }}</td><td>{{ sign(r.dData) }}</td></tr></tbody></table>
       </div>

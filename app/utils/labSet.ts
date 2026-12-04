@@ -92,15 +92,24 @@ export function runEstimate(items: SetItem[], recognizer: RunRecognizer): { call
 
 /* ---------- 5. alpont: két futtatás összevetése ---------- */
 export interface CompareRow { itemId: string; ref: string; a: RunRow | null; b: RunRow | null; dCh: number | null; dData: number | null }
-export function compareRuns(a: SetRun, b: SetRun, items: SetItem[]): { rows: CompareRow[]; dCh: number | null; dData: number | null } {
+/** B-043: az összesítés csak a mindkét futtatásban (hiba nélkül) szereplő tételekből; `common` 0 → nem összevethető (nincs Δ) */
+export interface CompareSum { common: number; aCh: number | null; bCh: number | null; aData: number | null; bData: number | null }
+export function compareRuns(a: SetRun, b: SetRun, items: SetItem[]): { rows: CompareRow[]; dCh: number | null; dData: number | null; sum: CompareSum } {
   const ids = [...new Set([...a.rows.map(r => r.itemId), ...b.rows.map(r => r.itemId)])]
   const d = (x: number | null | undefined, y: number | null | undefined) => (typeof x === 'number' && typeof y === 'number' ? y - x : null)
   const rows = ids.map(id => {
     const ra = a.rows.find(r => r.itemId === id) || null, rb = b.rows.find(r => r.itemId === id) || null
     return { itemId: id, ref: items.find(i => i.id === id)?.ref || '(törölt tétel)', a: ra, b: rb, dCh: d(ra?.ch, rb?.ch), dData: d(ra?.data, rb?.data) }
   })
-  return { rows, dCh: d(a.ch, b.ch), dData: d(a.data, b.data) }
+  // B-043: csak a közös tételek számítanak – eltérő tételhalmazú (rész-) futtatások összesítője különben félrevezető
+  const common = rows.filter(r => r.a && r.b && !r.a.error && !r.b.error)
+  const pair = (k: 'ch' | 'data') => { const l = common.filter(r => typeof r.a![k] === 'number' && typeof r.b![k] === 'number'); return { a: avg(l.map(r => r.a![k])), b: avg(l.map(r => r.b![k])) } }
+  const ch = pair('ch'), data = pair('data')
+  const sum: CompareSum = { common: common.length, aCh: ch.a, bCh: ch.b, aData: data.a, bData: data.b }
+  return { rows, dCh: common.length ? d(ch.a, ch.b) : null, dData: common.length ? d(data.a, data.b) : null, sum }
 }
+/** B-043: a választóban a futtatás tételszáma is látszik */
+export const runOption = (r: SetRun, pct: (x: number | null | undefined) => string) => `${runLabel(r)} · ${r.n} tétel (${pct(r.ch)} / ${pct(r.data)})`
 /** B-042: a labor felületén minden időpont helyi idő szerint (Europe/Budapest), „2026-12-04 13:34” alakban; az export időbélyege marad UTC (Z) */
 export function localStamp(iso: string): string {
   const d = new Date(iso)
