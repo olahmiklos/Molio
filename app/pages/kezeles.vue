@@ -27,6 +27,7 @@ import NoSaidModal from '~/components/modals/NoSaidModal.vue'
 import MacroModal from '~/components/modals/MacroModal.vue'
 import PlannedSaveModal from '~/components/modals/PlannedSaveModal.vue'
 import { spokenToothAnswer } from '~/utils/v28'
+import { spokenAmbAnswer } from '~/utils/v211'
 import { SERVER_FALLBACK_NOTE, SERVER_NO_TEXT_MSG } from '~/utils/v29b'
 
 const data = useDataStore()
@@ -57,6 +58,18 @@ function dictDone(r: DictResult) {
       if (at >= 0) tx.setText((cur.slice(0, at) + cur.slice(at + tail.length)).replace(/\s+$/, ''), 0)
       tx.answerTooth(q.key, n)
       ui.toast(`Fogszám-kérdés megválaszolva hangon: ${n}${note}`)
+      return
+    }
+  }
+  // v2.11 7. pont 2.: hangos válasz a kétértelműségi kérdésre („az első”, „harminchatos”) – a rövid diktálás a válasz, nem új szöveg
+  const aq = tx.ambQuestions[0]
+  if (aq && r.text.trim()) {
+    const c = spokenAmbAnswer(r.text, aq)
+    if (c) {
+      const cur = s.value?.text || '', tail = r.text.trim(), at = cur.lastIndexOf(tail)
+      if (at >= 0) tx.setText((cur.slice(0, at) + cur.slice(at + tail.length)).replace(/\s+$/, ''), 0)
+      tx.answerAmb(aq.key, c)
+      ui.toast(`Kérdés megválaszolva hangon: ${aq.cands.find(v => v.id === c)?.label || c}${note}`)
       return
     }
   }
@@ -141,6 +154,7 @@ function addSug() {
 }
 const ORIGIN = { planned: ['b-blue', 'tervezett'], added: ['b-yellow', 'kezelés közben hozzáadva'], manual: ['b-gray', 'rögzített'] } as const
 const dueIn = computed(() => (d: string | null) => (d ? fmtDate(d) : 'nincs határidő'))
+const slotOf = (g: Parameters<typeof tx.sugSlot>[0]) => tx.sugSlot(g)
 const focus = computed(() => s.value?.focusTooth ?? null)
 const typeSum = computed(() => (s.value?.types.length ? typeNames(db.value, s.value.types) : 'nincs kiválasztva'))
 const matSum = computed(() => { const n = tx.rows.filter(r => r.checked && r.qty > 0).length; return `${n} anyag${tx.toReview ? `, ${tx.toReview} ellenőrizendő` : ''}` })
@@ -462,11 +476,13 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         <div class="gb">
           <div class="hint">A „szükséges”, „javasolt”, „kell” jelzésű diktált kezelés nem számít elvégzettnek: javaslatként a Teendők listára kerül, és az asszisztens időpontot egyeztet rá.</div>
           <div v-for="g in tx.suggestList" :key="g.key" class="row" style="padding:6px 0;border-bottom:1px solid #eef1f3">
-            <b style="width:60px">{{ g.tooth ?? '–' }}</b><span style="min-width:120px">{{ tname(g.typeId) }}</span>
+            <b style="width:60px">{{ g.tooth ?? '–' }}</b><span style="min-width:120px">{{ tname(g.typeId) }}<span v-if="tx.isNextStep(g)" class="badge b-blue" style="margin-left:6px" data-test="kovetkezo-teendo">következő teendő</span></span>
             <select class="inp auto" :value="g.urgency" @change="tx.setSuggestion(g.key, { urgency: ($event.target as HTMLSelectElement).value as 'urgent' | 'recommended' | 'later' })"><option v-for="(u, k) in URGENCY" :key="k" :value="k">{{ u.label }}</option></select>
             <input type="date" class="inp auto" :value="g.due || ''" :title="dueIn(g.due)" @change="tx.setSuggestion(g.key, { due: ($event.target as HTMLInputElement).value || null })">
             <input class="inp" style="flex:1;min-width:140px" placeholder="Megjegyzés" :value="g.note" @change="tx.setSuggestion(g.key, { note: ($event.target as HTMLInputElement).value })">
             <button class="btn sm" @click="tx.removeSuggestion(g.key)">×</button>
+            <!-- v2.11 2. pont (c): időpont-javaslat a megadott időtávra – a program nem foglal, a foglalás a Teendők között kattintásra történik -->
+            <div v-if="tx.isNextStep(g) && slotOf(g)" class="small muted" style="width:100%;padding-left:60px" data-test="idopont-javaslat">Időpont-javaslat: {{ fmtDate(slotOf(g)!.date) }} {{ slotOf(g)!.time }} – mentés után a Teendők között egy kattintással foglalható (most nem foglal).</div>
           </div>
           <div class="row" style="margin-top:10px">
             <select v-model="sugTooth" class="inp auto"><option value="">fog…</option><option v-for="n in teethList" :key="n" :value="n">{{ n }}</option></select>

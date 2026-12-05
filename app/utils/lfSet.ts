@@ -1,8 +1,8 @@
 // Demó v2.10 – gyűjtő v2.10 2. pont: a diktálási lefedettségi lista (LF-001–LF-028) a Diktálás-labor tesztkészletébe (szöveges, „hang nélkül” tételek)
 // és a lefedettség-összesítő (✓ / részben / ✗ / téves darabszám és arány, kategóriánként és fejlesztési körönként). Tiszta, tesztelhető függvények.
 // Forrás: Molio_diktalasi_lefedettseg (Google Sheets: Összesítő + Lefedettség lap); a „jelenlegi eredmény” oszlop a v2.9 (a60e217) állapota.
-// Az (a)–(d) körök értelmező-fejlesztése nem része ennek a kiadásnak; a még nem létező kezeléstípus / anyag / állapot azonosítója helyőrző
-// (pl. „panoramarontgen”, „uvegionomer”, „torott”) – a fejlesztési körben a végleges azonosítóra kell igazítani.
+// v2.11a (gyűjtő v2.11 2. pont): a v2.10 helyőrző azonosítói a végleges kezeléstípus- / anyag- / állapot-azonosítókra cserélve
+// (pl. panoramarontgen → opg, uvegionomer → gic, korona-rogzites → cementezes); LF-010: a fluoridlakk fluoridálás is (2. pont (d)); LF-027 a (e) körbe került.
 import type { Item, StatusDef, TreatmentType } from './types'
 import type { SetFacts, SetItem } from './labSet'
 import { analyze, analyzeItems, analyzeStatus } from './parser'
@@ -10,6 +10,7 @@ import { preprocess } from './dict/pipeline'
 import type { Vocab } from './dict/vocab'
 import { contentFilter } from './v26'
 import { freeStatements, type FreeCat } from './v210'
+import { rangePairKey, treatStatus } from './v211'
 
 /** a lefedettség értékelésének kategóriái (a labor fogászati adat-kategóriáinál bővebb: elvégzett ↔ javasolt, diagnózis, összefoglaló / jegyzet) */
 export const LF_CATS = ['fogszám', 'felszín', 'elvégzett', 'javaslat', 'anyag', 'mennyiség', 'állapot', 'diagnózis', 'összefoglaló'] as const
@@ -28,17 +29,17 @@ export const LF_ROWS: LfRow[] = [
   R('LF-002', 'Fogszám (kvadránssal)', 'Jobb alsó hatos, gyökérkezelés.', '46: gyökérkezelés', 'kezelési tétel', '✓', '', '–', { fogszám: ['46'], elvégzett: ['46:gyoker'] }),
   R('LF-003', 'Állapot kezelés közben', 'Tejfog hetvenöt, szuvas, tömés.', '75: állapot szuvas; 75: tömés', 'fogállapot + kezelési tétel', 'részben', '75: tömés; a szuvas nem jön ki', '(b)', { fogszám: ['75'], állapot: ['75:szuvas'], elvégzett: ['75:tomes'] }),
   R('LF-004', 'Felszín, anyag, mennyiség', 'Huszonhatos, okkluzális kompozit tömés, két kompozit.', '26 O: tömés; kompozit 2', 'kezelési tétel + anyag', '✓', '', '–', { fogszám: ['26'], felszín: ['26O'], elvégzett: ['26:tomes'], anyag: ['komp'], mennyiség: ['komp=2'] }),
-  R('LF-005', 'Anyagváltozat', 'Fog tizenegy, üvegionomer tömés.', '11: tömés, anyag üvegionomer', 'kezelési tétel + anyag', 'részben', 'anyag nélkül', '(d)', { fogszám: ['11'], elvégzett: ['11:tomes'], anyag: ['uvegionomer'] }),
-  R('LF-006', 'Művelet (kezeléstípus nélkül)', 'Fog harminchat, ideiglenes tömés.', '36: ideiglenes tömés', 'kezelési tétel', 'részben', '36; anyag ideiglenes tömőanyag 1; tétel nincs', '(a)', { fogszám: ['36'], elvégzett: ['36:ideiglenes-tomes'] }),
-  R('LF-007', 'Művelet (kezeléstípus nélkül)', 'Két ampulla érzéstelenítő, vezetéses érzéstelenítés.', 'vezetéses érzéstelenítés; érzéstelenítő 2', 'kezelési tétel + anyag', 'részben', 'anyag érzéstelenítő 2, tű 1; tétel nincs', '(a)', { elvégzett: ['vezeteses-erzestelenites'], anyag: ['amp'], mennyiség: ['amp=2'] }),
-  R('LF-008', 'Művelet (kezeléstípus nélkül)', 'Fog harminchat, intraorális röntgen.', '36: intraorális röntgenfelvétel', 'kezelési tétel', 'részben', 'csak 36', '(a)', { fogszám: ['36'], elvégzett: ['36:intraoralis-rontgen'] }),
-  R('LF-009', 'Művelet (kezeléstípus nélkül)', 'Panorámaröntgen készült.', 'panorámaröntgen (fogtól független)', 'kezelési tétel', '✗', '', '(a)', { elvégzett: ['panoramarontgen'] }),
-  R('LF-010', 'Művelet + anyag', 'Fogkő-eltávolítás, polírozás, fluoridlakk.', 'fogkő-eltávolítás és polírozás; anyag fluoridlakk', 'kezelési tétel + anyag', 'részben', 'fluoridlakk nem jön ki', '(d)', { elvégzett: ['fogko'], anyag: ['fluoridlakk'] }),
-  R('LF-011', 'Művelet (kezeléstípus nélkül)', 'Fog tizennégy, lenyomatvétel.', '14: lenyomatvétel', 'kezelési tétel + anyag', 'részben', '14; lenyomatanyag 1; tétel nincs', '(a)', { fogszám: ['14'], elvégzett: ['14:lenyomatvetel'] }),
+  R('LF-005', 'Anyagváltozat', 'Fog tizenegy, üvegionomer tömés.', '11: tömés, anyag üvegionomer', 'kezelési tétel + anyag', 'részben', 'anyag nélkül', '(d)', { fogszám: ['11'], elvégzett: ['11:tomes'], anyag: ['gic'] }),
+  R('LF-006', 'Művelet (kezeléstípus nélkül)', 'Fog harminchat, ideiglenes tömés.', '36: ideiglenes tömés', 'kezelési tétel', 'részben', '36; anyag ideiglenes tömőanyag 1; tétel nincs', '(a)', { fogszám: ['36'], elvégzett: ['36:ideigtomes'] }),
+  R('LF-007', 'Művelet (kezeléstípus nélkül)', 'Két ampulla érzéstelenítő, vezetéses érzéstelenítés.', 'vezetéses érzéstelenítés; érzéstelenítő 2', 'kezelési tétel + anyag', 'részben', 'anyag érzéstelenítő 2, tű 1; tétel nincs', '(a)', { elvégzett: ['vezeteses'], anyag: ['amp'], mennyiség: ['amp=2'] }),
+  R('LF-008', 'Művelet (kezeléstípus nélkül)', 'Fog harminchat, intraorális röntgen.', '36: intraorális röntgenfelvétel', 'kezelési tétel', 'részben', 'csak 36', '(a)', { fogszám: ['36'], elvégzett: ['36:rtg'] }),
+  R('LF-009', 'Művelet (kezeléstípus nélkül)', 'Panorámaröntgen készült.', 'panorámaröntgen (fogtól független)', 'kezelési tétel', '✗', '', '(a)', { elvégzett: ['opg'] }),
+  R('LF-010', 'Művelet + anyag', 'Fogkő-eltávolítás, polírozás, fluoridlakk.', 'fogkő-eltávolítás és polírozás; fluoridálás, anyag fluoridlakk', 'kezelési tétel + anyag', 'részben', 'fluoridlakk nem jön ki', '(d)', { elvégzett: ['fogko', 'fluoridalas'], anyag: ['fluorlakk'] }),
+  R('LF-011', 'Művelet (kezeléstípus nélkül)', 'Fog tizennégy, lenyomatvétel.', '14: lenyomatvétel', 'kezelési tétel + anyag', 'részben', '14; lenyomatanyag 1; tétel nincs', '(a)', { fogszám: ['14'], elvégzett: ['14:lenyomat'] }),
   R('LF-012', 'Művelet (kezeléstípus nélkül)', 'Fog negyvenhat, varratszedés.', '46: varratszedés', 'kezelési tétel', 'részben', 'csak 46', '(a)', { fogszám: ['46'], elvégzett: ['46:varratszedes'] }),
-  R('LF-013', 'Művelet (kezeléstípus nélkül)', 'Fog harminchat, sebvarrás.', '36: sebvarrás', 'kezelési tétel + anyag', 'részben', 'csak 36', '(a)', { fogszám: ['36'], elvégzett: ['36:sebvarras'] }),
+  R('LF-013', 'Művelet (kezeléstípus nélkül)', 'Fog harminchat, sebvarrás.', '36: sebvarrás', 'kezelési tétel + anyag', 'részben', 'csak 36', '(a)', { fogszám: ['36'], elvégzett: ['36:varras'] }),
   R('LF-014', 'Művelet (kezeléstípus nélkül)', 'Konzultáció.', 'konzultáció (fogtól független)', 'kezelési tétel', '✗', '', '(a)', { elvégzett: ['konzultacio'] }),
-  R('LF-015', 'Korona / híd', 'Fog tizenhat, korona rögzítése.', '16: korona rögzítése (cementezés)', 'kezelési tétel + anyag', 'téves', '16: koronaelőkészítés és lenyomatvétel', '(a)', { fogszám: ['16'], elvégzett: ['16:korona-rogzites'] }),
+  R('LF-015', 'Korona / híd', 'Fog tizenhat, korona rögzítése.', '16: korona rögzítése (cementezés)', 'kezelési tétel + anyag', 'téves', '16: koronaelőkészítés és lenyomatvétel', '(a)', { fogszám: ['16'], elvégzett: ['16:cementezes'] }),
   R('LF-016', 'Állapot kezelés közben', 'Fog huszonegy, törött.', '21: állapot törött / repedt', 'fogállapot', 'részben', 'csak 21', '(b)', { fogszám: ['21'], állapot: ['21:torott'] }),
   R('LF-017', 'Állapot kezelés közben', 'Fog harmincegy, mozgatható.', '31: állapot mozgatható', 'fogállapot', 'részben', 'csak 31', '(b)', { fogszám: ['31'], állapot: ['31:mozgathato'] }),
   R('LF-018', 'Állapot kezelés közben', 'Fog harmincnyolc, retineált.', '38: állapot retineált', 'fogállapot', 'részben', 'csak 38', '(b)', { fogszám: ['38'], állapot: ['38:retinalt'] }),
@@ -50,7 +51,7 @@ export const LF_ROWS: LfRow[] = [
   R('LF-024', 'Gyógyszer / utasítás', 'Ibuprofent javasoltam, napi háromszor.', 'gyógyszer-javaslat: ibuprofen, napi 3×', 'jegyzet, összefoglaló, betegtájékoztató', '✗', 'tanácsként nem ismeri fel', 'összefoglaló (3. pont)', { összefoglaló: ['tanács'] }),
   R('LF-025', 'Következő teendő', 'Két hét múlva kontroll.', 'következő teendő: kontroll 14 nap múlva (nem elvégzett)', 'emlékeztető / időpont-javaslat', 'téves', 'elvégzett kontrollként rögzül', '(c)', { javaslat: ['kontroll'] }),
   R('LF-026', 'Javasolt kezelés határidővel', 'A 26-os gyökérkezelése szükséges két héten belül.', 'javaslat: 26 gyökérkezelés, 14 napon belül', 'javasolt kezelés', '✓', '', '–', { fogszám: ['26'], javaslat: ['26:gyoker'] }),
-  R('LF-027', 'Korona / híd, fogtartomány', 'Híd tizennégytől tizenhatig.', 'híd 14–16 (pillér 14 és 16, hídtag 15)', 'kezelési tétel, fogállapot', '✗', '', 'később', { fogszám: ['14', '15', '16'], elvégzett: ['14-16:hid'], állapot: ['15:hidtag'] }),
+  R('LF-027', 'Korona / híd, fogtartomány', 'Híd tizennégytől tizenhatig.', 'híd 14–16 (pillér 14 és 16, hídtag 15)', 'kezelési tétel, fogállapot', '✗', '', '(e)', { fogszám: ['14', '15', '16'], elvégzett: ['14-16:hid'], állapot: ['15:hidtag'] }),
   R('LF-028', 'Lefolyás / megjegyzés', 'A páciens jól tűrte a beavatkozást.', 'megjegyzés: jól tűrte', 'jegyzet, összefoglaló', '✗', 'a tartalmi szűrő el is dobja', 'összefoglaló (3. pont)', { összefoglaló: ['lefolyás'] }),
 ]
 export const LF_TAG = 'lefedettség'
@@ -86,13 +87,14 @@ export function mergeLf(cur: SetItem[], add: SetItem[]): { list: SetItem[]; adde
 
 /* ---------- a kinyert adatok a lefedettség kategóriáiban ---------- */
 export interface LfCtx { items: Item[]; types: TreatmentType[]; vocab?: Vocab; statusDict: StatusDef[] }
-const pairKey = (p: { tooth: number | null; typeId: string }) => (p.tooth ? `${p.tooth}:${p.typeId}` : p.typeId)
+const pairKey = rangePairKey
 export function lfFacts(text: string, c: LfCtx): LfFacts {
   const st = { items: c.items, types: c.types }
   const t = preprocess(text, { vocab: c.vocab, contentFilter: false }).text
   const r = analyze(t, st)
   const ip = analyzeItems(t, st)
-  const stat = analyzeStatus(t, c.statusDict, 'permanent', { explicitOnly: true }).teeth
+  // v2.11 2. pont (b): a kezelési diktálás fogállapotai (leletszó a mondat előző fogára, a híd köztes tagja)
+  const stat = treatStatus(t, c.statusDict, st)
   const hasFacts = (s: string) => {
     const u = preprocess(s, { vocab: c.vocab, contentFilter: false }).text
     const a = analyze(u, st)

@@ -1,13 +1,15 @@
 // A program verziója és a specifikáció, amely alapján készült
 declare const __MOLIO_BUILD__: { commit: string; branch: string; builtAt: string } | undefined
 
-export const APP_VERSION = '2.10.0'
-/** a verziójelzés alapja: demó v2.10 */
-export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.10'
-/** a kiadás rövid jelölése (v2.10: a v2.10 gyűjtő pontjai; előtte v2.9, v2.8b, v2.8a) */
-export const RELEASE_SHORT = 'v2.10'
+export const APP_VERSION = '2.11.0-a'
+/** a verziójelzés alapja: demó v2.11a (részkiadás) */
+export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.11a'
+/** a kiadás rövid jelölése (v2.11a: a v2.11 gyűjtő 2., 3., 4., 5., 7. pontja; előtte v2.10, v2.9, v2.8b, v2.8a) */
+export const RELEASE_SHORT = 'v2.11a'
 /** a módosítási gyűjtő, amely alapján a részkiadás készült */
-export const COLLECTOR = 'v2.10'
+export const COLLECTOR = 'v2.11'
+/** részkiadásnál a gyűjtő megvalósított pontjai (üres = a teljes gyűjtő) */
+export const COLLECTOR_POINTS = '2., 3., 4., 5., 7. pont'
 export const SPEC = {
   title: 'Molio_fogorvosi_szoftver_specifikacio_v2.6',
   name: 'Molio — Fogorvosi Szoftver — Funkcionális Specifikáció',
@@ -38,7 +40,7 @@ export const BUILD_DATE = ISO_DAY(buildInfo().builtAt)
 export const BUILD_DATE_HU = HU_DATE(buildInfo().builtAt)
 export const BUILD_TIME_HU = `${HU_DATE(buildInfo().builtAt)} ${HU_TIME(buildInfo().builtAt)}`
 /** a felületi verziójelzés: „Demó v2.5 – a specifikáció v2.5 alapján készült” (a build dátumával együtt jelenik meg) */
-export const VERSION_LINE = `Demó ${RELEASE_SHORT} – a ${COLLECTOR} módosítási gyűjtő alapján készült`
+export const VERSION_LINE = `Demó ${RELEASE_SHORT} – a ${COLLECTOR} módosítási gyűjtő${COLLECTOR_POINTS ? ` (${COLLECTOR_POINTS})` : ''} alapján készült`
 /** rövid jelvény a láblécben és a bejelentkezési képernyőn: „v2.5 · spec 2.5 · 2026-11-26” */
 export const VERSION_BADGE = `Demó ${RELEASE_SHORT} · gyűjtő ${COLLECTOR.replace(/^v/, '')} · ${BUILD_DATE}`
 /** B-032: az exportok (labor CSV, próbanapló) verziójelölése – ugyanabból a forrásból, mint a lábléc: „demó v2.9 · gyűjtő v2.9” (a commit külön oszlopban) */

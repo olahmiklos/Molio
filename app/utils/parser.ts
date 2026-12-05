@@ -15,6 +15,8 @@ export const NUMW: Record<string, number> = {
 /** a mondat- és tagmondathatár „|” lesz; ezen túl a program nem keres számot */
 export function tokenize(text: string): string[] {
   return applySynonyms(text)
+    // v2.11 2. pont (e): fogtartomány kötőjellel / nagykötőjellel („14–16 híd”) → „14 tol 16 ig”
+    .replace(/(?<![\d,.])(\d{2})\s*[-–—]\s*(\d{2})(?![\d])(?!\s*[-–]?\s*(?:os|es|as|ig|tol|tal)\b)/g, (m, a: string, b: string) => (validTooth(+a) && validTooth(+b) ? `${a} tol ${b} ig` : m))
     .replace(/[.!?;,:\n]+/g, ' | ')
     .replace(/(\d)([a-z])/g, '$1 $2')
     .replace(/([a-z])(\d)/g, '$1 $2')
@@ -47,7 +49,7 @@ export function numVal(tok: string | undefined): number | null {
 const ORD = ['egyes', 'kettes', 'harmas', 'negyes', 'otos', 'hatos', 'hetes', 'nyolcas']
 const TENS = ['tizen', 'huszon', 'harminc', 'negyven', 'otven', 'hatvan', 'hetven', 'nyolcvan']
 const ROMAN: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4, v: 5 }
-const SUFFIX_RE = /^(os|es|as|ast|est|ost|osre|esre|asra|osra|osnal|esnel|asnal|osat|eset|asat|oson|esen|ason|tol|tal|ig)$/
+const SUFFIX_RE = /^(os|es|as|ast|est|ost|osre|esre|asra|osra|osnal|esnel|asnal|osat|eset|asat|oson|esen|ason|on|en|an|tol|tal|ig|estol|ostol|astol|estul|ostul|astul|esig|osig|asig)$/
 
 export function ordinalOf(tok: string | undefined): number | null {
   if (!tok) return null
@@ -95,6 +97,13 @@ export function cardinalTooth(tok: string | undefined): number | null {
     if (u) { const n = (t + 1) * 10 + u; return validTooth(n) ? n : null }
   }
   return null
+}
+/** v2.11 2. pont (e): „tizennégytől” = 14 (-tól), „tizenhatig” = 16 (-ig) */
+export function rangeCardinal(tok: string | undefined): { n: number; from: boolean; to: boolean } | null {
+  if (!tok) return null
+  const m = /^(.+?)(tol|tal|tul|ig)$/.exec(tok); if (!m) return null
+  const n = cardinalTooth(m[1]!); if (!n) return null
+  return { n, from: m[2] !== 'ig', to: m[2] === 'ig' }
 }
 /** mértékegység, időtartam, pénz a szám után – ilyenkor a szám nem fogszám */
 const UNIT_AFTER = /^(?:ml|db|darab\w*|adag\w*|ampull\w*|kapszul\w*|tampon\w*|perc\w*|ora\w*|nap\w*|het|hetet|heten|hettel|honap\w*|ev|eve|evet|even|ezer\w*|forint\w*|ft|szazalek\w*|szor|szer|x|mg|g|cm|mm|mulva)$/
@@ -162,6 +171,10 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
       for (let k = i; k <= end; k++) used.add(k)
       continue
     }
+    // 2/b) v2.11 2. pont (e): fogtartomány számnévvel – „tizennégytől tizenhatig” (csak párban: -tól … -ig)
+    const rc = rangeCardinal(tk)
+    if (rc && rc.from && toks.slice(i + 1, i + 4).some(t => rangeCardinal(t)?.to || (fdiWord(t) !== null && /ig$/.test(t)))) { out.push({ n: rc.n, start: i, end: i }); used.add(i); continue }
+    if (rc && rc.to && toks.slice(Math.max(0, i - 3), i).some(t => rangeCardinal(t)?.from || (fdiWord(t) !== null && /(tol|tal|tul)$/.test(t)))) { out.push({ n: rc.n, start: i, end: i }); used.add(i); continue }
     // 2a) v2.7 4. pont: rag nélküli számnév a „fog” szó mellett: „fog harminchat”, „harminchat fog”
     const cw = cardinalTooth(tk)
     if (cw && (isFogWord(toks[i - 1]) || isFogWord(toks[i + 1]))) {
@@ -218,6 +231,43 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
   return out.sort((a, b) => a.start - b.start)
 }
 
+/* ---------- v2.11 2. pont (e): fogtartomány ---------- */
+export interface ToothRangeHit { from: number; to: number; teeth: number[]; start: number; end: number }
+const isFromTok = (t: string | undefined) => !!t && /(tol|tal|tul)$/.test(t)
+const isToTok = (t: string | undefined) => !!t && /ig$/.test(t)
+/** „14-től 16-ig”, „tizennégytől tizenhatig”, „a 34-estől a 36-osig”, „14–16” – a tartomány az ív sorrendjében (kvadránson át is: 12–22) */
+export function findRanges(toks: string[], mentions: ToothMention[]): ToothRangeHit[] {
+  const out: ToothRangeHit[] = []
+  for (let k = 0; k + 1 < mentions.length; k++) {
+    const m = mentions[k]!, nx = mentions[k + 1]!
+    if (!isFromTok(toks[m.end]) || !isToTok(toks[nx.end])) continue
+    const between = toks.slice(m.end + 1, nx.start)
+    if (between.length > 2 || between.includes('|')) continue
+    const r = toothRange(m.n, nx.n); if (!r || r.length < 2) continue
+    const teeth = toothRangeOrdered(m.n, nx.n, r)
+    out.push({ from: m.n, to: nx.n, teeth, start: m.start, end: nx.end }); k++
+  }
+  return out
+}
+const toothRangeOrdered = (a: number, _b: number, r: number[]) => (r[0] === a ? r : [...r].reverse())
+
+/* ---------- v2.11: kezeléstípus kulcsszava a szóhatáron (notAfter / notBefore) ---------- */
+export function typeHitAt(toks: string[], i: number, types: TreatmentType[]): TreatmentType[] {
+  return types.filter(t => {
+    const sp = Math.max(0, ...(t.kw || []).map(kw => kwMatchAt(toks, i, kw)))
+    if (!sp) return false
+    if (t.notAfter && i > 0 && anyKw(toks, i - 1, t.notAfter)) return false
+    if (t.notBefore && anyKw(toks, i + sp, t.notBefore)) return false
+    return true
+  })
+}
+/** a ponton illeszkedő leghosszabb kezeléstípus-kulcsszó hossza és szóhossza (az anyag-kulcsszóval való összevetéshez) */
+function typeKwScore(toks: string[], i: number, types: TreatmentType[]): { sc: number; span: number } {
+  let best = { sc: 0, span: 0 }
+  typeHitAt(toks, i, types).forEach(t => (t.kw || []).forEach(kw => { const sp = kwMatchAt(toks, i, kw); if (sp) { const sc = norm(kw).replace(/[*\s]/g, '').length; if (sc > best.sc) best = { sc, span: sp } } }))
+  return best
+}
+
 /* ---------- Fogfelszínek ---------- */
 const SURF_STEMS: [string, Surface][] = [
   ['mezi', 'M'], ['mesi', 'M'], ['diszt', 'D'], ['dist', 'D'],
@@ -260,6 +310,7 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
   const toks = tokenize(text)
   const mentions = findTeeth(toks, { ctx: st })
   const teeth = new Set<number>(mentions.map(m => m.n))
+  findRanges(toks, mentions).forEach(r => r.teeth.forEach(n => teeth.add(n)))
   const toothIdx = new Set<number>()
   mentions.forEach(m => { for (let k = m.start; k <= m.end; k++) toothIdx.add(k) })
   const types = new Set<string>(), qty: Record<string, number> = {}, typeMat = new Set<string>(), last: Record<string, { end: number; def: boolean }> = {}
@@ -284,7 +335,7 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
   }
 
   // kezeléstípusok
-  const typeHit = (i: number) => st.types.filter(t => anyKw(toks, i, t.kw) && !(t.notAfter && i > 0 && anyKw(toks, i - 1, t.notAfter)))
+  const typeHit = (i: number) => typeHitAt(toks, i, st.types)
   toks.forEach((_, i) => typeHit(i).forEach(t => types.add(t.id)))
   const isTypeKw = (i: number) => typeHit(i).length > 0
 
@@ -299,7 +350,12 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
       const sp = kwMatchAt(toks, i, kw)
       if (sp) { const sc = norm(kw).replace(/[*\s]/g, '').length; if (!best || sc > best.sc) best = { i, span: sp, it, sc } }
     }))
-    if (best) { raw.push(best); i += (best as Hit).span - 1 }
+    if (best) {
+      // v2.11: a hosszabb kezeléstípus-kulcsszó elnyeli az anyagszót („varratszedés” nem varróanyag, „ideiglenes tömés”, „lenyomatvétel”, „cementezés”)
+      const tk = typeKwScore(toks, i, st.types)
+      if (tk.sc > (best as Hit).sc) { i += Math.max(tk.span, 1) - 1; continue }
+      raw.push(best); i += (best as Hit).span - 1
+    }
   }
   const near = (x: Hit, y: Hit) => Math.abs(x.i - y.i) <= 2 && !toks.slice(Math.min(x.i, y.i), Math.max(x.i, y.i)).includes('|')
   const kept = raw.filter(m => !(m.it.generic && raw.some(o => o !== m && !o.it.generic && o.it.group === m.it.group && near(o, m))))
@@ -385,6 +441,10 @@ export const DEFAULT_STATUS_DICT: StatusDef[] = [
   { id: 'implantatum', name: 'implantátum', kw: ['implant*'] },
   { id: 'hianyzik', name: 'hiányzik', kw: ['hianyz*', 'nincs meg', 'hianyos*', 'extrahalt*', 'kihuzott*'] },
   { id: 'gyokermaradvany', name: 'gyökérmaradvány', kw: ['gyokermaradvany*', 'radix*'] },
+  // v2.11 2. pont (b): lelet / állapot kezelés közben is
+  { id: 'torott', name: 'törött / repedt', kw: ['torott*', 'letort*', 'repedt*', 'repedes*', 'frakturalt*'] },
+  { id: 'mozgathato', name: 'mozgatható', kw: ['mozgathato*', 'lazult*', 'lotyog*'] },
+  { id: 'retinalt', name: 'retineált', kw: ['retinal*', 'retineal*', 'retencios*', 'impaktal*'] },
 ]
 
 export interface StatusParse {
@@ -409,14 +469,13 @@ export function analyzeStatus(text: string, dict: StatusDef[], dentition: Dentit
       if (idx.has(i)) continue
       for (const d of dict) { const sp = Math.max(0, ...d.kw.map(kw => kwMatchAt(toks, i, kw))); if (sp) { states.add(d.id); i += sp - 1; break } }
     }
-    // tartomány: „13-tól 23-ig”
+    // tartomány: „13-tól 23-ig” (v2.11: „tizennégytől tizenhatig”, „14–16”, „34-estől 36-osig” is)
     let teeth: number[] = []
+    const rgs = findRanges(toks, ms)
     for (let k = 0; k < ms.length; k++) {
-      const m = ms[k]!, nx = ms[k + 1]
-      const fromTok = toks[m.end] || ''
-      if (nx && /^(tol|tal)$/.test(fromTok) && /^ig$/.test(toks[nx.end] || '')) {
-        const r = toothRange(m.n, nx.n); if (r) { teeth.push(...r); k++; continue }
-      }
+      const m = ms[k]!
+      const rg = rgs.find(r => r.start === m.start)
+      if (rg) { teeth.push(...rg.teeth); k++; continue }
       teeth.push(m.n)
     }
     teeth = [...new Set(teeth)]
@@ -438,8 +497,8 @@ export function analyzeStatus(text: string, dict: StatusDef[], dentition: Dentit
 export const isPrimaryTooth = isPrimary
 
 /* ---------- Kezelési tételek: fog × művelet, javaslatok, oldal-ellentmondás (spec v2.1, 2., 4., 12. pont) ---------- */
-export interface ItemPair { tooth: number | null; typeId: string }
-export interface SuggestPair extends ItemPair { dueDays: number | null; urgent: boolean }
+export interface ItemPair { tooth: number | null; typeId: string; /** v2.11 2. pont (e): a tartomány fogai (híd: pillérek és köztes tag) */ range?: number[] }
+export interface SuggestPair extends ItemPair { dueDays: number | null; urgent: boolean; /** v2.11 2. pont (c): jövőre utaló kifejezésből (következő teendő) */ next?: boolean }
 export interface SideConflict { n: number; said: string; expected: string; key: string }
 export interface ItemParse {
   /** elvégzett műveletek: fog × művelet, mondatrészenként szétbontva */
@@ -460,9 +519,21 @@ const sideOf = (n: number) => { const q = n >= 51 ? quadrantOf(n) - 4 : quadrant
 const jawOf = (n: number) => { const q = n >= 51 ? quadrantOf(n) - 4 : quadrantOf(n); return q <= 2 ? 'felső' : 'alsó' }
 const quadrantOf = (n: number) => Math.floor(n / 10)
 
-/** a „két héten belül”, „fél éven belül”, „egy hónap múlva” határidő napokban */
+/** v2.11 2. pont (c): jövőre utaló kifejezés a mondatrészben: „… múlva”, „jövő héten / hónapban / évben”, „jövőhéten” */
+export function isFuture(toks: string[], from: number, to: number): boolean {
+  for (let i = from; i <= to; i++) {
+    const t = toks[i] || ''
+    if (t === 'mulva') return true
+    if (/^jovo(het|honap|ev)/.test(t)) return true
+    if (t === 'jovo' && /^(het|honap|ev)/.test(toks[i + 1] || '')) return true
+  }
+  return false
+}
+/** a „két héten belül”, „fél éven belül”, „egy hónap múlva”, „jövő héten” határidő napokban */
 function dueFrom(toks: string[], from: number, to: number): number | null {
   for (let i = from; i <= to; i++) {
+    const jv = toks[i] === 'jovo' ? (toks[i + 1] || '') : (toks[i] || '').startsWith('jovo') ? toks[i]!.slice(4) : null
+    if (jv !== null) { if (jv.startsWith('het')) return 7; if (jv.startsWith('honap')) return 30; if (jv.startsWith('ev')) return 365 }
     if (toks[i] === 'fel' && (toks[i + 1] || '').startsWith('ev')) return 182
     const n = numVal(toks[i]); if (n === null) continue
     const u = toks[i + 1] || ''
@@ -477,7 +548,9 @@ function dueFrom(toks: string[], from: number, to: number): number | null {
 export function analyzeItems(text: string, st: ParseCtx): ItemParse {
   const toks = tokenize(text)
   const mentions = findTeeth(toks, { ctx: st })
-  const typeHit = (i: number) => st.types.filter(t => anyKw(toks, i, t.kw) && !(t.notAfter && i > 0 && anyKw(toks, i - 1, t.notAfter)))
+  const ranges = findRanges(toks, mentions)
+  const typeHit = (i: number) => typeHitAt(toks, i, st.types)
+  const spanType = (id: string) => !!st.types.find(t => t.id === id)?.span
   const toothIdx = new Set<number>(); mentions.forEach(m => { for (let k = m.start; k <= m.end; k++) toothIdx.add(k) })
   const bound = (id: string) => !!st.types.find(t => t.id === id)?.toothBound
 
@@ -492,13 +565,17 @@ export function analyzeItems(text: string, st: ParseCtx): ItemParse {
   let current: number[] = []
   let lastSug: SuggestPair[] = []
   clauses.forEach((c, ci) => {
-    const teeth = [...new Set(mentions.filter(m => m.start >= c.from && m.start <= c.to).map(m => m.n))]
+    const rng = ranges.find(r => r.start >= c.from && r.start <= c.to)
+    const teeth = [...new Set([...mentions.filter(m => m.start >= c.from && m.start <= c.to).map(m => m.n), ...(rng ? rng.teeth : [])])]
     const types = new Set<string>()
     for (let i = c.from; i <= c.to; i++) if (!toothIdx.has(i)) typeHit(i).forEach(t => types.add(t.id))
     let cue = false
     for (let i = c.from; i <= c.to; i++) if (isCue(toks[i])) cue = true
+    // v2.11 2. pont (c): jövőre utaló kifejezés („két hét múlva kontroll”, „jövő héten varratszedés”) – következő teendő, nem elvégzett
+    const future = isFuture(toks, c.from, c.to)
+    if (future) cue = true
     // határidő a mondatrészben vagy a következőben: „javasolt a 36-os gyökérkezelése, két héten belül”
-    const hasWithin = (cl: { from: number; to: number }) => toks.slice(cl.from, cl.to + 1).some(t => t.startsWith('belul') || t === 'multa' || t === 'mulva')
+    const hasWithin = (cl: { from: number; to: number }) => toks.slice(cl.from, cl.to + 1).some(t => t.startsWith('belul') || t === 'multa' || t === 'mulva' || t.startsWith('jovo'))
     const dueHere = hasWithin(c) ? dueFrom(toks, c.from, c.to) : null
     const urgent = toks.slice(c.from, c.to + 1).some(t => t.startsWith('surgos') || t === 'mielobb')
     if (!types.size) {
@@ -513,12 +590,14 @@ export function analyzeItems(text: string, st: ParseCtx): ItemParse {
     const group: SuggestPair[] = []
     types.forEach(id => {
       if (cue) {
-        if (RECALL_TYPES.has(id)) return // ismétlődő kontroll: az Emlékeztetők kezeli (spec 8. pont)
-        const ts: (number | null)[] = bound(id) ? (target.length ? target : [null]) : [null]
-        ts.forEach(t => { const p: SuggestPair = { tooth: t, typeId: id, dueDays: dueHere, urgent }; suggested.push(p); group.push(p) })
+        if (RECALL_TYPES.has(id) && !future) return // ismétlődő kontroll: az Emlékeztetők kezeli (spec 8. pont); a „két hét múlva kontroll” következő teendő
+        const ts: (number | null)[] = bound(id) ? (spanType(id) && rng ? [rng.teeth[0]!] : target.length ? target : [null]) : [null]
+        ts.forEach(t => { const p: SuggestPair = { tooth: t, typeId: id, dueDays: dueHere, urgent, ...(future ? { next: true } : {}), ...(spanType(id) && rng ? { range: rng.teeth } : {}) }; suggested.push(p); group.push(p) })
         ;(teeth.length ? teeth : target).forEach(t => allTeeth.add(t))
       } else {
         doneTypes.add(id)
+        // v2.11 2. pont (e): a tartományra vonatkozó tétel (híd) egy tétel a tartomány első fogán, a tartomány fogaival
+        if (spanType(id) && rng) { if (!done.some(d => d.typeId === id && d.tooth === rng.teeth[0])) done.push({ tooth: rng.teeth[0]!, typeId: id, range: rng.teeth }); rng.teeth.forEach(t => doneTeeth.add(t)); return }
         const ts: (number | null)[] = bound(id) ? (target.length ? target : [null]) : [null]
         ts.forEach(t => { if (!done.some(d => d.tooth === t && d.typeId === id)) done.push({ tooth: t, typeId: id }); if (t) doneTeeth.add(t) })
       }

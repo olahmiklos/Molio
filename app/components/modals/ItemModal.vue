@@ -11,7 +11,7 @@ const inv = useInventoryStore()
 const ui = useUiStore()
 const it = computed(() => inv.itemById(props.id)!)
 const f = computed(() => inv.forecast(it.value))
-const form = ref({ name: it.value.name, group: it.value.group, unit: it.value.unit, supplier: it.value.supplier, target: it.value.target, lead: it.value.lead, kw: it.value.kw.join(', '), variants: (it.value.variants || []).join(', '), lotTracked: !!it.value.lotTracked, implant: !!it.value.implant, safeMode: (it.value.safety?.mode || 'qty') as 'qty' | 'weeks', safeVal: it.value.safety?.value || 0 })
+const form = ref({ name: it.value.name, group: it.value.group, unit: it.value.unit, supplier: it.value.supplier, target: it.value.target, lead: it.value.lead, kw: it.value.kw.join(', '), variants: (it.value.variants || []).join(', '), lotTracked: !!it.value.lotTracked, implant: !!it.value.implant, safeMode: (it.value.safety?.mode || 'qty') as 'qty' | 'weeks', safeVal: it.value.safety?.value || 0, maxPer: (it.value.maxPer ?? '') as number | '' })
 const lots = computed(() => inv.lots(it.value.id))
 const untracked = computed(() => inv.untracked(it.value))
 const days = (d: string) => dayDiff(today(), d)
@@ -24,6 +24,8 @@ function save() {
   i.lotTracked = v.lotTracked; i.implant = v.implant; i.target = Math.max(1, Number(v.target) || i.target); i.lead = Math.max(0, Number(v.lead) || 0); i.kw = parseKw(v.kw)
   i.variants = v.variants.split(/[,;\s]+/).map(x => Number(x.replace(',', '.'))).filter(n => n > 0)
   i.safety = Number(v.safeVal) > 0 ? { mode: v.safeMode, value: Number(v.safeVal) } : null
+  // v2.11 5. pont: szokásos max. / kezelés (üres = nincs ellenőrzés)
+  i.maxPer = v.maxPer === '' || !(Number(v.maxPer) > 0) ? null : Number(v.maxPer)
   ui.close(); ui.toast('Anyag mentve')
 }
 </script>
@@ -66,6 +68,7 @@ function save() {
       <div class="field"><label class="f">Átlagos beszerzési ár</label><input class="inp" :value="fmtPrice(it.price)" disabled title="Bevételezéskor számolódik (gördülő súlyozott átlag)"></div>
       <div class="field"><label class="f">Célkészlet</label><input v-model.number="form.target" class="inp" type="number"></div>
       <div class="field"><label class="f">Beszerzési idő (nap)</label><input v-model.number="form.lead" class="inp" type="number"></div>
+      <div class="field"><label class="f">Szokásos max. / kezelés</label><input v-model="form.maxPer" class="inp" type="number" min="0" step="any" :placeholder="'pl. 4 ' + it.unit" data-test="szokasos-max"><div class="small muted">e fölött a diktálás-előnézet jelez, és a levonás csak elfogadás után történik</div></div>
       <div class="field"><label class="f">Biztonsági tartalék</label>
         <div class="row" style="flex-wrap:nowrap"><input v-model.number="form.safeVal" class="inp" type="number" min="0" style="width:90px"><select v-model="form.safeMode" class="inp auto"><option value="qty">{{ it.unit }}</option><option value="weeks">hét fogyása</option></select></div>
         <div class="small muted">ennyit „nem használ el” a számítás: a rendelési határidő előbbre kerül</div></div>

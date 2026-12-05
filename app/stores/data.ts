@@ -9,6 +9,7 @@ import { setSynonyms } from '~/utils/codesets'
 import { ensureV24 } from '~/utils/v24'
 import { ensureV25 } from '~/utils/v25'
 import { ensureV27d } from '~/utils/v27d'
+import { ensureV211 } from '~/utils/v211'
 
 export const useDataStore = defineStore('data', () => {
   const db = ref<DB>(null as unknown as DB)
@@ -27,6 +28,8 @@ export const useDataStore = defineStore('data', () => {
     }
     // v2.4: a beosztás, a személyzet és a tájékoztató-jóváhagyás mezőinek pótlása (adatvesztés nélkül)
     ensureV27d(ensureV25(ensureV24(loaded)))
+    // v2.11a: az új kezeléstípusok, anyagok (szokásos max. / kezelés), állapotok pótlása a meglévő adatokhoz
+    ensureV211(loaded)
     setSynonyms(loaded.settings.synonyms)
     db.value = loaded
     ready.value = true

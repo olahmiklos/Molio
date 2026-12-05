@@ -179,17 +179,19 @@ describe('2. pont: lefedettségi mondatok a tesztkészletben', () => {
     const c = coverage(LF_ROWS.map(r => ({ cat: r.cat, round: r.round, verdict: r.baseline })))
     expect(coverageHeadline(c.all)).toBe('5 / 28 teljesen felismerve (18%)')
   })
-  it('a jelenlegi értelmezővel a v2.9 eredménye változatlan, kivéve az összefoglalóba kerülő LF-022, LF-024, LF-028 (→ ✓)', () => {
+  it('v2.11a (gyűjtő v2.11 2. pont): az (a)–(e) kör minden sora ✓ – 25 / 28; csak a „később” sorok (diagnózis, parodontológia) részben', () => {
     const now = LF_ROWS.map(r => ({ r, v: lfVerdict(r.facts, lfFacts(r.text, ctx)) }))
-    const changed = now.filter(x => x.v.verdict !== x.r.baseline).map(x => `${x.r.id}:${x.v.verdict}`)
-    expect(changed).toEqual(['LF-022:✓', 'LF-024:✓', 'LF-028:✓'])
+    const notOk = now.filter(x => x.v.verdict !== '✓').map(x => `${x.r.id}:${x.v.verdict}`)
+    expect(notOk).toEqual(['LF-019:részben', 'LF-020:részben', 'LF-021:részben'])
     const c = coverage(now.map(x => ({ cat: x.r.cat, round: x.r.round, verdict: x.v.verdict })))
-    expect(c.all).toEqual({ n: 28, '✓': 8, 'részben': 15, '✗': 3, 'téves': 2 })
-    expect(c.byRound.find(([k]) => k === '(a)')![1]).toMatchObject({ n: 9, 'részben': 6, '✗': 2, 'téves': 1 })
-    expect(coverageTsv(now.slice(14, 15).map(x => ({ id: x.r.id, ...x.v })))).toBe('azonosító\tjelenlegi eredmény\thiányzó\ttéves\nLF-015\ttéves\telvégzett:16:korona-rogzites\telvégzett:16:korona')
+    expect(c.all).toEqual({ n: 28, '✓': 25, 'részben': 3, '✗': 0, 'téves': 0 })
+    expect(c.byRound.find(([k]) => k === '(a)')![1]).toMatchObject({ n: 9, '✓': 9 })
+    expect(coverageTsv(now.slice(14, 15).map(x => ({ id: x.r.id, ...x.v })))).toBe('azonosító\tjelenlegi eredmény\thiányzó\ttéves\nLF-015\t✓\t\t')
   })
-  it('téves: elvégzettként rögzülő következő teendő (LF-025)', () => {
+  it('a következő teendő (LF-025) már nem elvégzett kontroll, hanem javaslat; a téves eredmény jelzése továbbra is működik', () => {
     const v = lfVerdict({ javaslat: ['kontroll'] }, lfFacts('Két hét múlva kontroll.', ctx))
-    expect(v.verdict).toBe('téves'); expect(v.wrong).toEqual(['elvégzett:kontroll'])
+    expect(v.verdict).toBe('✓')
+    const w = lfVerdict({ javaslat: ['kontroll'] }, { elvégzett: ['kontroll'] })
+    expect(w.verdict).toBe('téves'); expect(w.wrong).toEqual(['elvégzett:kontroll'])
   })
 })

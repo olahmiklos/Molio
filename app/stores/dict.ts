@@ -10,6 +10,7 @@ import type { ResampleMode } from '~/utils/dict/audio'
 import type { Macro } from '~/utils/dict/macro'
 import { looksPersonal } from '~/utils/dict/learn'
 import { differs, safePhrase, sameTarget, type InterpRule } from '~/utils/dict/interp'
+import type { LifeOverride } from '~/utils/v211'
 
 export type Recognizer = 'whisper' | 'browser'
 export interface DictPrefs {
@@ -70,6 +71,10 @@ const defaults = () => ({
   /** v2.6 6. pont: a csomagból el nem hangzott anyag javaslatának elfogadása / elvetése (kezelés + anyag szerint), és a nálam már nem javasolt anyagok */
   pkgStats: {} as Record<string, { yes: number; no: number }>,
   pkgMuted: [] as string[],
+  /** v2.11 7. pont 4.: a kétértelműségre adott választások (azonos kétértelműségnél ugyanazt választja, nem kérdez) – a teljes öntanulás a v2.11b 6. pontja */
+  ambChoices: {} as Record<string, string>,
+  /** v2.11 5. pont 3.: az életszerűségi jelzések felülbírálásai (helyi rögzítés; a 6. pont ebből igazítja a tartományt) */
+  lifeOverrides: [] as LifeOverride[],
 })
 export type DictState = ReturnType<typeof defaults>
 const load = (): DictState => {

@@ -45,13 +45,20 @@ describe('kitalációk szűrése (13. pont)', () => {
 })
 
 describe('hasonlóság (10. pont)', () => {
-  it('félrehallott szó ⚠-ként, nem csendben', () => {
-    const r2 = P('polír pastra öt darab')
+  it('félrehallott szó ⚠-ként, nem csendben (a hangzás szerinti illesztés nélkül)', () => {
+    const Q = (t: string, picks: Record<string, string> = {}) => preprocess(t, { vocab, picks, sound: false })
+    const r2 = Q('polír pastra öt darab')
     const f = r2.flags.find(x => x.kind === 'similar')!
     expect(f.choices.map(c => c.id)).toContain('paszta')
     expect(analyze(r2.text, st).qty.polir).toBeUndefined()
-    const r3 = P('polír pastra öt darab', { [f.key]: 'paszta' })
+    const r3 = Q('polír pastra öt darab', { [f.key]: 'paszta' })
     expect(analyze(r3.text, st).qty.polir).toBe(5)
+  })
+  it('v2.11 3. pont: az egyértelmű, hosszú szakszó hangzás szerint javul (lépésként naplózva), ⚠ nélkül', () => {
+    const r = P('polír pastra öt darab')
+    expect(r.steps.some(x => x.kind === 'sound')).toBe(true)
+    expect(r.flags.filter(x => x.kind === 'similar')).toEqual([])
+    expect(analyze(r.text, st).qty.polir).toBe(5)
   })
   it('számokra nem fut', () => expect(P('36 os fog').flags.length).toBe(0))
 })
@@ -83,7 +90,8 @@ describe('értelmezés a lánc után', () => {
   it('kivettem a varratot → szálszedés, nem foghúzás', () => {
     const r = P('kivettem a varratot')
     expect(r.flags.filter(f => f.kind === 'ambig')).toEqual([])
-    expect(analyzeItems(r.text, st).done).toEqual([])
+    // v2.11 2. pont (a): a szálszedés már kezeléstípus (varratszedés) – foghúzás továbbra sem
+    expect(analyzeItems(r.text, st).done.map(d => d.typeId)).toEqual(['varratszedes'])
   })
   it('kivettem önmagában ⚠', () => expect(P('36-os kivettem').flags.some(f => f.kind === 'ambig')).toBe(true))
 })

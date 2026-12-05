@@ -18,7 +18,12 @@ const shown = computed(() => tx.pendingFlags)
 const learned = computed(() => tx.learnedApplied.filter(l => l.risky && l.first))
 const teeth = computed(() => selectTeeth(tx.patient?.dentition || 'permanent'))
 const omitted = computed(() => tx.macroHits.flatMap(h => h.lines.map((l, i) => ({ h, l, i })).filter(x => tx.lineOmitted(x.h, x.i))))
-const interp = computed(() => ({ tanultSzabalyok: tx.learnedApplied.map(l => ({ fajta: l.interp ? 'értelmezési' : 'szó', mit: l.rule.from, mire: l.rule.to, kategoria: l.rule.cat, lefutott: l.rule.uses || 0, elsoAlkalmazas: l.first })), visszavonva: s.value.undoRules, szabaly: tx.doneItems.map(i => ({ fog: i.tooth, muvelet: i.typeId })), anyagok: tx.rows.filter(r => r.checked).map(r => ({ anyag: r.id, db: r.qty, allapot: r.st })), ai: ai.value.state === 'done' ? { tetelek: ai.value.items, anyagok: ai.value.materials, modell: ai.value.model } : ai.value.state, jelzesek: tx.flags.map(f => f.key), rovidites: tx.macroHits.map(h => ({ nev: h.name, fogak: h.teeth })) }))
+const interp = computed(() => ({
+  // v2.11 3. pont 5.: hangzás szerinti cserék (eredeti → csere, hangzáskulcs, távolság); 4. pont 4.: a jelöltek és pontszámuk; 5. pont: életszerűségi jelzések
+  hangzas: (tx.pipe.sound || []).map(w => ({ eredeti: w.from, csere: w.to, hangzaskulcs: `${w.key} → ${w.toKey}`, tavolsag: w.dist, ok: w.reason })),
+  jeloltek: tx.ambHits.map(h => ({ kifejezes: h.phrase, elojegyzes: h.ctx, egyertelmu: h.clear, gyoztes: h.winner, jeloltek: h.cands.map(c => ({ jelolt: c.label, pont: Math.round(c.score * 100) / 100, indok: c.reasons.join('; ') })) })),
+  eletszeruseg: tx.lifeNotes.map(n => ({ szabaly: n.kind, jelzes: n.text, elfogadva: s.value.lifeOk?.[n.key] || null })),
+  tanultSzabalyok: tx.learnedApplied.map(l => ({ fajta: l.interp ? 'értelmezési' : 'szó', mit: l.rule.from, mire: l.rule.to, kategoria: l.rule.cat, lefutott: l.rule.uses || 0, elsoAlkalmazas: l.first })), visszavonva: s.value.undoRules, szabaly: tx.doneItems.map(i => ({ fog: i.tooth, muvelet: i.typeId })), anyagok: tx.rows.filter(r => r.checked).map(r => ({ anyag: r.id, db: r.qty, allapot: r.st })), ai: ai.value.state === 'done' ? { tetelek: ai.value.items, anyagok: ai.value.materials, modell: ai.value.model } : ai.value.state, jelzesek: tx.flags.map(f => f.key), rovidites: tx.macroHits.map(h => ({ nev: h.name, fogak: h.teeth })) }))
 const typeName = (id: string) => data.db.types.find(t => t.id === id)?.name || id
 function pickOther(key: string, e: Event) { const el = e.target as HTMLSelectElement, n = Number(el.value); if (n) tx.answerTooth(key, n); el.value = '' }
 /** a fogszám ragja („25-ös”, „26-os”, „11-es”) */
@@ -47,6 +52,24 @@ const suffix = (n: number) => (['es', 'es', 'es', 'as', 'es', 'ös', 'os', 'es',
           <option value="">Módosítás…</option><option v-for="n in teeth" :key="n" :value="n">{{ n }}</option>
         </select>
       </div>
+    </div>
+    <!-- v2.11 7. pont: egy koppintásos visszakérdezés valódi kétértelműségnél (legfeljebb 2 kérdés; hangon is: „az első”, „harminchatos”) -->
+    <div v-for="q in tx.ambQuestions" :key="q.key" class="toothq" data-test="ketertelmu-kerdes">
+      <div class="fr-h"><span class="badge b-yellow">Kétértelmű</span><b>„{{ q.phrase }}” – melyik?</b></div>
+      <div class="small muted">Válasz nélkül mentéskor a legvalószínűbb ({{ q.cands[0]!.label }}) kerül be, átnézésre jelölve. Hangon is válaszolhatsz („az első”, „a második”).</div>
+      <div class="row tq-acts">
+        <button v-for="c in q.cands" :key="c.id" class="btn" :class="{ go: c.id === q.winner }" type="button" data-test="ketertelmu-valasz" @click="tx.answerAmb(q.key, c.id)">{{ c.label }}<span v-if="DEV_TOOLS" class="small" style="opacity:.7"> · {{ Math.round(c.score * 100) / 100 }} pont</span></button>
+      </div>
+    </div>
+    <div v-for="h in tx.ambMarked" :key="h.key" class="small row" style="gap:6px;margin:4px 0" data-test="ketertelmu-jelolt">
+      <span class="badge b-gray">jelölve</span>„{{ h.phrase }}” → <b>{{ h.cands.find(c => c.id === h.winner)?.label }}</b> (legvalószínűbb, átnézésre)
+      <button v-for="c in h.cands.filter(c => c.id !== h.winner)" :key="c.id" class="btn sm" type="button" @click="tx.answerAmb(h.key, c.id)">{{ c.label }}</button>
+    </div>
+    <!-- v2.11 5. pont: életszerűségi jelzés a tétel mellett, egy sorban; a mentést nem blokkolja, a jelzett mennyiség levonása csak elfogadás után -->
+    <div v-for="n in tx.lifeOpen" :key="n.key" class="small row liferow" data-test="eletszeruseg">
+      <span class="badge b-yellow">Életszerűség</span><span>{{ n.text }}</span>
+      <button v-if="n.fix" class="btn sm go" type="button" data-test="eletszeruseg-javitas" @click="tx.acceptLife(n.key, 'fix')">{{ n.fix.qty !== undefined ? n.fix.label : 'Elfogadom: ' + n.fix.label }}</button>
+      <button class="btn sm" type="button" data-test="eletszeruseg-rendben" @click="tx.acceptLife(n.key, 'ok')">{{ n.kind === 'mennyiseg' ? 'Marad, levonható' : 'Rendben' }}</button>
     </div>
     <div v-if="ai.state === 'err' && DEV_TOOLS" class="hint small">AI-értelmezés: {{ ai.error }} – a szabályalapú eredmény érvényes.</div>
     <!-- tanult javítás első alkalmazása (v2.4 6. pont, v2.5 4. pont 3.): jelölés „Korábbi javításod alapján” (a main ági egyszerű nézetben is)
@@ -102,4 +125,6 @@ const suffix = (n: number) => (['es', 'es', 'es', 'as', 'es', 'ös', 'os', 'es',
 .toothq.answered { border-color: var(--line, #e3e8ee); background: transparent; padding: 6px 10px }
 .tq-acts { margin-top: 8px; gap: 8px; flex-wrap: wrap }
 .tq-acts .btn, .tq-acts select { min-height: 44px; min-width: 64px; font-size: 16px; font-weight: 700 }
+.liferow { gap: 6px; margin: 4px 0; flex-wrap: wrap; align-items: center }
+.liferow .btn { min-height: 36px }
 </style>

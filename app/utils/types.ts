@@ -107,6 +107,10 @@ export interface Item {
   lastPrice?: number
   /** biztonsági tartalék: mennyiség (db) vagy hét fogyása; ha nincs megadva, 0 */
   safety?: { mode: 'qty' | 'weeks'; value: number } | null
+  /** v2.11 5. pont: szokásos max. / kezelés – e fölött életszerűségi jelzés, a készletlevonás csak elfogadás után */
+  maxPer?: number | null
+  /** v2.11 2. pont (d): anyagváltozat – a csomag ezen alapanyagát felülírja (pl. üvegionomer → kompozit) */
+  replaces?: string | null
 }
 
 /** gyártási tétel (LOT) a raktárban: a kiadás lejárat szerint történik (ami előbb lejár, az fogy előbb) */
@@ -126,6 +130,10 @@ export interface TreatmentType {
   needsSurface?: boolean
   kw: string[]
   notAfter?: string[]
+  /** v2.11: a kulcsszó nem számít, ha ez követi („korona” + „rögzítése” = cementezés, nem koronaelőkészítés) */
+  notBefore?: string[]
+  /** v2.11 2. pont (e): tartományra vonatkozó tétel (híd): egy tétel a tartomány fogaira */
+  span?: boolean
   mats: PackageLine[]
   /** v2.7d (6. pont 9.): a csomag előtöltött anyagának módosításai („anyag:mennyiség” → hányszor) – a frissítési javaslathoz */
   matMods?: Record<string, number>
@@ -284,6 +292,8 @@ export interface TreatmentRecord {
   items?: VisitItem[]
   /** utólagos módosítások naplója (ki, mikor) */
   editLog?: { at: string; by: string; note: string }[]
+  /** v2.11 7. pont: megválaszolatlan kétértelműség – a legvalószínűbb jelölt került be, átnézésre jelölve */
+  reviewMarks?: string[]
   /** v2.4 8. pont: a tervezett, de szándékosan el nem végzett tételek („Nem történt meg”) – a következő alkalom „következő lépése” */
   notDone?: { tooth: number | null; typeId: string; note: string }[]
   /** v2.6 8. pont: a véglegesített kezelési összefoglaló (az orvos jóváhagyásával, jelölés nélkül); hány eltérés-mondat került bele; a laikus változatba bekerült-e */

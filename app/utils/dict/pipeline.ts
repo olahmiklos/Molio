@@ -8,6 +8,8 @@ import { fuseNumbers } from './numbers'
 import { nearest, THRESHOLDS, type ThresholdKey } from './similar'
 import type { Vocab } from './vocab'
 import { contentFilter } from '../v26'
+import { cachedLexicon, soundMatch, type SoundSwap } from './sound'
+import { activeSynonyms } from '../codesets'
 
 export interface PersonalRule {
   id: string; from: string; to: string; active: boolean; source: 'kezi' | 'betanitas' | 'tanult' | 'javitas' | 'kozponti'; recognizer?: string; created: string
@@ -24,7 +26,7 @@ export interface PersonalRule {
 export type FlagKind = 'similar' | 'ambig' | 'repeat' | 'dense' | 'chart' | 'prebooked' | 'qty' | 'ai' | 'life' | 'macro'
 export interface FlagChoice { id: string; label: string; hint?: string }
 export interface DictFlag { key: string; kind: FlagKind; title: string; detail?: string; choices: FlagChoice[]; /** csak tudomásul vétel („Rendben”) */ info?: boolean; /** automatikus előfeltöltés: ajánlott választás */ suggested?: string; data?: Record<string, unknown> }
-export interface PipeStep { kind: 'filter' | 'repeat' | 'personal' | 'base' | 'similar' | 'pick' | 'filler'; from: string; to: string }
+export interface PipeStep { kind: 'filter' | 'repeat' | 'personal' | 'base' | 'similar' | 'pick' | 'filler' | 'sound'; from: string; to: string }
 export interface PipeOpts {
   personal?: PersonalRule[]
   filterList?: string[]
@@ -38,6 +40,8 @@ export interface PipeOpts {
   prefer?: string[]
   /** v2.6 4. pont: tartalmi szűrés (alapból be) */
   contentFilter?: boolean
+  /** v2.11 3. pont: hangzás szerinti illesztés a szótárra (alapból be, ha van szókészlet) */
+  sound?: boolean
 }
 export interface PipeResult {
   raw: string
@@ -53,6 +57,8 @@ export interface PipeResult {
   contentRemoved: string[]
   complaints: string[]
   advice: string[]
+  /** v2.11 3. pont: a hangzás szerinti cserék (eredeti → csere, hangzáskulcs, távolság) – csak a teszt ági Fejlesztői részletekben látszik */
+  sound?: SoundSwap[]
   /** v2.10 3. pont: a megtartott szakaszok, a szabad közlések és a kétes (Megjegyzés-jelölt) mondatok */
   contentKept?: string[]
   free?: string[]
@@ -89,6 +95,19 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   // 4) közös szótár (alapszótár)
   const b = applyBase(t); t = b.text
   b.hits.forEach(x => steps.push({ kind: 'base', from: x.from, to: x.to }))
+  // 4b) v2.11 3. pont: hangzás szerinti illesztés (a szinonimák, a személyes javítások és az alapszótár után; a hasonlósági ⚠ előtt)
+  let sound: SoundSwap[] = []
+  if (o.vocab && o.sound !== false) {
+    const extra = (o.personal || []).filter(x => x.active).map(x => ({ word: norm(x.to).trim(), cat: 'tanult' })).filter(x => x.word && !/\d/.test(x.word))
+    const protect = new Set<string>([...activeSynonyms(), ...(o.personal || [])].flatMap(x => norm(x.from).split(/\s+/)).filter(Boolean))
+    const r = soundMatch(t, { vocab: o.vocab, lex: cachedLexicon(o.vocab, extra), protect })
+    if (r.swaps.length) {
+      sound = r.swaps; t = r.text
+      r.swaps.forEach(x => steps.push({ kind: 'sound', from: x.from, to: x.to }))
+      // a cserével beírt szakszó még átmegy az alapszótáron (pl. „szuri” → ampulla)
+      const b2 = applyBase(t); t = b2.text; b2.hits.forEach(x => steps.push({ kind: 'base', from: x.from, to: x.to }))
+    }
+  }
   // 5) kétértelmű „kivettem / leszedtem”: varrat vagy fogkő a környezetben eldönti; különben ⚠
   let amb = 0
   t = t.replace(/[a-z0-9]+|[^a-z0-9]+/g, (w, off: number, all: string) => {
@@ -123,7 +142,7 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
     // a választással beírt szó még átmegy az alapszótáron (pl. „polirpasta” → polírpaszta)
     if (steps.some(s => s.kind === 'pick')) t = applyBase(t).text
   }
-  return { raw, text: t.replace(/\s+/g, ' ').trim(), cleaned, steps, flags, filteredOut: h.removed, unknown: [...new Set(unknown)], contentRemoved: cf.removed, complaints: cf.complaints, advice: cf.advice, contentKept: cf.kept, free: cf.free, doubtful: cf.doubtful }
+  return { raw, text: t.replace(/\s+/g, ' ').trim(), cleaned, steps, flags, filteredOut: h.removed, unknown: [...new Set(unknown)], sound, contentRemoved: cf.removed, complaints: cf.complaints, advice: cf.advice, contentKept: cf.kept, free: cf.free, doubtful: cf.doubtful }
 }
 /** a „|” helyett a mondatjelek közti szövegrész */
 function clauseAround(all: string, off: number): string {

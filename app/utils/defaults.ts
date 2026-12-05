@@ -2,7 +2,7 @@
 // Forrás: a 07_Demo/index.html defaultItems() és defaultTypes() része, a v1.9 specifikáció kiegészítéseivel
 // (felszínenkénti anyagok és díjak, ráhagyási idő, színkód).
 // A beszállítók kitaláltak, az egységárak és díjak becsült, bemutató célú értékek.
-import type { Item, MsgTemplate, NotifySettings, TreatmentType } from './types'
+import type { Item, MsgTemplate, NotifySettings, PackageLine, TreatmentType } from './types'
 
 export const SITE_ID = 'site-buda'
 export const ROOM_ID = 'room-1'
@@ -39,14 +39,25 @@ export function defaultItems(): Item[] {
     I('impl41', 'Implantátumok', 'Titán implantátum Ø 4,1 × 10 mm', 'db', 6, 4, 10, 62000, IM, ['implantatum*', 'implantat*', 'mugyoker*'], true),
     I('impl35', 'Implantátumok', 'Titán implantátum Ø 3,5 × 11 mm (keskeny)', 'db', 4, 3, 10, 62000, IM, ['keskeny implant*', '3,5*', 'harom egesz ot*']),
     I('gyogy', 'Implantátumok', 'Gyógyulási csavar (fejecske)', 'db', 10, 7, 10, 9500, IM, ['gyogyulasi*', 'fejecsk*']),
-  ].map(it => ({ ...it, lotTracked: LOT_TRACKED.includes(it.id), implant: it.group === 'Implantátumok' && it.id !== 'gyogy', safety: SAFETY[it.id] || null }))
+    // v2.11 2. pont (a), (d): anyagváltozatok és az új kezeléstípusok anyagai (kitalált Cooldent-árak)
+    I('gic', 'Tömőanyagok és ragasztók', 'Üvegionomer tömőanyag (kapszula)', 'kapszula', 50, 30, 14, 480, DP, ['uvegionomer*', 'glasionomer*', 'ionomer*']),
+    I('fluorlakk', 'Profilaxis', 'Fluoridlakk (nátrium-fluorid 5%)', 'adag', 100, 60, 14, 350, HM, ['fluoridlakk*', 'fluorlakk*', 'fluoridos lakk*']),
+    I('cement', 'Tömőanyagok és ragasztók', 'Ragasztócement koronához (kettős kötésű)', 'adag', 40, 20, 14, 1800, DP, ['cement*', 'ragasztocement*']),
+  ].map(it => ({ ...it, lotTracked: LOT_TRACKED.includes(it.id), implant: it.group === 'Implantátumok' && it.id !== 'gyogy', safety: SAFETY[it.id] || null, maxPer: MAX_PER[it.id] ?? null, replaces: REPLACES[it.id] ?? null }))
 }
+/** v2.11 5. pont: szokásos max. / kezelés (kitalált demó-alapérték; a raktárban szerkeszthető) – e fölött életszerűségi jelzés a készletlevonás előtt */
+export const MAX_PER: Record<string, number> = {
+  amp: 4, amp2: 4, lido: 4, mepi: 4, topik: 3, tu: 4, tu2: 3, tu3: 3, tu4: 4, tamp: 20, gez: 10, hemo: 3, varrat: 3, komp: 6, bond: 6, sav: 6, ideig: 4,
+  resz: 12, gutta: 16, obl: 40, leny: 4, polir: 6, nyal: 4, kesz: 6, impl41: 4, impl35: 4, gyogy: 4, gic: 4, fluorlakk: 2, cement: 4,
+}
+/** v2.11 2. pont (d): anyagváltozat → a felülírt csomag-alapanyag */
+export const REPLACES: Record<string, string> = { gic: 'komp' }
 /** biztonsági tartalék anyagonként (a demóban néhány tipikus példa; a többinél 0) */
 export const SAFETY: Record<string, { mode: 'qty' | 'weeks'; value: number }> = {
   amp: { mode: 'qty', value: 20 }, komp: { mode: 'weeks', value: 1 }, polir: { mode: 'qty', value: 10 }, kesz: { mode: 'weeks', value: 1 }, impl41: { mode: 'qty', value: 1 },
 }
 /** gyártási szám (LOT) és lejárat szerint nyilvántartott anyagok */
-export const LOT_TRACKED = ['amp', 'amp2', 'lido', 'mepi', 'komp', 'bond', 'leny', 'impl41', 'impl35', 'gyogy']
+export const LOT_TRACKED = ['amp', 'amp2', 'lido', 'mepi', 'komp', 'bond', 'leny', 'impl41', 'impl35', 'gyogy', 'gic', 'cement']
 
 export function defaultTypes(): TreatmentType[] {
   return [
@@ -60,7 +71,7 @@ export function defaultTypes(): TreatmentType[] {
       mats: [{ item: 'kesz', qty: 2, per: 'visit' }, { item: 'nyal', qty: 1, per: 'visit' }, { item: 'tamp', qty: 4, per: 'visit' }, { item: 'polir', qty: 3, per: 'visit' }] },
     { id: 'huzas', toothBound: true, name: 'Foghúzás', dur: 30, buffer: 30, price: 22000, statusAfter: 'hianyzik', consent: 'huzas', color: '#e8344e', kw: ['foghuz*', 'huzas*', 'kihuz*', 'huzt*', 'extrakci*'],
       mats: [{ item: 'amp', qty: 1, per: 'visit' }, { item: 'tu', qty: 1, per: 'visit' }, { item: 'kesz', qty: 2, per: 'visit' }, { item: 'nyal', qty: 1, per: 'visit' }, { item: 'tamp', qty: 2, per: 'tooth' }, { item: 'gez', qty: 2, per: 'tooth' }] },
-    { id: 'korona', toothBound: true, name: 'Koronához fogelőkészítés és lenyomatvétel', dur: 90, buffer: 30, price: 45000, statusAfter: 'korona', consent: 'korona', color: '#f5b31f', kw: ['koron*', 'csiszol*', 'preparal*'],
+    { id: 'korona', toothBound: true, name: 'Koronához fogelőkészítés és lenyomatvétel', dur: 90, buffer: 30, price: 45000, statusAfter: 'korona', consent: 'korona', color: '#f5b31f', kw: ['koron*', 'csiszol*', 'preparal*'], notBefore: KORONA_NOT_BEFORE,
       mats: [{ item: 'amp', qty: 1, per: 'visit' }, { item: 'tu', qty: 1, per: 'visit' }, { item: 'kesz', qty: 2, per: 'visit' }, { item: 'nyal', qty: 1, per: 'visit' }, { item: 'leny', qty: 2, per: 'visit' },
         { item: 'tamp', qty: 3, per: 'tooth' }, { item: 'ideig', qty: 1, per: 'tooth' }] },
     { id: 'gyoker', toothBound: true, name: 'Gyökérkezelés', dur: 90, buffer: 30, price: 58000, statusAfter: 'gyokerkezelt', consent: 'gyoker', color: '#8b4fe0', kw: ['gyokerkezel*', 'gyokercsatorn*', 'trepanal*'],
@@ -69,6 +80,27 @@ export function defaultTypes(): TreatmentType[] {
     { id: 'implant', toothBound: true, name: 'Implantátum beültetése', dur: 90, buffer: 30, price: 280000, statusAfter: 'implantatum', consent: 'implant', color: '#13b0a5', kw: ['beultet*', 'implantal*', 'implantacio*'],
       mats: [{ item: 'amp', qty: 2, per: 'visit' }, { item: 'tu2', qty: 1, per: 'visit' }, { item: 'kesz', qty: 2, per: 'visit' }, { item: 'nyal', qty: 1, per: 'visit' },
         { item: 'impl41', qty: 1, per: 'tooth' }, { item: 'gyogy', qty: 1, per: 'tooth' }, { item: 'varrat', qty: 1, per: 'tooth' }, { item: 'gez', qty: 2, per: 'tooth' }] },
+    ...v211Types(),
+  ]
+}
+/** v2.11: a „korona” után álló „rögzítése / cementezése / felragasztása” a korona rögzítése (cementezés), nem koronaelőkészítés */
+export const KORONA_NOT_BEFORE = ['rogzit*', 'cementez*', 'felragaszt*', 'ragaszt*', 'beragaszt*', 'atad*']
+/** v2.11 2. pont (a), (d), (e): kezeléstípus nélküli műveletek új kezeléstípusként (kitalált, életszerű Cooldent-árak és -időtartamok) */
+export function v211Types(): TreatmentType[] {
+  const kesz: PackageLine = { item: 'kesz', qty: 2, per: 'visit' }, nyal: PackageLine = { item: 'nyal', qty: 1, per: 'visit' }
+  return [
+    { id: 'rtg', toothBound: true, name: 'Intraorális röntgenfelvétel', dur: 15, buffer: 0, price: 6000, color: '#64748b', kw: ['intraoralis rontgen*', 'intraoralis felvetel*', 'periapikalis rontgen*', 'periapikalis felvetel*', 'fogrontgen*', 'rontgen*', 'rtg', 'szarnyas felvetel*', 'bitewing*'], notAfter: ['panorama*'], mats: [] },
+    { id: 'opg', name: 'Panorámaröntgen (OPG)', dur: 15, buffer: 0, price: 15000, color: '#64748b', kw: ['panoramarontgen*', 'panorama rontgen*', 'panorama felvetel*', 'panoramafelvetel*', 'opg', 'ortopantomogram*'], mats: [] },
+    { id: 'varratszedes', toothBound: true, name: 'Varratszedés', dur: 15, buffer: 0, price: 8000, color: '#9aa5b1', kw: ['varratszed*', 'szalszed*', 'varrat eltavolit*', 'varratot szed*', 'varratokat szed*', 'varratot eltavolit*'], mats: [kesz, { item: 'gez', qty: 1, per: 'visit' }] },
+    { id: 'varras', toothBound: true, name: 'Sebvarrás', dur: 20, buffer: 0, price: 12000, color: '#e8344e', kw: ['sebvarr*', 'sebzar*', 'osszevarr*', 'varratot helyez*', 'varratot tett*', 'bevarr*'], mats: [kesz, { item: 'varrat', qty: 1, per: 'tooth' }, { item: 'gez', qty: 1, per: 'tooth' }] },
+    { id: 'konzultacio', name: 'Konzultáció', dur: 30, buffer: 0, price: 15000, color: '#13b0a5', kw: ['konzultaci*', 'konzultal*', 'tanacsadas*'], mats: [] },
+    { id: 'lenyomat', toothBound: true, name: 'Lenyomatvétel', dur: 30, buffer: 0, price: 15000, color: '#f5b31f', kw: ['lenyomatvetel*', 'lenyomat vetel*', 'lenyomatot vett*', 'lenyomatot vesz*', 'lenyomatot veszek', 'lenyomatot vettem'], mats: [kesz, nyal, { item: 'leny', qty: 2, per: 'visit' }] },
+    { id: 'ideigtomes', toothBound: true, name: 'Ideiglenes tömés', dur: 30, buffer: 0, price: 12000, color: '#2a8ccc', kw: ['ideiglenes tom*', 'ideiglenes zar*', 'ideiglenes lezar*', 'ideiglenesen lezar*', 'ideiglenesen tom*'], mats: [kesz, nyal, { item: 'tamp', qty: 2, per: 'tooth' }, { item: 'ideig', qty: 1, per: 'tooth' }] },
+    { id: 'vezeteses', name: 'Vezetéses érzéstelenítés', dur: 10, buffer: 0, price: 5000, color: '#8b4fe0', kw: ['vezeteses erzestelenit*', 'vezetesesben*', 'mandibularis erzestelenit*', 'mandibularis blokk*', 'vezetesest'], mats: [{ item: 'amp', qty: 1, per: 'visit' }, { item: 'tu2', qty: 1, per: 'visit' }] },
+    { id: 'cementezes', toothBound: true, name: 'Korona rögzítése (cementezés)', dur: 30, buffer: 0, price: 20000, statusAfter: 'korona', consent: 'korona', color: '#f5b31f', kw: ['korona rogzit*', 'koronat rogzit*', 'korona cementez*', 'koronat cementez*', 'korona felragaszt*', 'koronat felragaszt*', 'korona beragaszt*', 'koronat beragaszt*', 'cementez*', 'koronarogzit*'], mats: [kesz, nyal, { item: 'tamp', qty: 2, per: 'tooth' }, { item: 'cement', qty: 1, per: 'tooth' }] },
+    { id: 'fluoridalas', name: 'Fluoridálás', dur: 15, buffer: 0, price: 8000, recallMonths: 6, color: '#13b0a5', kw: ['fluorid*', 'fluoridal*', 'fluorlakk*', 'fluorozas*', 'fluoroz*'], mats: [{ item: 'fluorlakk', qty: 1, per: 'visit' }] },
+    { id: 'hid', toothBound: true, span: true, name: 'Híd (fémkerámia), tagonként', dur: 90, buffer: 30, price: 110000, statusAfter: 'korona', consent: 'korona', color: '#f5b31f', kw: ['hid', 'hidat', 'hidra', 'hidnak', 'hidpotl*', 'hidpiller*', 'hidelokeszit*'],
+      mats: [{ item: 'amp', qty: 1, per: 'visit' }, { item: 'tu', qty: 1, per: 'visit' }, kesz, nyal, { item: 'leny', qty: 2, per: 'visit' }, { item: 'ideig', qty: 1, per: 'tooth' }] },
   ]
 }
 
@@ -132,4 +164,7 @@ export const STATUS_STYLE: Record<string, { color: string; label: string }> = {
   implantatum: { color: '#13b0a5', label: 'implantátum' },
   hianyzik: { color: '#64748b', label: 'hiányzik' },
   gyokermaradvany: { color: '#c08457', label: 'gyökérmaradvány' },
+  torott: { color: '#d9534f', label: 'törött / repedt' },
+  mozgathato: { color: '#e0a800', label: 'mozgatható' },
+  retinalt: { color: '#7c8a99', label: 'retineált' },
 }

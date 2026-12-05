@@ -46,6 +46,8 @@ export const DEFAULT_SYNONYMS: Synonym[] = [
 ]
 let active: Synonym[] = DEFAULT_SYNONYMS
 export const setSynonyms = (list?: Synonym[]) => { active = list && list.length ? list : DEFAULT_SYNONYMS }
+/** v2.11 3. pont: a hatályos szinonimák (a hangzás szerinti illesztés ezekhez nem nyúl – a szinonima az erősebb) */
+export const activeSynonyms = (): Synonym[] => active
 /** a diktált szöveg szinonimáinak és tipikus hangfelismerési tévesztéseinek javítása (ékezet nélküli alakon) */
 export function applySynonyms(text: string, list: Synonym[] = active): string {
   let t = ' ' + norm(text) + ' '

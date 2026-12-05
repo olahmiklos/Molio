@@ -275,6 +275,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
               <span v-if="r.materials.some(m => m.cost)" class="muted">anyagköltség: {{ fmtFt(r.materials.reduce((s, m) => s + (m.cost || 0), 0)) }}</span>
             </div>
             <div v-if="lotsLine(r)" class="small muted">LOT: {{ lotsLine(r) }}</div>
+            <div v-for="(m, k) in (r.reviewMarks || [])" :key="'rv' + k" class="small" style="color:#8a5a00" data-test="atnezendo">⚑ {{ m }}</div>
             <div v-if="r.editLog?.length" class="small muted">Utólag módosítva: {{ r.editLog.map(e => e.at + (e.by ? ' · ' + e.by : '')).join('; ') }}</div>
             <div v-if="attsOf(r.id).length" class="att-list">
               <AttachmentCard v-for="a in attsOf(r.id)" :key="a.id" :a="a" @open="ui.open(AttachmentViewer, { id: a.id })" />
