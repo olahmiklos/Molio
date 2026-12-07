@@ -123,12 +123,13 @@ describe('8. pont: kezelési összefoglaló', () => {
   })
   it('kötött sorrend, az eltérés jelölve; a véglegesített szöveg jelölés nélkül', () => {
     const L = summarySkeleton({ complaints: ['Hidegre érzékeny.'], findings: ['36: szuvas.'], done: ['36-os fog – Kompozit tömés (MO).'], mats: [{ name: 'Artikain (1,7 ml)', qty: 3, unit: 'ampulla' }], advice: ['Két óráig ne egyen.'], next: ['Kontroll fél év múlva.'] }, [{ item: 'amp', text: 'A szokásosnál több Artikain volt szükséges.' }])
-    expect(L.map(l => l.section)).toEqual(['Panasz', 'Lelet / fogállapot', 'Elvégzett kezelés', 'Felhasznált anyagok', 'Felhasznált anyagok', 'Tanács a páciensnek', 'Következő lépés / kontroll'])
+    // v2.11c 10. pont: a szakmai rend – az anyag (és az eltérés) az Elvégzett kezelésben, a Terv a Tanács után
+    expect(L.map(l => l.section)).toEqual(['Panasz', 'Lelet / státusz', 'Elvégzett kezelés', 'Elvégzett kezelés', 'Elvégzett kezelés', 'Tanács a páciensnek', 'Terv / következő teendő'])
     expect(L.filter(l => l.ai).map(l => l.id)).toEqual(['dev:amp'])
     const t = summaryText(L)
     expect(t).not.toContain('✦')
     expect(t.split('\n')[0]).toBe('Panasz: Hidegre érzékeny.')
-    expect(t).toContain('Felhasznált anyagok: Artikain 3 ampulla. A szokásosnál több Artikain volt szükséges.')
+    expect(t).toContain('Elvégzett kezelés: 36-os fog – Kompozit tömés (MO). Felhasznált anyag: Artikain 3 ampulla. A szokásosnál több Artikain volt szükséges.')
   })
 })
 

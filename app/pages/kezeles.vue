@@ -95,7 +95,17 @@ const open = reactive({ dict: true, type: true, stc: true, sug: true, mats: true
 const sumEditing = ref(''), sumDraft = ref('')
 // v2.10 3. pont: az eltérések mellett a szabad szövegű közlések is az AI-hoz mennek (ha be van kapcsolva); a még el nem küldött mondatoknál újra
 function onSumToggle(o: boolean) { open.ksum = o; if (o && s.value && tx.sumNeedsAi && s.value.sumAi?.state !== 'run') void tx.runSumAi() }
-const MARK_LABEL: Record<string, string> = { ai: '✦ AI-javaslat', raw: 'nem feldolgozott diktálás', doubt: 'Megjegyzés-jelölt', event: '⚠ rendkívüli esemény' }
+const MARK_LABEL: Record<string, string> = { ai: '✦ AI-javaslat', raw: 'nem feldolgozott diktálás', doubt: 'Megjegyzés-jelölt', event: '⚠ rendkívüli esemény', corr: '✦ pontosítva (későbbi diktálás)' }
+/* v2.11c 1. pont: a main ágon (és a teszt ágon a „Main-nézet előnézete” kapcsolóval) egyszerű felület – kész szöveg szakaszcímekkel, jelölt mondatnál csak ✦ és ✕ */
+const simpleSum = computed(() => !DEV_TOOLS || ui.mainPreview)
+const sumSections = computed(() => {
+  const out: { section: string; lines: typeof tx.summaryLines }[] = []
+  tx.summaryLines.forEach(l => { const g = out.find(x => x.section === l.section); if (g) g.lines.push(l); else out.push({ section: l.section, lines: [l] }) })
+  return out
+})
+const sumMarked = computed(() => tx.summaryLines.filter(l => l.ai).length)
+function sumSave(id: string) { if (sumEditing.value === id) { tx.sumAct(id, 'edit', sumDraft.value); sumEditing.value = '' } }
+const confTitle = (h: { drug: string; group: string; warning: string }) => `${h.drug} (${h.group}) ↔ „${h.warning}” – csak jelzés (szemléltető lista), a döntés az orvosé`
 /* v2.11b 9. pont: a hiányzó adat pótlása (beírás vagy diktálás: „Fog 36, fogszín A2”) */
 const reqEditing = ref(''), reqDraft = ref('')
 function reqSubmit(m: { key: string; tooth: number | null; typeId: string; field: string; label: string }) { tx.fillReq(m as never, reqDraft.value); reqEditing.value = ''; reqDraft.value = '' }
@@ -203,7 +213,7 @@ function approve(choice?: 'done' | 'notdone') {
     return
   }
   if ('ask' in res) { ui.open(PlannedSaveModal, { q: res.ask, onPick: (c: 'done' | 'one' | 'notdone') => { if (c === 'one') { open.type = true; nextTick(() => document.querySelector('[data-test="terv-kartyak"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) } else approve(c) } }); return }
-  ui.toast('Kezelés mentve, anyagok levonva' + (res.statusChanged ? `, ${res.statusChanged} fogállapot rögzítve` : '') + (res.suggested ? `, ${res.suggested} javaslat a teendők között` : '') + (res.infoQueued ? ', a tájékoztató az orvos jóváhagyására vár a Teendők között' : ''))
+  ui.toast('Kezelés mentve, anyagok levonva' + (res.statusChanged ? `, ${res.statusChanged} fogállapot rögzítve` : '') + (res.suggested ? `, ${res.suggested} javaslat a teendők között` : '') + (res.booked ? `, ${res.booked} időpont lefoglalva (az összefoglalóból elfogadva)` : '') + (res.infoQueued ? ', a tájékoztató az orvos jóváhagyására vár a Teendők között' : ''))
   // v2.4 15. pont: frissítési javaslat / rövidítés ajánlása (halvány, egy koppintással elfogadható)
   const mn = res.macroNotes?.[0]
   if (mn) setTimeout(() => ui.toast(mn.text, mn.kind === 'recommend'
@@ -271,6 +281,11 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
     <div v-else class="small muted" style="margin:4px 2px 0" data-test="bemutato-jelzes">Bemutató – csak kitalált adatot diktáljon. A bemutató a látogatás idejét és az IP-címet naplózza.<span v-if="!voice.supported"> Ez a böngésző nem támogatja a diktálást – a szöveg begépelhető.</span></div>
     <div v-if="tx.restored && s?.text" class="hint">Mentetlen diktálási piszkozat visszaállítva (7 napig őrizzük, a készletet nem érinti). Mentés után a piszkozat törlődik.</div>
     <DictBar />
+    <!-- v2.11c 12. pont 2.: gyógyszer – egészségügyi figyelmeztetés ütközés: piros jelzés (nem blokkol, nem kerül a páciensnek küldött változatba) -->
+    <div v-for="h in (s.mode === 'treat' ? tx.conflicts : [])" :key="h.key" class="conf-red" data-test="utkozes">
+      <b>⚠ Lehetséges ütközés:</b> {{ h.drug }} <span class="small">({{ h.group }})</span> ↔ egészségügyi figyelmeztetés: <b>„{{ h.warning }}”</b>
+      <span class="small conf-note">– csak jelzés{{ DEV_TOOLS ? ' (demó: szemléltető lista)' : '' }}, a döntés az orvosé; a mentést nem akadályozza.</span>
+    </div>
 
     <!-- fogtérkép (státuszfelvétel) -->
     <div v-if="s.mode === 'status'" class="tx-chart">
@@ -485,7 +500,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <input class="inp" style="flex:1;min-width:140px" placeholder="Megjegyzés" :value="g.note" @change="tx.setSuggestion(g.key, { note: ($event.target as HTMLInputElement).value })">
             <button class="btn sm" @click="tx.removeSuggestion(g.key)">×</button>
             <!-- v2.11 2. pont (c): időpont-javaslat a megadott időtávra – a program nem foglal, a foglalás a Teendők között kattintásra történik -->
-            <div v-if="tx.isNextStep(g) && slotOf(g)" class="small muted" style="width:100%;padding-left:60px" data-test="idopont-javaslat">Időpont-javaslat: {{ fmtDate(slotOf(g)!.date) }} {{ slotOf(g)!.time }} – mentés után a Teendők között egy kattintással foglalható (most nem foglal).</div>
+            <div v-if="tx.isNextStep(g) && (g.book || slotOf(g))" class="small muted" style="width:100%;padding-left:60px" data-test="idopont-javaslat"><template v-if="g.book">Időpont: {{ fmtDate(g.book.date) }} {{ g.book.time }} – elfogadva (az összefoglalóban), mentéskor lefoglalódik.</template><template v-else>Időpont-javaslat: {{ fmtDate(slotOf(g)!.date) }} {{ slotOf(g)!.time }} – az összefoglalóban elfogadható, vagy mentés után a Teendők között egy kattintással foglalható.</template></div>
           </div>
           <div class="row" style="margin-top:10px">
             <select v-model="sugTooth" class="inp auto"><option value="">fog…</option><option v-for="n in teethList" :key="n" :value="n">{{ n }}</option></select>
@@ -545,8 +560,27 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
 
       <!-- v2.6 8. pont: kötött szerkezetű kezelési összefoglaló (tervezet) -->
       <details v-if="tx.summaryLines.length" class="grp th-osszef" :class="{ flag: tx.summaryLines.some(l => l.ai) }" :open="open.ksum" @toggle="onSumToggle(($event.target as HTMLDetailsElement).open)" data-test="kezelesi-osszefoglalo">
-        <summary><span class="gi" style="background:var(--blue)"><AppIcon name="sparkle" :size="18" /></span><span class="gt">Kezelési összefoglaló (tervezet)</span><span class="gs">{{ tx.summaryLines.some(l => l.ai) ? '✦ AI-javaslat – ellenőrizd' : 'a jóváhagyott tételekből' }}</span><span class="chev">▾</span></summary>
+        <summary><span class="gi" style="background:var(--blue)"><AppIcon name="sparkle" :size="18" /></span><span class="gt">Kezelési összefoglaló{{ simpleSum ? '' : ' (tervezet)' }}</span><span class="gs">{{ simpleSum ? (sumMarked ? `${sumMarked} ✦` : 'kész') : tx.summaryLines.some(l => l.ai) ? '✦ AI-javaslat – ellenőrizd' : 'a jóváhagyott tételekből' }}</span>
+          <span v-if="simpleSum" class="sum-info" title="A ✦ jelű mondat AI-javaslat vagy nem feldolgozott diktálás. Kattints a mondatra az átíráshoz; a ✕ töröl (néhány másodpercig visszavonható). Mentéskor a megmaradt mondatok elfogadottak." @click.stop.prevent>ⓘ</span><span class="chev">▾</span></summary>
         <div class="gb">
+          <!-- v2.11c 1. pont: egyszerű felület (main ág / Main-nézet előnézete) -->
+          <div v-if="simpleSum" class="sum-doc" data-test="osszefoglalo-egyszeru">
+            <div v-for="g in sumSections" :key="g.section" class="sum-blk">
+              <div class="sum-h">{{ g.section }}</div>
+              <div v-for="l in g.lines" :key="l.id" class="sum-p" :class="{ cand: l.ai, conf: tx.lineConf(l.text).length }" :data-test="l.id.startsWith('free:') ? 'osszefoglalo-szabad' : 'osszefoglalo-mondat'">
+                <template v-if="sumEditing === l.id">
+                  <textarea v-model="sumDraft" class="inp sum-ed" rows="2" data-test="osszefoglalo-szerkeszt" @keydown.enter.prevent="sumSave(l.id)" @blur="sumSave(l.id)" />
+                </template>
+                <template v-else>
+                  <span v-if="l.ai" class="sum-star" :title="MARK_LABEL[l.mark || 'ai']" data-test="osszefoglalo-csillag">✦</span>
+                  <span class="sum-t" title="Kattints az átíráshoz" @click="startSumEdit(l)">{{ l.text }}</span>
+                  <span v-for="h in tx.lineConf(l.text)" :key="h.key" class="badge b-red" :title="confTitle(h)" data-test="utkozes-mondat">⚠ {{ h.drug }}</span>
+                  <button v-if="l.ai" class="sum-x" type="button" title="Törlés (visszavonható)" data-test="osszefoglalo-torol" @click="tx.sumAct(l.id, 'del')">✕</button>
+                </template>
+              </div>
+            </div>
+          </div>
+          <template v-else>
           <div class="small muted" style="margin-bottom:6px">A tényrész (fog, felszín, kezelés, anyag, lelet, javaslat) a jóváhagyott tételekből készül, sablonmondatokkal. A jelölt sorok: „✦ AI-javaslat” (eltérés vagy szabad közlés AI-megfogalmazása), „nem feldolgozott diktálás” (szó szerint, AI nélkül), „Megjegyzés-jelölt” (nem biztos, hogy a rendeléshez tartozik). Egyenként elfogadni nem kell: a mentéskor a nem törölt jelölt sorok elfogadottnak számítanak, a jelölés eltűnik. Átíráshoz kattints a mondatra; a ✕ azonnal töröl (néhány másodpercig visszavonható).</div>
           <div v-for="l in tx.summaryLines" :key="l.id" class="sum-line" :class="{ ai: l.ai }" :data-test="l.id.startsWith('free:') ? 'osszefoglalo-szabad' : undefined">
             <span class="small muted sum-sec">{{ l.section }}</span>
@@ -555,11 +589,18 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
               <button class="btn sm" type="button" @click="tx.sumAct(l.id, 'edit', sumDraft); sumEditing = ''">Kész</button>
             </template>
             <template v-else>
-              <span style="flex:1;cursor:text" title="Kattints az átíráshoz" @click="startSumEdit(l)"><span v-if="l.ai" class="badge" :class="l.mark === 'raw' ? 'b-gray' : l.mark === 'doubt' ? 'b-purple' : l.mark === 'event' ? 'b-red' : 'b-yellow'" data-test="osszefoglalo-jeloles">{{ MARK_LABEL[l.mark || 'ai'] }}</span> {{ l.text }}</span>
+              <span style="flex:1;cursor:text" title="Kattints az átíráshoz" @click="startSumEdit(l)"><span v-if="l.ai" class="badge" :class="l.mark === 'raw' ? 'b-gray' : l.mark === 'doubt' ? 'b-purple' : l.mark === 'event' ? 'b-red' : 'b-yellow'" data-test="osszefoglalo-jeloles">{{ MARK_LABEL[l.mark || 'ai'] }}</span> {{ l.text }} <span v-for="h in tx.lineConf(l.text)" :key="h.key" class="badge b-red" :title="confTitle(h)" data-test="utkozes-mondat">⚠ ütközés: {{ h.drug }}</span></span>
               <button v-if="l.ai" class="btn sm" type="button" data-test="osszefoglalo-elfogad" @click="tx.sumAct(l.id, 'ok')">Elfogad</button>
               <button class="btn sm ghost" type="button" @click="startSumEdit(l)">Átír</button>
               <button class="btn sm ghost" type="button" title="Töröl (megerősítés nélkül, visszavonható)" data-test="osszefoglalo-torol" @click="tx.sumAct(l.id, 'del')">✕ Töröl</button>
             </template>
+          </div>
+          </template>
+          <!-- v2.11c 10. pont 3.: a következő teendő időpont-javaslata innen is elfogadható (mentéskor lefoglalódik) -->
+          <div v-for="v in tx.nextSlots" :key="v.g.key" class="sum-line small" style="gap:6px" data-test="osszefoglalo-idopont">
+            <span>Időpont-javaslat ({{ tname(v.g.typeId) }}{{ v.g.tooth ? ', ' + v.g.tooth : '' }}): <b>{{ fmtDate(v.slot.date) }} {{ v.slot.time }}</b></span>
+            <template v-if="v.g.book"><span class="badge b-green">✓ elfogadva – mentéskor lefoglalódik</span><button class="btn sm ghost" type="button" @click="tx.acceptSlot(v.g.key, false)">Visszavon</button></template>
+            <button v-else class="btn sm" type="button" data-test="idopont-elfogad" @click="tx.acceptSlot(v.g.key)">Elfogadom</button>
           </div>
           <!-- v2.11b 9. pont 3–4.: egyetlen sor az összefoglaló alján; kattintásra / diktálásra pótolható, „nem releváns” egy koppintással; a mentést nem akadályozza -->
           <div v-if="tx.reqLine" class="sum-line small" style="flex-wrap:wrap;gap:6px" data-test="hianyzik">
@@ -576,8 +617,9 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             </template>
           </div>
           <div v-if="tx.sumUndo" class="row small" style="gap:8px;margin-top:6px" data-test="osszefoglalo-visszavonas">Törölve: <i>{{ tx.sumUndo.text.slice(0, 60) }}</i><button class="btn sm" type="button" @click="tx.sumUndoDel()">Visszavonás</button></div>
-          <label class="switch" style="margin-top:8px" :class="{ on: s.sumLayDev }" @click.prevent="tx.setSumLayDev(!s.sumLayDev)"><i />Az eltérés-mondatok a páciensnek küldött változatba is kerüljenek</label>
-          <template v-if="tx.layFree.length">
+          <!-- v2.11c 1. pont 6.: a laikus változat a main ágon csak kiküldéskor (előnézetben) látszik; a teszt ágon marad a részletes felület -->
+          <label v-if="!simpleSum" class="switch" style="margin-top:8px" :class="{ on: s.sumLayDev }" @click.prevent="tx.setSumLayDev(!s.sumLayDev)"><i />Az eltérés-mondatok a páciensnek küldött változatba is kerüljenek</label>
+          <template v-if="tx.layFree.length && !simpleSum">
             <label class="switch" style="margin-top:6px" :class="{ on: s.sumLayFree }" data-test="osszefoglalo-laikus-kapcsolo" @click.prevent="tx.setSumLayFree(!s.sumLayFree)"><i />A lefolyás / megjegyzés / egyéb sor a páciensnek küldött változatba is kerüljön</label>
             <div class="small" style="margin-top:6px" data-test="osszefoglalo-laikus"><b>Páciensnek küldött változat – szabad mondatok</b> <span class="muted">(a tanács alapból bekerül; kiküldés csak orvosi jóváhagyás után)</span>
               <div v-for="l in tx.layFree" :key="l.id" class="row" style="gap:6px;padding:2px 0">
@@ -588,7 +630,9 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
               </div>
             </div>
           </template>
-          <component :is="SumDiag" v-if="SumDiag" title="kezelési összefoglaló" :extra="tx.sumDiag" />
+          <component :is="SumDiag" v-if="SumDiag" title="kezelési összefoglaló" :extra="tx.sumDiag">
+            <label class="switch" style="margin:4px 0 8px" :class="{ on: ui.mainPreview }" data-test="main-nezet-elonezet" @click.prevent="ui.mainPreview = !ui.mainPreview"><i />Main-nézet előnézete (a main ági egyszerű összefoglaló)</label>
+          </component>
           <div v-if="s.sumAi?.state === 'run'" class="small muted">AI-megfogalmazás folyamatban…</div>
         </div>
       </details>
@@ -616,4 +660,20 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
 .sum-line { display: flex; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px solid #eef1f3; flex-wrap: wrap }
 .sum-line.ai { background: #fffaf0 }
 .sum-sec { width: 150px; flex: none }
+/* v2.11c 1. pont: egyszerű (main ági) összefoglaló – kész szöveg szakaszcímekkel */
+.sum-doc { line-height: 1.55 }
+.sum-blk + .sum-blk { margin-top: 8px }
+.sum-h { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--slate) }
+.sum-p { display: flex; gap: 6px; align-items: flex-start; padding: 2px 0; flex-wrap: wrap }
+.sum-t { flex: 1; min-width: 0; cursor: text; border-radius: 4px; padding: 2px 4px; margin-left: -4px }
+.sum-t:hover { background: #f3f6f8 }
+.sum-star { color: #c8a24a; opacity: .7; flex: none; padding-top: 2px }
+.sum-x { flex: none; border: 0; background: transparent; color: var(--slate); min-width: 36px; min-height: 32px; border-radius: 6px; cursor: pointer; font-size: 15px }
+.sum-x:hover { background: #f1e4e4; color: #a1241a }
+.sum-p.conf .sum-t { color: #a1241a }
+.sum-ed { flex: 1; min-width: 0; font-size: 14px }
+.sum-info { margin-left: 6px; color: var(--slate); cursor: help; font-size: 15px }
+.conf-red { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #fde6ea; border-left: 6px solid #e8344e; color: #8f1325 }
+.conf-note { color: #8f1325; opacity: .85 }
+@media (max-width: 700px) { .sum-x { min-width: 44px; min-height: 40px } .sum-t { padding: 6px 4px } }
 </style>

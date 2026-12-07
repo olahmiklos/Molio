@@ -44,6 +44,8 @@ export interface Settings {
   informTemplate?: string
   /** szinonimatábla a diktálás értelmezéséhez (5. pont) */
   synonyms?: Synonym[]
+  /** v2.11c 1. és 12. pont: a kezelési összefoglaló beállításai (laikus változat alapértéke, korábbi kezelés sora) */
+  sumPrefs?: import('./v211c').SumPrefs
 }
 
 export interface Synonym { id: string; from: string; to: string; group: string }
@@ -320,6 +322,8 @@ export interface PatientInfo {
   /** az orvos küldés előtt módosította a szöveget */
   edited?: boolean
   /** napló: ki, mikor, mit (jóváhagyás, küldés, mellőzés, visszahozás) */
+  /** v2.11c 1. pont 6.: a páciensnek küldött változat szabad mondatai (a kiküldési előnézetben vehetők ki / tehetők be) */
+  lay?: import('./v211c').LayState
   log?: { at: string; by: string; what: string }[]
 }
 
@@ -518,4 +522,6 @@ export interface DB {
   /** v2.4 21. pont: személyzet (asszisztensek, recepciósok, várótermek) és beosztás; a régi adatoknál hiányzik (betöltéskor pótlódik) */
   staff?: Staff
   schedule?: Schedule
+  /** v2.11c 12. pont: gyógyszer – egészségügyi figyelmeztetés ütközési lista (szerkeszthető törzsadat; a demóban szemléltető) */
+  conflicts?: import('./v211c').ConflictRow[]
 }

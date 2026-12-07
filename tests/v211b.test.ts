@@ -189,7 +189,7 @@ describe('11. pont: több szabad közlés', () => {
     expect(i[0]!.consent).toBe(true); expect(i[0]!.text).toContain('(Aláírt digitális beleegyező nyilatkozat: Beleegyező nyilatkozat – foghúzás.)')
   })
   it('az összefoglaló új szakaszai: Diagnózis (a lelet után), érzéstelenítés az Elvégzett kezelésben, Tájékoztatás (a Megjegyzés után), jelölt esemény', () => {
-    expect(SUMMARY_SECTIONS.indexOf('Diagnózis')).toBe(SUMMARY_SECTIONS.indexOf('Lelet / fogállapot') + 1)
+    expect(SUMMARY_SECTIONS.indexOf('Diagnózis')).toBe(SUMMARY_SECTIONS.indexOf('Lelet / státusz') + 1)
     expect(SUMMARY_SECTIONS.indexOf('Tájékoztatás')).toBe(SUMMARY_SECTIONS.indexOf('Megjegyzés') + 1)
     const L = summarySkeleton({ complaints: [], findings: [], done: ['36-os fog – Foghúzás.'], mats: [], advice: [], next: [], diagnoses: ['36: pulpitis.'], anesth: ['Vezetéses érzéstelenítés (36), 2 ampulla, artikain.'], info: ['Tájékoztattam a kockázatokról.'] }, [],
       [{ id: 'free:x', section: 'Megjegyzés', text: 'Erősen vérzett.', mark: 'event', src: 'Erősen vérzett.' }])
@@ -197,7 +197,7 @@ describe('11. pont: több szabad közlés', () => {
     expect(summaryText(L)).toBe('Diagnózis: 36: pulpitis.\nElvégzett kezelés: 36-os fog – Foghúzás. Vezetéses érzéstelenítés (36), 2 ampulla, artikain.\nMegjegyzés: Erősen vérzett.\nTájékoztatás: Tájékoztattam a kockázatokról.')
   })
   it('mérés: a 6 új lefedettségi mondat (LF-029–034) mind ✓ (a v2.11a-ban 4 részben, 2 ✗)', () => {
-    const rows = LF_ROWS.filter(r => r.id >= 'LF-029')
+    const rows = LF_ROWS.filter(r => r.id >= 'LF-029' && r.id <= 'LF-034')
     expect(rows).toHaveLength(6)
     expect(rows.map(r => r.baseline)).toEqual(['részben', 'részben', 'részben', 'részben', '✗', '✗'])
     for (const r of rows) expect(lfVerdict(r.facts, lfFacts(r.text, ctx)).verdict, r.id).toBe('✓')

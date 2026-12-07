@@ -84,6 +84,8 @@ export function pdfPages(db: DB, pid: string, date: string, imgs: Record<string,
     if (r.planned?.teeth.length) text(`Tervezett: ${teethStr(r.planned.teeth, r.planned.surfaces)}${r.extended ? ' – kezelés közben bővítve' : ''}`, `21px ${F}`, '#64748b', 30, 16)
     y += 8; text('Leírás', `bold 21px ${F}`, '#0f172a', 32, 16)
     text(r.text || '–', `22px ${F}`, '#0f172a', 32, 16)
+    // v2.11c 10. pont 5.: a kezelési összefoglaló a PDF-ben is a szakmai rendben (Panasz → … → Megjegyzés)
+    if (r.summary?.text) { y += 8; text('Kezelési összefoglaló', `bold 21px ${F}`, '#0f172a', 32, 16); r.summary.text.split('\n').forEach(l => text(l, `21px ${F}`, '#334155', 30, 16)) }
     y += 8; text('Felhasznált anyagok', `bold 21px ${F}`, '#0f172a', 34, 16)
     if (r.materials.length) {
       r.materials.forEach(m => {

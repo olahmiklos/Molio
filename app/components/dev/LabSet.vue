@@ -21,7 +21,8 @@ import type { LabTrial } from '~/utils/labExport'
 import { candidatesCsv, learnCandidates, providerBundle, termList, termsCsv, termsJson, type LearnBatch } from '~/utils/v211b'
 import { BASE_ROWS } from '~/utils/dict/base'
 import { activeSynonyms } from '~/utils/codesets'
-import { coverage, coverageHeadline, coverageTsv, lfFacts, lfItems, lfVerdict, LF_ROWS, LF_VERDICTS, mergeLf, pctOf, type Counts, type LfVerdict } from '~/utils/lfSet'
+import { coverage, coverageHeadline, coverageTsv, lfFacts, lfItems, lfSummary, lfVerdict, LF_ROWS, LF_VERDICTS, mergeLf, pctOf, type Counts, type LfVerdict } from '~/utils/lfSet'
+import { SUM_VERDICTS, SUMMARY_SECTIONS_C, sumCoverage, sumExpectText, sumHeadline, sumVerdict, type SumExpect, type SumVerdict } from '~/utils/v211c'
 
 const props = defineProps<{ prompt: () => string; vad: boolean; fallback: boolean }>()
 const ui = useUiStore(), voice = useVoiceStore(), dict = useDictStore()
@@ -45,14 +46,14 @@ onMounted(async () => { items.value = await loadItems(); runs.value = await load
 
 /* ---------- 1–2. felvétel a készletbe ---------- */
 type AddTrial = LabTrial & { source?: string }
-const draft = ref<{ trial: AddTrial; ref: string; tags: string; fictional: boolean; wav: Uint8Array | null; kind: SetItem['kind'] } | null>(null)
+const draft = ref<{ trial: AddTrial; ref: string; tags: string; fictional: boolean; wav: Uint8Array | null; kind: SetItem['kind']; sumSec: string; sumText: string; sumKeys: string } | null>(null)
 /** a labor Eredmény kártyájáról hívva */
 function openAdd(t: AddTrial) {
   const rec = voice.lastRecording()
   // a hang csak akkor tartozik a próbához, ha a felvétel ujjlenyomata egyezik (a szimulációnak nincs hangja)
   const wav = t.source !== 'szimuláció' && rec && (!t.meta?.recId || t.meta.recId === rec.recId) ? rec.wav : null
   const kind: SetItem['kind'] = t.secNo ? 'betanito' : 'sajat'
-  draft.value = { trial: t, ref: t.ref || '', tags: '', fictional: kind === 'betanito', wav, kind }
+  draft.value = { trial: t, ref: t.ref || '', tags: '', fictional: kind === 'betanito', wav, kind, sumSec: '', sumText: '', sumKeys: '' }
   nextTick(() => document.querySelector('[data-test="keszlet-felvetel"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
 }
 defineExpose({ openAdd })
@@ -69,7 +70,9 @@ async function addItem() {
   const item: SetItem = { id, createdAt: new Date().toISOString(), ref: d.ref.trim(), kind: d.kind, secNo: t.secNo ?? null, expected: draftExpected.value,
     tags: [...new Set([...draftAuto.value, ...parseTags(d.tags), ...(d.wav ? [] : ['hang nélkül'])])],
     quality: { level: t.level, speechRatio: t.speech, peak: t.peak, seconds: t.seconds, speechDb: t.meta?.levels?.speechDb ?? null, noiseDb: t.meta?.levels?.noiseDb ?? null },
-    whisper: t.whisper || '', browser: t.browser || '', hasAudio: !!d.wav, device: t.device || '', version: EXPORT_VERSION }
+    whisper: t.whisper || '', browser: t.browser || '', hasAudio: !!d.wav, device: t.device || '', version: EXPORT_VERSION,
+    // v2.11c 14. pont: az elvárt összefoglaló-sor (nem kötelező)
+    ...(d.sumSec && d.sumKeys.trim() ? { sumExp: { section: d.sumSec, text: d.sumText.trim() || d.sumKeys.trim(), keys: d.sumKeys.split(',').map(k => k.trim()).filter(Boolean) } } : {}) }
   if (d.wav) await saveAudio(id, d.wav)
   items.value = [...items.value, item]
   await saveItems(items.value)
@@ -121,7 +124,9 @@ async function runSet() {
       // a felismerés utáni lánc: ugyanaz, mint valódi diktálásnál (szimulátor: A / B választás, tartalék, értelmező)
       const sim = simulate({ whisper: w, browser: it.browser, method: runMethod.value, fallback: props.fallback, facts: decFacts })
       const sc = scoreRow(it, sim.text, setFacts)
-      rows.push({ itemId: it.id, whisper: w, text: sim.text, ch: sc.ch, data: sc.data, ...(error ? { error } : {}) })
+      // v2.11c 14. pont: az összefoglaló összevetése az elvárt összefoglaló-sorral (szakasz + kulcsadatok)
+      const exp = sumExpOf(it), sv = exp && sim.text.trim() && !error ? sumVerdict(exp, lfSummary(sim.text, lfCtx())).verdict : undefined
+      rows.push({ itemId: it.id, whisper: w, text: sim.text, ch: sc.ch, data: sc.data, ...(sv ? { sum: sv } : {}), ...(error ? { error } : {}) })
       progress.value++
     }
   } finally { running.value = false }
@@ -129,7 +134,8 @@ async function runSet() {
   const run: SetRun = { id: 'f' + Date.now().toString(36), at: new Date().toISOString(), recognizer: runRec.value, method: runMethod.value, version: EXPORT_VERSION, commit: buildInfo().short, tags: [...pickTags.value], rows, ...s }
   runs.value = [run, ...runs.value]; await saveRuns(runs.value)
   cmpA.value = run.id
-  ui.toast(`Futtatás kész${stopReq.value ? ' (megszakítva)' : ''}: ${s.n} tétel · betű ${s.ch ?? '–'}% · fogászati adat ${s.data ?? '–'}%${s.errors ? ` · ${s.errors} hiba` : ''}`)
+  const sc = runSumCov(run)
+  ui.toast(`Futtatás kész${stopReq.value ? ' (megszakítva)' : ''}: ${s.n} tétel · betű ${s.ch ?? '–'}% · fogászati adat ${s.data ?? '–'}%${sc ? ` · összefoglaló ${sc['✓']} / ${sc.n}` : ''}${s.errors ? ` · ${s.errors} hiba` : ''}`)
 }
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '–' : x + '%')
 const itemRef = (id: string) => items.value.find(i => i.id === id)?.ref || '(törölt tétel)'
@@ -202,6 +208,13 @@ async function loadLf() {
   ui.toast(`Betöltve: ${m.added} lefedettségi mondat (hang nélkül)${m.skipped ? ` – ${m.skipped} már bent volt` : ''}`)
 }
 const lfInSet = computed(() => items.value.filter(i => i.lf))
+/** v2.11c 14. pont: a tétel elvárt összefoglaló-sora (a korábban betöltött LF-tételnél a lista aktuális sorából) */
+const sumExpOf = (it: SetItem): SumExpect | undefined => it.sumExp || it.lf?.sum || (it.lf ? LF_ROWS.find(r => r.id === it.lf!.id)?.sum : undefined)
+const runSumCov = (r: SetRun) => { const v = r.rows.filter(x => x.sum && !x.error).map(x => x.sum!) ; return v.length ? sumCoverage(v) : null }
+const sumLive = computed(() => items.value.filter(i => sumExpOf(i)).map(it => { const e = sumExpOf(it)!, v = sumVerdict(e, lfSummary(it.whisper || it.ref, lfCtx())); return { id: it.lf?.id || it.id, text: it.ref, exp: sumExpectText(e), ...v } }))
+const sumCov = computed(() => sumCoverage(sumLive.value.map(x => x.verdict)))
+const sumCnt = (c: ReturnType<typeof sumCoverage>) => SUM_VERDICTS.map(v => `${v} ${c[v]} (${pctOf(c[v], c.n)}%)`).join(' · ')
+const sClass = (v?: SumVerdict) => (v === '✓' ? 'b-green' : v === 'részben' ? 'b-yellow' : v ? 'b-gray' : '')
 const lfCtx = () => { const d = db(); return { items: d.items, types: d.types, vocab: vocab.value, statusDict: d.settings.statusDict } }
 /** a jelenlegi értelmezővel (a mentett szövegen, Worker-hívás nélkül) – minden értelmező- és szótármódosítás után újraszámolódik */
 const lfLive = computed(() => lfInSet.value.map(it => { const v = lfVerdict(it.lf!.facts, lfFacts(it.whisper || it.ref, lfCtx())); return { id: it.lf!.id, cat: it.lf!.cat, round: it.lf!.round, baseline: it.lf!.baseline, text: it.ref, ...v } }))
@@ -241,6 +254,10 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
       <div class="field" style="margin-top:6px"><label class="f">Helyes (felolvasott) szöveg</label><textarea v-model="draft.ref" class="inp" rows="2" :readonly="draft.kind === 'betanito'" data-test="keszlet-helyes" /></div>
       <div class="small" data-test="keszlet-elvart">Elvárt fogászati adat: {{ factsTxt(draftExpected) }}</div>
       <div class="field" style="margin-top:6px"><label class="f">Címkék (vesszővel; pl. csendes, zajos, hadart)</label><input v-model="draft.tags" class="inp" placeholder="csendes, hadart" data-test="keszlet-cimkek"></div>
+      <div class="row small" style="gap:6px;margin-top:6px;flex-wrap:wrap" data-test="keszlet-elvart-osszefoglalo"><span>Elvárt összefoglaló-sor (nem kötelező):</span>
+        <select v-model="draft.sumSec" class="inp auto"><option value="">– szakasz –</option><option v-for="x in SUMMARY_SECTIONS_C" :key="x" :value="x">{{ x }}</option></select>
+        <input v-model="draft.sumText" class="inp auto" style="min-width:160px" placeholder="tartalom, pl. ibuprofen, napi 3×">
+        <input v-model="draft.sumKeys" class="inp auto" style="min-width:160px" placeholder="kulcsadatok vesszővel: ibuprofen, 3"></div>
       <div class="small muted">Automatikus címkék: {{ draftAuto.join(', ') || '–' }} · minőség: <template v-if="!draft.wav">– (hang nélkül)</template><template v-else>{{ draft.trial.level }}, beszéd-arány {{ Math.round(draft.trial.speech * 100) }}%, {{ draft.trial.seconds.toFixed(1) }} s</template><template v-if="draft.wav && draft.trial.meta?.levels"> · beszédszint {{ draft.trial.meta.levels.speechDb ?? '–' }} dB, zaj {{ draft.trial.meta.levels.noiseDb ?? '–' }} dB</template></div>
       <div v-if="draftHits.length" class="warn small" style="margin-top:6px" data-test="keszlet-valos-adat">Valós adatnak tűnik: {{ draftHits.join(', ') }} – ez a tétel nem kerülhet a készletbe.</div>
       <label v-if="draft.kind === 'sajat'" class="row small" style="margin-top:6px;gap:6px"><input v-model="draft.fictional" type="checkbox" data-test="keszlet-kitalalt"> Kitalált (Cooldent-demó) diktálás, valós betegadat nélkül</label>
@@ -262,11 +279,19 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
       <div style="font-size:1.1em;margin:4px 0" data-test="lf-szam"><b>{{ coverageHeadline(lfCov.all) }}</b> <span class="small muted">– a v2.9-ben (a60e217): {{ lfBase.all['✓'] }} / {{ lfBase.all.n }}</span></div>
       <div class="small">{{ cnt(lfCov.all) }}</div>
       <div v-if="lfLastRun" class="small muted" data-test="lf-utolso-futtatas">Az utolsó futtatás végső szövegein: {{ coverageHeadline(lfLastRun.all) }} · {{ cnt(lfLastRun.all) }}</div>
+      <!-- v2.11c 14. pont: az összefoglaló alapossága egy számmal (elvárt összefoglaló-sor: szakasz + kulcsadatok) -->
+      <div v-if="sumLive.length" style="font-size:1.1em;margin:6px 0 2px" data-test="osszefoglalo-lefedettseg"><b>Összefoglaló-lefedettség: {{ sumHeadline(sumCov) }}</b></div>
+      <div v-if="sumLive.length" class="small">{{ sumCnt(sumCov) }}</div>
+      <div v-if="lastRun && runSumCov(lastRun)" class="small muted" data-test="osszefoglalo-utolso-futtatas">Az utolsó futtatás végső szövegein: {{ sumHeadline(runSumCov(lastRun)!) }}</div>
       <details class="small" style="margin-top:4px"><summary>Kategóriánként / fejlesztési körönként</summary>
         <div class="scroll-x"><table class="t ss"><thead><tr><th>Kategória</th><th>db</th><th v-for="v in LF_VERDICTS" :key="v">{{ v }}</th></tr></thead>
           <tbody><tr v-for="[k, c] in lfCov.byCat" :key="k"><td>{{ k }}</td><td>{{ c.n }}</td><td v-for="v in LF_VERDICTS" :key="v">{{ c[v] || '' }}</td></tr></tbody></table>
         <table class="t ss" style="margin-top:6px"><thead><tr><th>Fejlesztési kör</th><th>db</th><th v-for="v in LF_VERDICTS" :key="v">{{ v }}</th></tr></thead>
           <tbody><tr v-for="[k, c] in lfCov.byRound" :key="k"><td>{{ k }}</td><td>{{ c.n }}</td><td v-for="v in LF_VERDICTS" :key="v">{{ c[v] || '' }}</td></tr></tbody></table></div>
+      </details>
+      <details v-if="sumLive.length" class="small"><summary>Összefoglaló mondatonként (elvárt sor ↔ összefoglaló)</summary>
+        <div class="scroll-x"><table class="t ss"><thead><tr><th>Azonosító</th><th>Elvárt összefoglaló-sor</th><th>Most</th><th>Összefoglaló (a szakaszban)</th><th>Hiányzó</th></tr></thead>
+          <tbody><tr v-for="r in sumLive" :key="r.id"><td>{{ r.id }}</td><td>{{ r.exp }}</td><td><span class="badge" :class="sClass(r.verdict)">{{ r.verdict }}</span></td><td class="muted">{{ r.got || '–' }}</td><td class="muted">{{ r.missing.join(' · ') }}</td></tr></tbody></table></div>
       </details>
       <details class="small"><summary>Mondatonként</summary>
         <div class="scroll-x"><table class="t ss"><thead><tr><th>Azonosító</th><th>Mondat</th><th>Most</th><th>v2.9</th><th>Hiányzó / téves</th></tr></thead>
@@ -287,10 +312,10 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
       <template v-else>nincs Worker-hívás, nem fogy keret – a mentett felismert szövegekkel (regressziós ellenőrzés az értelmező módosítása után)</template> · tartalékra váltás: {{ fallback ? 'be' : 'ki' }} (a labor kapcsolója szerint)</div>
 
     <div v-if="lastRun" style="margin-top:10px" data-test="keszlet-utolso-futtatas">
-      <div class="small"><b>Utolsó futtatás:</b> {{ runLabel(lastRun) }} – betű <b>{{ pct(lastRun.ch) }}</b> · fogászati adat <b>{{ pct(lastRun.data) }}</b> · {{ lastRun.n }} tétel<template v-if="lastRun.errors"> · <span class="b-red">{{ lastRun.errors }} hiba</span></template></div>
+      <div class="small"><b>Utolsó futtatás:</b> {{ runLabel(lastRun) }} – betű <b>{{ pct(lastRun.ch) }}</b> · fogászati adat <b>{{ pct(lastRun.data) }}</b> · {{ lastRun.n }} tétel<template v-if="runSumCov(lastRun)"> · összefoglaló <b>{{ runSumCov(lastRun)!['✓'] }} / {{ runSumCov(lastRun)!.n }}</b></template><template v-if="lastRun.errors"> · <span class="b-red">{{ lastRun.errors }} hiba</span></template></div>
       <details class="small" style="margin-top:4px"><summary>Tételenként</summary>
-        <div class="scroll-x"><table class="t ss"><thead><tr><th>Helyes szöveg</th><th>Végső szöveg</th><th>Betű</th><th>Fogászati adat</th></tr></thead>
-          <tbody><tr v-for="r in lastRun.rows" :key="r.itemId"><td>{{ itemRef(r.itemId).slice(0, 70) }}</td><td>{{ r.text || '–' }}<div v-if="r.error" class="b-red">{{ r.error }}</div></td><td>{{ pct(r.ch) }}</td><td>{{ pct(r.data) }}</td></tr></tbody></table></div>
+        <div class="scroll-x"><table class="t ss"><thead><tr><th>Helyes szöveg</th><th>Végső szöveg</th><th>Betű</th><th>Fogászati adat</th><th>Összefoglaló</th></tr></thead>
+          <tbody><tr v-for="r in lastRun.rows" :key="r.itemId"><td>{{ itemRef(r.itemId).slice(0, 70) }}</td><td>{{ r.text || '–' }}<div v-if="r.error" class="b-red">{{ r.error }}</div></td><td>{{ pct(r.ch) }}</td><td>{{ pct(r.data) }}</td><td><span v-if="r.sum" class="badge" :class="sClass(r.sum)" data-test="osszefoglalo-eredmeny">összefoglaló {{ r.sum }}</span><span v-else class="muted">–</span></td></tr></tbody></table></div>
       </details>
     </div>
 

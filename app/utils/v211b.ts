@@ -157,8 +157,8 @@ export function providerBundle(items: SetItem[], runs: SetRun[], audio: Record<s
   const bundle = { format: 'molio-tesztkeszlet', formatVersion: 1, exportedAt: new Date().toISOString(), version, items, runs }
   const files: Record<string, Uint8Array> = {
     'tesztkeszlet.json': strToU8(JSON.stringify(bundle, null, 1)),
-    'elvart.csv': strToU8(csv([['azonosító', 'hang', 'hangfájl', 'elvárt szöveg', 'elvárt fogszám', 'elvárt felszín', 'elvárt művelet', 'elvárt anyag', 'elvárt mennyiség', 'elvárt állapot', 'címkék'],
-      ...items.map(i => [i.id, audio[i.id] ? 'van' : 'nincs (szöveges tétel)', audio[i.id] ? `hang/${i.id}.wav` : '', i.ref, ...(['fogszám', 'felszín', 'művelet', 'anyag', 'mennyiség', 'állapot'] as const).map(k => ((i.expected as unknown as Record<string, string[]>)[k] || []).join(', ')), i.tags.join(', ')])])),
+    'elvart.csv': strToU8(csv([['azonosító', 'hang', 'hangfájl', 'elvárt szöveg', 'elvárt fogszám', 'elvárt felszín', 'elvárt művelet', 'elvárt anyag', 'elvárt mennyiség', 'elvárt állapot', 'címkék', 'elvárt összefoglaló-sor'],
+      ...items.map(i => [i.id, audio[i.id] ? 'van' : 'nincs (szöveges tétel)', audio[i.id] ? `hang/${i.id}.wav` : '', i.ref, ...(['fogszám', 'felszín', 'művelet', 'anyag', 'mennyiség', 'állapot'] as const).map(k => ((i.expected as unknown as Record<string, string[]>)[k] || []).join(', ')), i.tags.join(', '), i.sumExp ? `${i.sumExp.section}: ${i.sumExp.text}` : ''])])),
     'szakszolista.json': strToU8(termsJson(terms, version)),
     'OLVASSEL.txt': strToU8(['Molio – szolgáltató-összevető csomag', `Verzió: ${version}`, '',
       'A hangfelvételes tételek: hang/<azonosító>.wav + elvárt szöveg (elvart.csv). A szöveges tételek: csak elvárt szöveg és elvárt adatok.',

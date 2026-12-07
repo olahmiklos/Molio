@@ -18,6 +18,8 @@ import CodesPanel from '~/components/dict/CodesPanel.vue'
 import DictSettings from '~/components/dict/DictSettings.vue'
 import DictTrain from '~/components/dict/DictTrain.vue'
 import ClinicSchedule from '~/components/clinic/ClinicSchedule.vue'
+import SumSettings from '~/components/sum/SumSettings.vue'
+import ConflictList from '~/components/sum/ConflictList.vue'
 import { DEV_TOOLS } from '~/utils/meta'
 import { REQ_FIELDS, REQ_LABEL, type ReqField } from '~/utils/v211b'
 // v2.4 12. pont D: a Diktálás-labor csak a teszt / fejlesztői buildben létezik (a main buildből a kód kimarad)
@@ -113,6 +115,7 @@ async function resetDemo() {
         <p class="small muted" style="margin:0">A cím és a telefonszám az értesítő üzenetek sablonjaiban szerepel. A demó egy céget és egy telephelyet kezel; a több telephely a későbbi verzió része (az adatmodell már előkészített).</p>
       </div>
       <ClinicSchedule />
+      <SumSettings />
       <div class="card">
         <h2>Demó adatai</h2>
         <p class="muted" style="margin-top:0">A mintaadatok {{ fmtDate(db.seededAt) }}-án készültek ehhez a böngészőhöz. Az adatok csak ezen az eszközön és ebben a böngészőben tárolódnak.</p>
@@ -164,7 +167,7 @@ async function resetDemo() {
     </template>
 
     <!-- kódtáblák és szinonimák (v2.1 5. pont; v2.3 2–5., 10., 13., 15. pont) -->
-    <template v-else-if="tab === 'codes'"><CodesPanel /></template>
+    <template v-else-if="tab === 'codes'"><CodesPanel /><ConflictList /></template>
     <template v-else-if="tab === 'dict'"><DictSettings /></template>
     <template v-else-if="tab === 'train'"><DictTrain /></template>
     <template v-else-if="tab === 'lab' && DictLab"><component :is="DictLab" /></template>

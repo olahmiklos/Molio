@@ -10,8 +10,13 @@ import { preprocess } from './dict/pipeline'
 import type { Vocab } from './dict/vocab'
 import { contentFilter } from './v26'
 import { freeStatements, type FreeCat } from './v210'
+// v2.11c (gyűjtő v2.11 13. és 14. pont): +3 példamondat a több diktálás összefűzéséhez (LF-035–037); minden sorhoz elvárt összefoglaló-sor (`sum`),
+// a pontosítás („nem, a 37-es”, „mégis három ampulla”) a felismerésben is érvényes; `lfSummary`: az összefoglaló a kezeléssel azonos lánccal (AI nélkül).
 import { rangePairKey, treatStatus } from './v211'
-import { anesthFacts, diagnoses, eventSentences, extraKinds, infoFacts } from './v211b'
+import { anesthFacts, diagLine, diagnoses, eventSentences, extraKinds, infoFacts } from './v211b'
+import { freeLine, freeSection, stmtId } from './v210'
+import { summarySkeleton, type SummaryLine } from './v26'
+import { corrections, correctedLine, dedupeStmts, dedupeTexts, statusNameOf, sumCoverage, sumVerdict, type SumCounts, type SumExpect, type SumVerdict } from './v211c'
 
 /** a lefedettség értékelésének kategóriái (a labor fogászati adat-kategóriáinál bővebb: elvégzett ↔ javasolt, diagnózis, összefoglaló / jegyzet) */
 export const LF_CATS = ['fogszám', 'felszín', 'elvégzett', 'javaslat', 'anyag', 'mennyiség', 'állapot', 'diagnózis', 'összefoglaló'] as const
@@ -19,9 +24,11 @@ export type LfCat = typeof LF_CATS[number]
 export type LfFacts = Partial<Record<LfCat, string[]>>
 export type LfVerdict = '✓' | 'részben' | '✗' | 'téves'
 export const LF_VERDICTS: LfVerdict[] = ['✓', 'részben', '✗', 'téves']
-export interface LfRow { id: string; cat: string; text: string; expect: string; target: string; baseline: LfVerdict; baselineNote: string; round: string; facts: LfFacts }
+export interface LfRow { id: string; cat: string; text: string; expect: string; target: string; baseline: LfVerdict; baselineNote: string; round: string; facts: LfFacts
+  /** v2.11c 14. pont: elvárt összefoglaló-sor (szakasz + tartalom + kulcsadatok) */
+  sum?: SumExpect }
 /** a tesztkészlet-tételhez csatolt lefedettségi adatok */
-export interface LfMeta { id: string; cat: string; expect: string; target: string; round: string; baseline: LfVerdict; facts: LfFacts }
+export interface LfMeta { id: string; cat: string; expect: string; target: string; round: string; baseline: LfVerdict; facts: LfFacts; sum?: SumExpect }
 
 const R = (id: string, cat: string, text: string, expect: string, target: string, baseline: LfVerdict, baselineNote: string, round: string, facts: LfFacts): LfRow => ({ id, cat, text, expect, target, baseline, baselineNote, round, facts })
 /** a 28 példamondat (azonosító | kategória | példamondat | elvárt eredmény | hová kerül | jelenlegi eredmény a v2.9-ben | fejlesztési kör) + elvárt adatok */
@@ -61,7 +68,54 @@ export const LF_ROWS: LfRow[] = [
   R('LF-032', 'Szövődmény', 'Foghúzás közben letört a gyökércsúcs.', 'foghúzás; megjegyzés (rendkívüli esemény): letört a gyökércsúcs', 'kezelési tétel, összefoglaló', 'részben', 'foghúzás; a szövődmény nem jelölt', 'v2.11b (11. pont)', { elvégzett: ['huzas'], összefoglaló: ['szövődmény'] }),
   R('LF-033', 'Szövődmény', 'A páciens rosszul lett, erősen vérzett.', 'megjegyzés (rendkívüli esemény): rosszul lett, erősen vérzett', 'összefoglaló', '✗', 'csak lefolyásként, szövődményként nem jelölt', 'v2.11b (11. pont)', { összefoglaló: ['szövődmény'] }),
   R('LF-034', 'Tájékoztatás', 'Tájékoztattam a kockázatokról, a páciens beleegyezett.', 'tájékoztatás: a kockázatokról, beleegyezett', 'összefoglaló (Tájékoztatás sor)', '✗', 'a tartalmi szűrő eldobja', 'v2.11b (11. pont)', { összefoglaló: ['tájékoztatás'] }),
+  // v2.11c (gyűjtő v2.11 13. pont): több diktálás egy kezelésen belül – pontosítás és ismétlés; „jelenlegi eredmény” = a v2.11b (85b05d3) állapota
+  R('LF-035', 'Pontosítás (több diktálás)', 'Fog harminchat, kompozit tömés. Nem, a harminchetes.', '37: tömés (a későbbi pontosítás érvényes)', 'kezelési tétel, összefoglaló', 'téves', '36: tömés marad, a 37 külön fog', 'v2.11c (13. pont)', { fogszám: ['37'], elvégzett: ['37:tomes'] }),
+  R('LF-036', 'Pontosítás (több diktálás)', 'Két ampulla artikain. Mégis három ampulla artikain.', 'artikain 3 ampulla (nem 5)', 'anyag, összefoglaló', 'részben', 'a két mennyiség összeadódik (5)', 'v2.11c (13. pont)', { anyag: ['amp'], mennyiség: ['amp=3'] }),
+  R('LF-037', 'Ismétlés (több diktálás)', 'Ibuprofent javasoltam, napi kétszer. Ibuprofent javasoltam, napi háromszor.', 'tanács: ibuprofen, napi 3× (egyszer, a későbbi érvényes)', 'összefoglaló, betegtájékoztató', '✓', 'a felismerés rendben; az összefoglalóban kétszer szerepelt', 'v2.11c (13. pont)', { összefoglaló: ['tanács'] }),
 ]
+/** v2.11c 14. pont: az elvárt összefoglaló-sor soronként (szakasz, tartalom, kulcsadatok – a Drive-lista „Elvárt összefoglaló-sor” oszlopa) */
+const E = 'Elvégzett kezelés', L = 'Lelet / státusz', D = 'Diagnózis', T = 'Tanács a páciensnek', P = 'Terv / következő teendő', M = 'Megjegyzés'
+const S = (section: string, text: string, keys: string[], not?: string[]): SumExpect => ({ section, text, keys, ...(not ? { not } : {}) })
+export const LF_SUM: Record<string, SumExpect> = {
+  'LF-001': S(E, '36: foghúzás', ['36', 'foghuzas']),
+  'LF-002': S(E, '46: gyökérkezelés', ['46', 'gyokerkezel']),
+  'LF-003': S(L, '75: szuvas', ['75', 'szuvas']),
+  'LF-004': S(E, '26 O: tömés, kompozit 2 kapszula', ['26', '(o)', 'kompozit', '2 kapszula']),
+  'LF-005': S(E, '11: tömés, üvegionomer', ['11', 'tomes', 'uvegionomer']),
+  'LF-006': S(E, '36: ideiglenes tömés', ['36', 'ideiglenes tomes']),
+  'LF-007': S(E, 'vezetéses érzéstelenítés, 2 ampulla', ['vezeteses', '2 ampulla']),
+  'LF-008': S(E, '36: intraorális röntgen', ['36', 'rontgen']),
+  'LF-009': S(E, 'panorámaröntgen', ['panoramarontgen']),
+  'LF-010': S(E, 'fogkő-eltávolítás, fluoridálás, fluoridlakk', ['fogko', 'fluoridalas', 'fluoridlakk']),
+  'LF-011': S(E, '14: lenyomatvétel', ['14', 'lenyomat']),
+  'LF-012': S(E, '46: varratszedés', ['46', 'varratszed']),
+  'LF-013': S(E, '36: sebvarrás', ['36', 'sebvarras']),
+  'LF-014': S(E, 'konzultáció', ['konzultacio']),
+  'LF-015': S(E, '16: korona rögzítése', ['16', 'korona rogzites']),
+  'LF-016': S(L, '21: törött', ['21', 'torott']),
+  'LF-017': S(L, '31: mozgatható', ['31', 'mozgathato']),
+  'LF-018': S(L, '38: retineált', ['38', 'retine']),
+  'LF-019': S(D, '36: pulpitis', ['36', 'pulpitis']),
+  'LF-020': S(D, '36: periapikális elváltozás', ['36', 'periapikalis']),
+  'LF-021': S(L, '36: tasakmélység 5 mm, vérzés', ['36', '5 mm', 'verzes']),
+  'LF-022': S(M, 'fogszín A2', ['a2']),
+  'LF-023': S('Panasz', 'hideg-meleg érzékenység', ['hideg', 'meleg', 'erzekeny']),
+  'LF-024': S(T, 'ibuprofen, napi 3×', ['ibuprofen', '3']),
+  'LF-025': S(P, 'kontroll 14 nap múlva', ['kontroll|allapotfelmeres', '14']),
+  'LF-026': S(P, '26: gyökérkezelés 14 napon belül', ['26', 'gyokerkezel', '14']),
+  'LF-027': S(E, 'híd 14–16', ['14', '16', 'hid']),
+  'LF-028': S(M, 'jól tűrte', ['jol turte']),
+  'LF-029': S(E, 'vezetéses érzéstelenítés (46), artikain 2 ampulla', ['vezeteses', '46', 'artikain', '2 ampulla']),
+  'LF-030': S(E, 'infiltrációs érzéstelenítés (21), artikain 1 ampulla', ['infiltracios', '21', 'artikain', '1 ampulla']),
+  'LF-031': S(D, '37: mély szuvasodás', ['37', 'mely szuvasodas']),
+  'LF-032': S(M, 'rendkívüli esemény: letört a gyökércsúcs', ['letort', 'gyokercsucs']),
+  'LF-033': S(M, 'rendkívüli esemény: rosszul lett, erősen vérzett', ['rosszul lett', 'verzett']),
+  'LF-034': S('Tájékoztatás', 'kockázatokról tájékoztatva, beleegyezett', ['kockazat', 'beleegyez']),
+  'LF-035': S(E, '37: tömés (a 36 nem)', ['37', 'tomes'], ['36']),
+  'LF-036': S(E, 'artikain 3 ampulla (nem 5, nem 2)', ['artikain', '3 ampulla'], ['5 ampulla', '2 ampulla']),
+  'LF-037': S(T, 'ibuprofen, napi 3× (egyszer)', ['ibuprofen', 'haromszor|3x'], ['ketszer']),
+}
+LF_ROWS.forEach(r => { r.sum = LF_SUM[r.id] })
 export const LF_TAG = 'lefedettség'
 const FREE_TAG: Record<FreeCat, string> = { tanacs: 'tanács', lefolyas: 'lefolyás', egyeb: 'egyéb' }
 
@@ -83,7 +137,8 @@ export function lfItems(version: string, now = new Date().toISOString()): SetIte
     tags: [...new Set(['hang nélkül', LF_TAG, r.id.toLowerCase(), lfTag('kat: ' + r.cat), lfTag('kör: ' + r.round)])],
     quality: { level: '–', speechRatio: 0, peak: 0, seconds: 0, speechDb: null, noiseDb: null },
     whisper: r.text, browser: '', hasAudio: false, device: '', version,
-    lf: { id: r.id, cat: r.cat, expect: r.expect, target: r.target, round: r.round, baseline: r.baseline, facts: r.facts },
+    lf: { id: r.id, cat: r.cat, expect: r.expect, target: r.target, round: r.round, baseline: r.baseline, facts: r.facts, sum: r.sum },
+    ...(r.sum ? { sumExp: r.sum } : {}),
   }))
 }
 /** egyszeri, idempotens betöltés: a már bent lévő (azonos azonosítójú) tétel nem duplikálódik és nem íródik felül; a meglévő készlet változatlan */
@@ -98,9 +153,15 @@ export interface LfCtx { items: Item[]; types: TreatmentType[]; vocab?: Vocab; s
 const pairKey = rangePairKey
 export function lfFacts(text: string, c: LfCtx): LfFacts {
   const st = { items: c.items, types: c.types }
-  const t = preprocess(text, { vocab: c.vocab, contentFilter: false }).text
+  // v2.11c 13. pont: a későbbi pontosítás érvényes (ugyanaz a lépés, mint a kezelés feldolgozásában)
+  const corr = corrections(preprocess(text, { vocab: c.vocab, contentFilter: false }).text, sentFacts(c))
+  const t = corr.text
   const r = analyze(t, st)
+  Object.assign(r.qty, corr.qty)
   const ip = analyzeItems(t, st)
+  const sub = (n: number) => corr.toothSub[n] ?? n
+  r.teeth = [...new Set(r.teeth.map(sub))]
+  ip.done = ip.done.map(p => ({ ...p, tooth: p.tooth ? sub(p.tooth) : p.tooth }))
   // v2.11 2. pont (b): a kezelési diktálás fogállapotai (leletszó a mondat előző fogára, a híd köztes tagja)
   const stat = treatStatus(t, c.statusDict, st)
   const hasFacts = (s: string) => {
@@ -127,6 +188,55 @@ export function lfFacts(text: string, c: LfCtx): LfFacts {
     összefoglaló: [...new Set([...(cf.complaints.length ? ['panasz'] : []), ...free.map(f => FREE_TAG[f.cat]), ...extra])],
   }
 }
+/** egy mondat fogszámai és mennyiségei (a pontosítás felismeréséhez) */
+const sentFacts = (c: LfCtx) => (s: string) => { const a = analyze(preprocess(s, { vocab: c.vocab, contentFilter: false }).text, { items: c.items, types: c.types }); return { teeth: a.teeth, qty: a.qty } }
+
+/* ---------- v2.11c 14. pont: az összefoglaló a kezelés összefoglalójával azonos lánccal (AI nélkül, a szöveges szimulátorhoz) ---------- */
+export function lfSummary(text: string, c: LfCtx): SummaryLine[] {
+  const st = { items: c.items, types: c.types }
+  const facts = sentFacts(c)
+  const corr = corrections(preprocess(text, { vocab: c.vocab, contentFilter: false }).text, facts)
+  const sub = (n: number) => corr.toothSub[n] ?? n
+  const r = analyze(corr.text, st); Object.assign(r.qty, corr.qty)
+  const ip = analyzeItems(corr.text, st)
+  const stat = treatStatus(corr.text, c.statusDict, st)
+  const cf = contentFilter(text)
+  const kept = corrections(cf.kept.join(' '), facts)
+  const teethOf = (s: string) => [...new Set(analyze(preprocess(s, { vocab: c.vocab, contentFilter: false }).text, st).teeth.map(n => kept.toothSub[n] ?? n))]
+  const hasFacts = (s: string) => {
+    const u = preprocess(s, { vocab: c.vocab, contentFilter: false }).text
+    const a = analyze(u, st)
+    return !!(a.teeth.length || a.types.length || Object.keys(a.qty).length || (a.typeMat || []).length || Object.keys(analyzeStatus(u, c.statusDict, 'permanent', { explicitOnly: true }).teeth).length || analyzeItems(u, st).suggested.length)
+  }
+  const freeAll = freeStatements(cf.kept.filter(k => !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts, complaints: cf.complaints, advice: cf.advice })
+  const free = dedupeStmts(freeAll)
+  // a szabad közlésként kezelt (az ismétlés-szűréssel kiesett) mondat sem kerül vissza tanácsként
+  const freeTexts = new Set(freeAll.map(f => f.text))
+  const freeLines = free.map(f => { const l = freeLine(f); return eventSentences(f.text).length ? { ...l, mark: 'event' as const } : f.corr ? { ...l, mark: 'corr' as const } : l })
+  const eventExtra = eventSentences(kept.text).filter(t => !freeTexts.has(t.trim())).map(t => ({ id: stmtId(t), section: freeSection('lefolyas'), text: t.trim(), mark: 'event' as const, src: t }))
+  const tn = (id: string) => c.types.find(t => t.id === id)?.name.split(',')[0] || id
+  const done = [...new Map(ip.done.map(p => ({ ...p, tooth: p.tooth ? sub(p.tooth) : p.tooth })).map(p => [pairKey(p), p])).values()]
+  const L = summarySkeleton({
+    complaints: dedupeTexts(cf.complaints),
+    findings: Object.entries(stat).map(([n, l]) => `${n}: ${l.map(x => statusNameOf(c.statusDict, x)).join(', ')}.`),
+    diagnoses: diagnoses(kept.text, teethOf).map(diagLine),
+    done: done.map(p => `${p.range && p.range.length > 1 ? `${p.range[0]}–${p.range[p.range.length - 1]} ` : p.tooth ? p.tooth + '-es fog – ' : ''}${tn(p.typeId)}${p.tooth && r.surfaces[p.tooth]?.length ? ' (' + [...r.surfaces[p.tooth]!].join('') + ')' : ''}.`),
+    anesth: anesthFacts(kept.text, teethOf).map(a => a.text),
+    // a diktált mennyiség, és a kezeléstípus diktált anyagváltozata (pl. üvegionomer tömés) – mint a kezelés anyagsorai
+    mats: [...Object.entries(r.qty), ...(r.typeMat || []).filter(id => r.qty[id] === undefined).map(id => [id, 1] as [string, number])].map(([id, q]) => { const it = c.items.find(i => i.id === id); return { name: it?.name || id, qty: q, unit: it?.unit || '' } }),
+    advice: dedupeTexts(cf.advice.filter(a => !freeTexts.has(a))),
+    info: infoFacts(kept.text).map(i => i.text),
+    next: ip.suggested.map(p => `${p.next ? 'Következő teendő' : 'Javasolt'}: ${p.tooth ? p.tooth + '-es fog – ' : ''}${tn(p.typeId)}${p.dueDays !== null ? ` (${p.dueDays} napon belül)` : ''}.`),
+  }, [], [...freeLines, ...eventExtra])
+  const cl = [...corr.list, ...kept.list]
+  const unitOf = (id: string) => c.items.find(i => i.id === id)?.unit || ''
+  if (cl.length) L.forEach(l => { if (!l.ai && ['Elvégzett kezelés', 'Diagnózis', 'Lelet / státusz'].includes(l.section) && correctedLine(l.text, cl, unitOf)) { l.ai = true; l.mark = 'corr' } })
+  return L
+}
+/** az összefoglaló összevetése az elvárt sorral (✓ / részben / ✗) */
+export function lfSumVerdict(e: SumExpect, text: string, c: LfCtx) { return sumVerdict(e, lfSummary(text, c)) }
+export const lfSumCoverage = (v: SumVerdict[]): SumCounts => sumCoverage(v)
+
 /** a téves eredményt jelző kategóriák: ha ezekben olyan adat jön ki, ami nincs az elvártak között (pl. elvégzettként rögzül a következő teendő) */
 const WRONG_CATS: LfCat[] = ['elvégzett', 'javaslat', 'állapot', 'diagnózis']
 /** ✓: minden elvárt adat megvan; részben: egy része; ✗: semmi; téves: olyan kezelési / állapot / javaslat adat jött ki, ami nincs az elvártak között */

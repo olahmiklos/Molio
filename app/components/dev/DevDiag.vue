@@ -59,6 +59,8 @@ function download() { if (!voice.lastWavUrl) return; const a = document.createEl
         <span v-else class="small muted">a felvétel csak a munkamenet alatt, a böngésző memóriájában van – a program nem menti el</span>
       </template>
     </div>
+    <!-- v2.11c 1. pont 7.: a hívó saját fejlesztői kapcsolói (pl. „Main-nézet előnézete”) -->
+    <slot />
     <div v-if="d?.worker?.segments" class="small"><b>Megbízhatósági adat a modelltől:</b> szakaszonként{{ hasWords ? ' és szavanként' : '' }} érkezett.</div>
     <pre>{{ report }}</pre>
   </details>

@@ -15,6 +15,8 @@ export const useUiStore = defineStore('ui', () => {
   const updateAvailable = ref(false)
   let updateFn: (() => void) | null = null
   let seq = 0
+  /** v2.11c 1. pont 7.: teszt ágon a Fejlesztői részletekben – a Kezelés képernyő a main ági egyszerű felületet mutatja */
+  const mainPreview = ref(false)
 
   function toast(msg: string, action?: { label: string; fn: () => void }) {
     toastMsg.value = msg; toastAction.value = action || null
@@ -33,5 +35,5 @@ export const useUiStore = defineStore('ui', () => {
   function setUpdate(fn: () => void) { updateFn = fn; updateAvailable.value = true }
   function applyUpdate() { updateAvailable.value = false; updateFn?.() }
 
-  return { toastMsg, toastAction, modals, confirmState, online, updateAvailable, toast, open, close, closeAll, confirm, answer, setUpdate, applyUpdate }
+  return { toastMsg, toastAction, modals, confirmState, online, updateAvailable, mainPreview, toast, open, close, closeAll, confirm, answer, setUpdate, applyUpdate }
 })

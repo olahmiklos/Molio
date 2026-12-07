@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 import { useDataStore } from './data'
 import { today, uid } from '~/utils/dates'
 import type { Consent, Invoice, SterCycle } from '~/utils/types'
+import { layExtra } from '~/utils/v211c'
 import { batchNo, bowieDickToday, eesztRef, nextInvoiceNo, patientInfoDraft, recallRows, usableBatches } from '~/utils/office'
 import { doctorName } from '~/utils/logic'
 import { useRepository } from '~/repositories'
@@ -29,10 +30,22 @@ export const useOfficeStore = defineStore('office', () => {
   /* ---------- páciens-tájékoztató: vázlat → orvosi jóváhagyás → küldés ---------- */
   function ensureInfo(rid: string) {
     const r = recById(rid); if (!r) return null
-    if (!r.patientInfo) r.patientInfo = { text: patientInfoDraft(db.value, r), status: 'draft' }
+    if (!r.patientInfo) r.patientInfo = { text: patientInfoDraft(db.value, r, layExtra(undefined)), status: 'draft' }
     return r.patientInfo
   }
-  function regenerateInfo(rid: string) { const r = recById(rid); if (r) r.patientInfo = { text: patientInfoDraft(db.value, r), status: 'draft' } }
+  // v2.11c 1. pont 6.: az újragenerálás a kiküldési előnézetben be- / kivett mondatokkal (a jelöltek megmaradnak)
+  function regenerateInfo(rid: string) {
+    const r = recById(rid); if (!r) return
+    const lay = r.patientInfo?.lay
+    const text = patientInfoDraft(db.value, r, layExtra(lay))
+    const o = r.patientInfo
+    r.patientInfo = { text, status: 'draft', ...(o?.queued ? { queued: o.queued, deadline: o.deadline } : {}), ...(o?.log ? { log: o.log } : {}), ...(lay ? { lay: { ...lay, gen: text } } : {}) }
+  }
+  /** a laikus mondat be- / kivétele az előnézetben (a vázlat újragenerálódik; jóváhagyott vázlatnál újra jóvá kell hagyni) */
+  function setLayCand(rid: string, id: string, on: boolean) {
+    const r = recById(rid), c = r?.patientInfo?.lay?.cands.find(v => v.id === id); if (!r || !c) return
+    c.on = on; regenerateInfo(rid)
+  }
   function setInfoText(rid: string, text: string) {
     const r = recById(rid); if (!r?.patientInfo) return
     // a jóváhagyott szöveg módosítása után újra jóvá kell hagyni
@@ -89,7 +102,7 @@ export const useOfficeStore = defineStore('office', () => {
 
   return {
     recalls, invite, snoozeRecall, undoSnooze,
-    ensureInfo, regenerateInfo, setInfoText, approveInfo, sendInfo, pendingInfos,
+    ensureInfo, regenerateInfo, setLayCand, setInfoText, approveInfo, sendInfo, pendingInfos,
     sendEeszt, eesztPending,
     invoiceFor, issueInvoice,
     saveConsent, consentsOf,

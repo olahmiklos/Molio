@@ -11,6 +11,7 @@ import { ensureV25 } from '~/utils/v25'
 import { ensureV27d } from '~/utils/v27d'
 import { ensureV211 } from '~/utils/v211'
 import { ensureV211b } from '~/utils/v211b'
+import { ensureV211c } from '~/utils/v211c'
 
 export const useDataStore = defineStore('data', () => {
   const db = ref<DB>(null as unknown as DB)
@@ -33,6 +34,8 @@ export const useDataStore = defineStore('data', () => {
     ensureV211(loaded)
     // v2.11b 9. pont: a kezeléstípusok elvárt adatai (ha még nincs; a szerkesztett lista megmarad)
     ensureV211b(loaded)
+    // v2.11c 1. és 12. pont: a kezelési összefoglaló beállításai és a szemléltető ütközési lista (ha még nincs; a szerkesztett megmarad)
+    ensureV211c(loaded)
     setSynonyms(loaded.settings.synonyms)
     db.value = loaded
     ready.value = true

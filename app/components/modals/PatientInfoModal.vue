@@ -4,6 +4,7 @@ import { useDataStore } from '~/stores/data'
 import { useOfficeStore } from '~/stores/office'
 import { useUiStore } from '~/stores/ui'
 import { fmtDate } from '~/utils/dates'
+import LayCands from '~/components/sum/LayCands.vue'
 const props = defineProps<{ recordId: string }>()
 const data = useDataStore()
 const office = useOfficeStore()
@@ -37,6 +38,8 @@ function send() {
     </div>
     <div class="small muted" style="margin-bottom:6px">{{ p.name }} · {{ fmtDate(r.date) }} {{ r.time }}</div>
     <textarea v-model="text" class="inp" rows="15" style="font-size:14px;line-height:1.55" :disabled="info.status === 'sent'" />
+    <!-- v2.11c 1. pont 6.: a laikus változat mondatai csak itt (kiküldéskor) – be / ki, szakszó-jelzés -->
+    <LayCands :record-id="recordId" :disabled="info.status === 'sent'" />
     <div v-if="info.status !== 'draft'" class="small muted" style="margin-top:6px">
       Jóváhagyta: <b>{{ info.approvedBy }}</b>, {{ info.approvedAt ? fmtDate(info.approvedAt) : '' }}<template v-if="info.status === 'sent'"> · elküldve: {{ info.sentAt ? fmtDate(info.sentAt) : '' }} ({{ (info.channels || []).join(', ') }})</template>
     </div>
@@ -57,3 +60,4 @@ function send() {
     </template>
   </ModalShell>
 </template>
+

@@ -5,6 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 import { charAccuracy } from './dict/quality'
 import { clientFailReason, fetchFailKind, workerFailReason } from './v29b'
 import type { LfMeta } from './lfSet'
+import type { SumExpect, SumVerdict } from './v211c'
 
 /** az elvárt / kinyert fogászati adat kategóriái (a 2. pont 1. alpontja szerint: fog, felszín, művelet, anyag, mennyiség, állapot) */
 export const SET_CATS = ['fogszám', 'felszín', 'művelet', 'anyag', 'mennyiség', 'állapot'] as const
@@ -30,9 +31,13 @@ export interface SetItem {
   device: string; version: string
   /** v2.10 2. pont: a diktálási lefedettségi lista adatai (LF-azonosító, kategória, elvárt eredmény, fejlesztési kör) */
   lf?: LfMeta
+  /** v2.11c 14. pont: elvárt összefoglaló-sor (szakasz + tartalom + kulcsadatok) – a szimulátor összeveti az összefoglalóval */
+  sumExp?: SumExpect
 }
 export type RunRecognizer = 'whisper' | 'szimulator'
-export interface RunRow { itemId: string; whisper: string; text: string; ch: number | null; data: number | null; error?: string }
+export interface RunRow { itemId: string; whisper: string; text: string; ch: number | null; data: number | null; error?: string
+  /** v2.11c 14. pont: az összefoglaló összevetése az elvárt összefoglaló-sorral (ha a tételnek van ilyen) */
+  sum?: SumVerdict }
 /** egy futtatás: dátum, felismerő, módszer, demó-verzió (5. alpont) */
 export interface SetRun { id: string; at: string; recognizer: RunRecognizer; method: 'A' | 'B'; version: string; commit: string; tags: string[]; rows: RunRow[]; ch: number | null; data: number | null; n: number; errors: number }
 

@@ -36,6 +36,8 @@ import { freeLine, freeStatements, layCheck, layIncluded, numberCheck, stmtId, t
 import { anesthFacts, detailFacts, diagLine, diagnoses, EVENT_RE, eventSentences, extraKinds, fillPrefix, infoFacts, missingData, missingLine, noteDismiss, type Missing } from '~/utils/v211b'
 import { clauseWithKw, clauseWithTooth, clauseWithWord, matchRules, type InterpRule } from '~/utils/dict/interp'
 import { useUiStore } from './ui'
+import { useAppointmentStore } from './appointment'
+import { conflictHits, correctedLine, corrections, dedupeStmts, dedupeTexts, DEMO_CONFLICTS, historyLines, lineConflicts, sumPrefsOf, type ConflictHit, type Correction, type LayCand } from '~/utils/v211c'
 import { acceptPkgUpdate, applyChoice, assembleItems, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
 export type { SItem, SItemState } from '~/utils/v27d'
 
@@ -130,7 +132,9 @@ interface Session {
 /** v2.10 3. pont 8.: egy összefoglaló-AI hívás a Fejlesztői részletekhez */
 export interface SumCall { at: string; ids: string[]; sentences: string[]; tokens: TokenUse; ok: boolean; error?: string; checks: { id: string; ok: boolean; missing: number[] }[] }
 
-export interface SugDraft { key: string; tooth: number | null; typeId: string; surfaces: Surface[]; urgency: 'urgent' | 'recommended' | 'later'; due: string | null; note: string }
+export interface SugDraft { key: string; tooth: number | null; typeId: string; surfaces: Surface[]; urgency: 'urgent' | 'recommended' | 'later'; due: string | null; note: string
+  /** v2.11c 10. pont 3.: az összefoglalóból elfogadott időpont-javaslat – mentéskor lefoglalódik */
+  book?: { date: string; time: string } | null }
 
 const EMPTY_PARSE: ParseResult = { teeth: [], surfaces: {}, orphanSurfaces: [], types: [], qty: {}, rel: {}, offDentition: [] }
 const EMPTY_ITEMS: ItemParse = { done: [], suggested: [], suggestOnlyTeeth: [], doneTypes: [], conflicts: [] }
@@ -153,8 +157,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const dentition = computed(() => patient.value?.dentition || 'permanent')
 
   function base(o: Partial<Session> & { patientId: string; doctorId: string; date: string; time: string }): Session {
-    return { key: 'k' + uid(), recordId: null, appointmentId: null, text: '', teeth: [], types: [], rmTeeth: [], rmTypes: [], manualSurf: {}, rmSurf: {}, overrides: {}, unchecked: [], extra: [], planned: null, focusTooth: null, mode: 'treat', sterBatch: usableBatches(db.value)[0]?.batch || null, statusText: '', statusEdits: {}, assign: {}, rmPairs: [], itemState: {}, planItems: [], hasPlan: false, sugExtra: [], rmSug: [], sugMeta: {}, statusOff: [], statusManual: {}, confirmedConf: [], confirmedRows: [], picks: {}, resolved: {}, toothSub: {}, dict: { recognizer: 'kézi', live: '', seconds: 0, differs: false, fallback: false, noSpeech: false, noted: [] }, ai: { state: 'idle', model: '', items: [], materials: [], error: '' }, notDone: {}, macroTooth: {}, macroOmit: {}, macroRestore: [], undoRules: [], ...o }
+    return { key: 'k' + uid(), recordId: null, appointmentId: null, text: '', teeth: [], types: [], rmTeeth: [], rmTypes: [], manualSurf: {}, rmSurf: {}, overrides: {}, unchecked: [], extra: [], planned: null, focusTooth: null, mode: 'treat', sterBatch: usableBatches(db.value)[0]?.batch || null, statusText: '', statusEdits: {}, assign: {}, rmPairs: [], itemState: {}, planItems: [], hasPlan: false, sugExtra: [], rmSug: [], sugMeta: {}, statusOff: [], statusManual: {}, confirmedConf: [], confirmedRows: [], picks: {}, resolved: {}, toothSub: {}, dict: { recognizer: 'kézi', live: '', seconds: 0, differs: false, fallback: false, noSpeech: false, noted: [] }, ai: { state: 'idle', model: '', items: [], materials: [], error: '' }, notDone: {}, macroTooth: {}, macroOmit: {}, macroRestore: [], undoRules: [], ...layDefaults(), ...o }
   }
+  /** v2.11c 1. pont 6.: a páciensnek küldött változat alapbeállítása a Beállításokból (tanács be; lefolyás / megjegyzés és eltérés-mondat a beállítás szerint) */
+  const layDefaults = () => { const p = sumPrefsOf(db.value); return { sumLayFree: p.layFree, sumLayDev: p.layDev } }
   const nowSlot = () => fromMin(Math.min(Math.max(Math.floor(nowMin() / 30) * 30, db.value.settings.startHour * 60), db.value.settings.endHour * 60 - 30))
 
   /** az előjegyzett tételek: a foglalás saját tételei, vagy a tervezett fogak × a foglalt műveletek */
@@ -268,6 +274,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const dictStore = () => { const d = useDictStore(); d.init(); return d }
   const vocab = computed(() => buildVocab({ items: db.value.items, types: db.value.types, statusDict: db.value.settings.statusDict }))
   const pipe = ref<PipeResult>({ raw: '', text: '', cleaned: '', steps: [], flags: [], filteredOut: [], unknown: [], contentRemoved: [], complaints: [], advice: [] })
+  /* ---------- v2.11c 13. pont: pontosítások (a későbbi diktálás érvényes) ---------- */
+  const corrs = ref<Correction[]>([])
+  /** egy mondat fogszámai és mennyiségei – ugyanazzal a lánccal, mint a kezelés feldolgozása */
+  function sentFacts(sent: string) { const r = analyze(preprocess(sent, { vocab: vocab.value, contentFilter: false }).text, { items: db.value.items, types: db.value.types }); return { teeth: r.teeth, qty: r.qty } }
   /* ---------- v2.8 3. pont: fogszám-eltérés a két felismerő között – kérdés („Melyik fog: 26 vagy 25?”) ---------- */
   const toothQs = ref<(ToothQuestion & { what: string; answer?: number })[]>([])
   const pendingToothTypes = ref<Set<string>>(new Set())
@@ -366,7 +376,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // kitaláció-szűrő: a bővítések a kódtáblák között szerkeszthetők
     pipe.value = preprocess(x.text, { personal: d.s.personal.filter(p => !x.undoRules.includes(p.id)), filterList: d.s.extraFilter.length ? [...DEFAULT_HALLU_LIST, ...d.s.extraFilter] : undefined, vocab: vocab.value, threshold: d.s.prefs.threshold, picks: x.picks, seconds: x.dict.seconds || undefined, prefer: planWords() })
     // v2.4 15. pont: a rövidítések felismerése az értelmezés előtt; a név és az elhagyó kifejezés a parsernek átadott szövegből kimarad
-    const mres = findMacros(pipe.value.text, d.s.macros, { types: db.value.types, items: db.value.items }, { threshold: THRESHOLDS[d.s.prefs.threshold || 'medium'] })
+    // v2.11c 13. pont 3.: több diktálás – a későbbi pontosítás érvényes („nem, a 37-es”, „mégis három ampulla”); a pontosító mondat kikerül
+    const corr = x.recordId ? { text: pipe.value.text, toothSub: {}, qty: {}, list: [] as Correction[] } : corrections(pipe.value.text, sentFacts)
+    corrs.value = corr.list
+    const mres = findMacros(corr.text, d.s.macros, { types: db.value.types, items: db.value.items }, { threshold: THRESHOLDS[d.s.prefs.threshold || 'medium'] })
     macroHits.value = mres.hits
     macroConflicts.value = mres.conflicts
     // v2.11 4. és 7. pont: kétértelmű mondat (pl. „három hatos injekció”) jelöltjei az előjegyzés, a csomag, a rögzített fogak és a szokásos mennyiség alapján;
@@ -377,6 +390,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     hits0.forEach(h => { ptext = applyAmbText(ptext, h, effectiveChoice(h, x.ambAns || {}, d.s.ambChoices || {})) })
     parsed.value = analyze(ptext, db.value, { dentition: dentition.value })
     hits0.forEach(h => { if (effectiveChoice(h, x.ambAns || {}, d.s.ambChoices || {}) === 'dec') { const c = h.cands.find(v => v.id === 'dec'); if (c?.qty !== undefined) parsed.value.qty[h.item] = c.qty } })
+    Object.entries(corr.qty).forEach(([id, q]) => { if (parsed.value.qty[id] !== undefined || db.value.items.some(i => i.id === id)) parsed.value.qty[id] = q })
     itemParse.value = analyzeItems(ptext, db.value)
     // a rövidítés tételei normál sorként jelennek meg („rövidítésből: …” jelöléssel)
     macroPairs().forEach(p => { if (!itemParse.value.done.some(q => q.tooth === p.tooth && q.typeId === p.typeId)) itemParse.value.done.push({ tooth: p.tooth, typeId: p.typeId }) })
@@ -425,7 +439,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
     })
     pendingToothTypes.value = new Set(itemParse.value.done.filter(p => p.tooth !== null && pendingT.has(p.tooth)).map(p => p.typeId))
     // ⚠ jóváhagyott fogcsere (15. pont): a diktált fogszám helyett a választott fog (a tanult fogszám-szabály is ide kerül, a választás az erősebb)
-    const sub = { ...ruleSub, ...ansSub, ...x.toothSub }
+    const sub = { ...corr.toothSub, ...ruleSub, ...ansSub, ...x.toothSub }
+    // v2.11c 13. pont: a pontosítással lecserélt fog (ha nem kézzel / tervből jelölt) nem marad kijelölve
+    const corrFrom = Object.keys(corr.toothSub).map(Number)
+    if (corrFrom.length) x.teeth = x.teeth.filter(t => !corrFrom.includes(t) || !!x.assign[t]?.length || x.planItems.some(p => p.tooth === t))
     if (Object.keys(sub).length) {
       const m = (n: number) => sub[n] ?? n
       parsed.value.teeth = [...new Set(parsed.value.teeth.map(m))].sort((a, b) => a - b)
@@ -680,18 +697,22 @@ export const useTreatmentStore = defineStore('treatment', () => {
     return analyzeItems(t, st).suggested.length > 0
   }
   // v2.11b 11. pont: a tájékoztatás és a diagnózis saját szakaszba kerül (nem szabad közlésként, nem kétszer)
-  const freeStmts = computed(() => freeStatements((pipe.value.contentKept || []).filter(k => !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts: sentenceHasFacts, complaints: pipe.value.complaints, advice: pipe.value.advice }))
+  // v2.11c 13. pont 2.: azonos tartalmú szabad közlés (azonos kategória, lényegében azonos szöveg) egyszer; eltérő számnál a későbbi érvényes, jelölve
+  const freeAll = computed(() => freeStatements((pipe.value.contentKept || []).filter(k => !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts: sentenceHasFacts, complaints: pipe.value.complaints, advice: pipe.value.advice }))
+  const freeStmts = computed(() => dedupeStmts(freeAll.value))
   /** v2.11b 11. pont 3.: szövődmény / rendkívüli esemény – Megjegyzés, jelölve (a tényt is tartalmazó mondat is) */
   const isEvent = (t: string) => EVENT_RE.test(norm(t))
-  const freeLines = computed<FreeLine[]>(() => freeStmts.value.map(f => { const l = freeLine(f, s.value?.sumAi?.free?.[f.id]); return isEvent(f.text) ? { ...l, mark: 'event' as const } : l }))
+  const freeLines = computed<FreeLine[]>(() => freeStmts.value.map(f => { const l = freeLine(f, s.value?.sumAi?.free?.[f.id]); return isEvent(f.text) ? { ...l, mark: 'event' as const } : f.corr ? { ...l, mark: 'corr' as const } : l }))
   /* ---------- v2.11b 11. pont: érzéstelenítés részletei, diagnózis, szövődmény, tájékoztatás ---------- */
-  const teethOfS = (sent: string) => analyze(preprocess(sent, { vocab: vocab.value, contentFilter: false }).text, { items: db.value.items, types: db.value.types }).teeth
-  const keptTxt = computed(() => (pipe.value.contentKept || []).join(' '))
+  // v2.11c 13. pont: a pontosított fog és mennyiség a diagnózis / érzéstelenítés soraiban is érvényes
+  const keptCorr = computed(() => corrections((pipe.value.contentKept || []).join(' '), sentFacts))
+  const teethOfS = (sent: string) => { const sub = keptCorr.value.toothSub; return [...new Set(analyze(preprocess(sent, { vocab: vocab.value, contentFilter: false }).text, { items: db.value.items, types: db.value.types }).teeth.map(n => sub[n] ?? n))] }
+  const keptTxt = computed(() => keptCorr.value.text)
   const diagHits = computed(() => diagnoses(keptTxt.value, teethOfS))
   const anesthLines = computed(() => anesthFacts(keptTxt.value, teethOfS))
   const infoLines = computed(() => infoFacts(keptTxt.value, consents.value.map(c => c.title)))
   const eventExtra = computed(() => {
-    const have = new Set(freeStmts.value.map(f => f.text.trim()))
+    const have = new Set(freeAll.value.map(f => f.text.trim()))
     return eventSentences(keptTxt.value).filter(t => !have.has(t.trim())).map(t => ({ id: stmtId(t), section: 'Megjegyzés', text: t.trim(), mark: 'event' as const, src: t }))
   })
   /* ---------- v2.11b 9. pont: teljességi ellenőrzés – kezeléstípusonként elvárt adatok, egy soros „Hiányzik:” jelzés (nem blokkol) ---------- */
@@ -719,25 +740,49 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const summaryLines = computed<SummaryLine[]>(() => {
     const x = s.value; if (!x) return []
     const tn = (id: string) => db.value.types.find(t => t.id === id)?.name.split(',')[0] || id
-    const freeTexts = new Set(freeStmts.value.map(f => f.text))
+    // az ismétlés-szűréssel kiesett szabad közlés sem kerül vissza tanácsként
+    const freeTexts = new Set(freeAll.value.map(f => f.text))
+    const p = sumPrefsOf(db.value)
+    const doneTeeth = [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))]
     const lines = summarySkeleton({
-      complaints: pipe.value.complaints,
+      complaints: dedupeTexts(pipe.value.complaints),
+      // v2.11c 12. pont 1.: korábbi kezelés ugyanazon a fogon (Beállításokban kikapcsolható)
+      history: p.history ? historyLines(db.value.records, doneTeeth, { patientId: x.patientId, before: x.date, exclude: x.recordId, typeName: id => db.value.types.find(t => t.id === id)?.name || id }) : [],
       findings: statusChanges.value.map(c => `${c.tooth}: ${c.to.map(statusName).join(', ') || 'állapot törölve'}.`),
       done: doneItems.value.map(i => `${i.tooth ? i.tooth + '-es fog – ' : ''}${tn(i.typeId)}${i.surfaces.length ? ' (' + i.surfaces.join('') + ')' : ''}.`),
       mats: rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { name: it?.name || r.id, qty: r.qty, unit: it?.unit || '' } }),
       // a szabad közlésként kezelt tanács a jelölt sorba kerül (nem kétszer)
-      advice: pipe.value.advice.filter(a => !freeTexts.has(a)),
+      advice: dedupeTexts(pipe.value.advice.filter(a => !freeTexts.has(a))),
       diagnoses: diagHits.value.map(diagLine),
       anesth: anesthLines.value.map(a => a.text),
       info: infoLines.value.map(i => i.text),
-      next: [...suggestList.value.map(g => `Javasolt: ${g.tooth ? g.tooth + '-es fog – ' : ''}${tn(g.typeId)}${g.due ? ' (' + fmtDate(g.due) + '-ig)' : ''}.`), ...Object.entries(x.notDone).map(([k, n]) => { const [t, id] = k.split(':'); return `Nem történt meg: ${Number(t) ? t + '-es fog – ' : ''}${tn(id!)}${n ? ' – ' + n : ''}.` })],
+      // v2.11c 10. pont 3.: a következő teendő (dátummal / időtávval) a Terv szakaszban; az elfogadott időpont is
+      next: [...suggestList.value.map(g => `${isNextStep(g) ? 'Következő teendő' : 'Javasolt'}: ${g.tooth ? g.tooth + '-es fog – ' : ''}${tn(g.typeId)}${g.due ? ' (' + fmtDate(g.due) + '-ig)' : ''}${g.book ? `, időpont: ${fmtDate(g.book.date)} ${g.book.time}` : ''}.`), ...Object.entries(x.notDone).map(([k, n]) => { const [t, id] = k.split(':'); return `Nem történt meg: ${Number(t) ? t + '-es fog – ' : ''}${tn(id!)}${n ? ' – ' + n : ''}.` })],
     }, sumDevs.value, [...freeLines.value, ...eventExtra.value])
+    // v2.11c 13. pont 3.: a pontosítás által módosult sor jelölve (✦) marad átnézésre
+    const cl = corrs.value.length ? [...corrs.value, ...keptCorr.value.list] : keptCorr.value.list
+    const unitOf = (id: string) => db.value.items.find(i => i.id === id)?.unit || ''
+    if (cl.length) lines.forEach(l => { if (!l.ai && ['Elvégzett kezelés', 'Diagnózis', 'Lelet / státusz'].includes(l.section) && !l.id.startsWith('hist:') && correctedLine(l.text, cl, unitOf)) { l.ai = true; l.mark = 'corr' } })
     return lines.filter(l => !(x.sumDel || []).includes(l.id)).map(l => {
       const edited = x.sumEdit?.[l.id] !== undefined
       const marked = l.ai && !(x.sumOk || []).includes(l.id) && !edited
       return { ...l, text: x.sumEdit?.[l.id] ?? (l.id.startsWith('dev:') ? x.sumAi?.lines[l.id] || l.text : l.text), ai: marked, mark: marked ? l.mark : undefined }
     })
   })
+  /* ---------- v2.11c 12. pont 2.: gyógyszer – egészségügyi figyelmeztetés ütközés (csak jelez; a mentést nem blokkolja; a laikus változatba nem kerül) ---------- */
+  const conflicts = computed<ConflictHit[]>(() => {
+    const x = s.value, p = patient.value; if (!x || !p?.healthWarning) return []
+    const mats = rows.value.filter(r => r.checked && r.qty > 0).map(r => db.value.items.find(i => i.id === r.id)?.name || '')
+    return conflictHits({ texts: [...(pipe.value.contentKept || []), ...freeLines.value.map(l => l.text)], mats, warning: p.healthWarning, list: db.value.conflicts || DEMO_CONFLICTS })
+  })
+  /** az összefoglaló sorához tartozó ütközések (piros jelzés a mondat mellett) */
+  const lineConf = (text: string) => lineConflicts(text, conflicts.value)
+  /* ---------- v2.11c 10. pont 3.: a következő teendő időpont-javaslata az összefoglalóból is elfogadható (mentéskor lefoglalódik) ---------- */
+  const nextSlots = computed(() => suggestList.value.filter(g => isNextStep(g)).map(g => ({ g, slot: g.book || sugSlot(g) })).filter((v): v is { g: SugDraft; slot: { date: string; time: string } } => !!v.slot))
+  function acceptSlot(key: string, on = true) {
+    const x = s.value, g = suggestList.value.find(v => v.key === key); if (!x || !g) return
+    setSuggestion(key, { book: on ? sugSlot(g) : null })
+  }
   /** 4a: a legutóbb törölt sor – néhány másodpercig visszavonható */
   const sumUndo = ref<{ id: string; text: string; until: number } | null>(null)
   let undoTimer: ReturnType<typeof setTimeout> | null = null
@@ -814,6 +859,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const a = s.value?.sumAi
     return {
       aiAllapot: a?.state || 'nem futott', hiba: a?.error || null,
+      // v2.11c 13. pont: a több diktálásból felismert pontosítások (a későbbi érvényes)
+      pontositasok: corrs.value.map(c => (c.kind === 'tooth' ? `fog ${c.from} → ${c.to}` : `${c.item} → ${c.to}`) + ` („${c.src}”)`),
+      utkozesek: conflicts.value.map(h => `${h.drug} (${h.group}) ↔ ${h.warning} [${h.sens}; ${h.via}]`),
       szabadKozlesek: freeLines.value.map(l => ({ mondat: l.src, kategoria: l.cat, sor: l.section, jeloles: l.mark, ai: a?.free?.[l.id]?.text || null, szamellenorzes: l.check ? (l.check.ok ? 'rendben' : `elvetve – hiányzó szám: ${l.check.missing.join(', ')}`) : 'nem volt AI-mondat', laikus: l.lay, laikusSzakszo: l.layFlag })),
       hivasok: (a?.calls || []).map(c => ({ ido: c.at, mondatok: c.sentences, bemenoToken: c.tokens.in, kimenoToken: c.tokens.out, tokenszam: c.tokens.exact ? 'a Workers AI usage-e' : 'becslés karakterszámból (kb. 4 karakter / token)', siker: c.ok, hiba: c.error || null, szamellenorzes: c.checks })),
     }
@@ -1131,9 +1179,14 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const summary = sl.length ? { text: summaryText(sl), aiLines: sl.filter(l => l.id.startsWith('dev:') || l.id.startsWith('free:')).length, layDev: !!x.sumLayDev } : undefined
       const rec = { id: recId, patientId: x.patientId, appointmentId: x.appointmentId, date: x.date, time: x.time, ...common, materials: used, eeszt: { status: 'pending' as const }, summary }
       // 6. alpont: a laikus változatba a tanács alapból, a lefolyás / megjegyzés / egyéb csak a kapcsolóval vagy egyenként engedve
-      const lf = layFree.value.filter(l => l.included)
-      const lay = patientInfoDraft(db.value, rec, { advice: lf.filter(l => l.cat === 'tanacs').map(l => l.text), notes: [...(x.sumLayDev ? devTxt : []), ...lf.filter(l => l.cat !== 'tanacs').map(l => l.text)] })
-      const full = { ...rec, patientInfo: { text: lay, status: 'draft' as const } }
+      // v2.11c 1. pont 6.: minden szabad mondat (és eltérés-mondat) jelöltként a kiküldési előnézetbe kerül – ott vehető ki / tehető be, javítható
+      const cands: LayCand[] = [
+        ...layFree.value.map(l => ({ id: l.id, cat: l.cat, text: l.text, flag: l.forced ? [] : l.flag, on: l.included })),
+        ...devTxt.map((t, i) => ({ id: 'dev:' + i, cat: 'elteres' as const, text: t, flag: [], on: !!x.sumLayDev })),
+      ]
+      const lf = cands.filter(c => c.on)
+      const lay = patientInfoDraft(db.value, rec, { advice: lf.filter(l => l.cat === 'tanacs').map(l => l.text), notes: lf.filter(l => l.cat !== 'tanacs').map(l => l.text) })
+      const full = { ...rec, patientInfo: { text: lay, status: 'draft' as const, ...(cands.length ? { lay: { cands, gen: lay } } : {}) } }
       db.value.records.push(full)
       // v2.4 10. pont: jóváhagyási feladat csak akkor keletkezik, ha a páciens e-mailes értesítést kér
       infoQueued = queueInfo(db.value, db.value.records[db.value.records.length - 1]!)
@@ -1152,7 +1205,17 @@ export const useTreatmentStore = defineStore('treatment', () => {
       if (t?.statusAfter) teeth.forEach(n => { statusOffer[n] = [...new Set([...(statusOffer[n] || []), t.statusAfter!])] })
     })
     // javasolt további kezelések: asszisztensi teendőlista (12. pont); a most elvégzett tételek lezárják a korábbi javaslatot
-    suggestList.value.forEach(g => sugs.add({ patientId: x.patientId, recordId: recId, doctorId: x.doctorId, tooth: g.tooth, typeId: g.typeId, surfaces: g.surfaces, note: g.note, urgency: g.urgency, due: g.due, remindAt: null, callback: false }))
+    let booked = 0
+    suggestList.value.forEach(g => {
+      const n = sugs.add({ patientId: x.patientId, recordId: recId, doctorId: x.doctorId, tooth: g.tooth, typeId: g.typeId, surfaces: g.surfaces, note: g.note, urgency: g.urgency, due: g.due, remindAt: null, callback: false })
+      // v2.11c 10. pont 3.: az összefoglalóból elfogadott időpont – lefoglalás a javasolt kezelésre (a program csak elfogadás után foglal)
+      if (g.book && n && n.status !== 'booked') {
+        const t = db.value.types.find(v => v.id === g.typeId)
+        const pat = patient.value
+        const a = useAppointmentStore().create({ patientId: x.patientId, doctorId: x.doctorId, date: g.book.date, start: g.book.time, dur: t?.dur || 30, buffer: t?.buffer || 0, typeIds: [g.typeId], note: 'Következő teendő – a kezelési összefoglalóból elfogadva', remind: { sms: !!pat?.remind?.sms, email: !!pat?.remind?.email }, items: [{ tooth: g.tooth, typeId: g.typeId, surfaces: [...g.surfaces], suggestionId: n.id }] })
+        sugs.book([n.id], a.id, x.doctorId); booked++
+      }
+    })
     sugs.completeFor(x.patientId, x.appointmentId, done.map(i => ({ tooth: i.tooth, typeId: i.typeId })))
     // diktált fogállapot-változás: rögzítés a státuszba, a kezelés napjával (4. pont)
     const chg = statusChanges.value
@@ -1199,7 +1262,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const nSug = suggestList.value.length
     const pid = x.patientId
     s.value = null
-    return { warns, statusOffer, patientId: pid, recordId: recId, hasInfo: !x.recordId && !infoQueued, infoQueued, statusChanged: chg.length, suggested: nSug, macroNotes }
+    return { warns, statusOffer, patientId: pid, recordId: recId, hasInfo: !x.recordId && !infoQueued, infoQueued, statusChanged: chg.length, suggested: nSug, booked, macroNotes }
   }
 
   /* ---------- fogazati státusz felvétele diktálással (2.2.6) ---------- */
@@ -1265,7 +1328,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     items, doneItems, itemTotal, setItemState, removeItem, addItem, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
     ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, sugSlot, isNextStep,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
-    pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, reqMissing, reqLine, dismissReq, fillReq, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag,
+    pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, reqMissing, reqLine, dismissReq, fillReq, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,
     rows, toReview, rowsReview, flags, pendingFlags, resolveFlag, swapTooth, pipe, toothQs, pendingToothQs, answerTooth, promptText, runAi, setChecked, setQty, resetQty, addMaterial, fee, lotPreview, cost, consents,
     attachments, upload, cancel, hasUnsaved, approve, finishDictation, confirmRow, saveDraft, restored, draftOf, dropDraft,
     setMode, setStatusText, statusDraft, setToothStatus, statusConflicts, approveStatus, discardStatus, isDoneAppt,

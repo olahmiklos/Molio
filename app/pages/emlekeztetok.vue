@@ -15,6 +15,7 @@ import SuggestionModal from '~/components/modals/SuggestionModal.vue'
 import { useOfficeStore } from '~/stores/office'
 import { agoText } from '~/utils/office'
 import InformModal from '~/components/modals/InformModal.vue'
+import LayCands from '~/components/sum/LayCands.vue'
 import { buildTasks, TASK_KINDS, type Task, type TaskKind } from '~/utils/v22'
 import { isOverdue, needsFollowUp, sinceDays, SUG_STATUS, sugFee, URGENCY } from '~/utils/suggest'
 import { approveAndSend, archivedInfos, declineInfo, INFO_ARCH_TEXT, infoState, pendingInfos, restoreInfo } from '~/utils/v24'
@@ -166,6 +167,8 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
         <div v-if="openRec === r.id" style="margin-top:8px">
           <textarea v-if="editing === r.id" v-model="editText" class="inp" rows="12" style="font-size:14px;line-height:1.55" />
           <div v-else class="mail" style="white-space:pre-line;font-size:14px;line-height:1.55">{{ r.patientInfo?.text }}</div>
+          <!-- v2.11c 1. pont 6.: a laikus mondatok a kiküldési előnézetben (be / ki, szakszó-jelzés) -->
+          <LayCands v-if="infoState(r) === 'pending'" :record-id="r.id" :disabled="!isDoctor || editing === r.id" />
           <div v-if="r.patientInfo?.archived === 'declined' && r.patientInfo.declineReason" class="small muted">Indoklás: {{ r.patientInfo.declineReason }}</div>
           <div v-if="r.patientInfo?.log?.length" class="small muted" style="margin-top:4px"><div v-for="(l, k) in r.patientInfo.log" :key="k">{{ new Date(l.at).toLocaleString('hu-HU') }} · {{ l.by }}: {{ l.what }}</div></div>
           <div class="row" style="margin-top:8px">
