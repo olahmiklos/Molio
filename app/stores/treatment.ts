@@ -33,7 +33,7 @@ import { previousNextSteps, queueInfo } from '~/utils/v24'
 import { deviations, offerMute, summarySkeleton, summaryText, usualQty, type SummaryLine } from '~/utils/v26'
 import { norm } from '~/utils/dates'
 import { freeLine, freeStatements, layCheck, layIncluded, numberCheck, stmtId, tokenUse, type FreeLine, type TokenUse } from '~/utils/v210'
-import { anesthFacts, detailFacts, diagLine, diagnoses, EVENT_RE, eventSentences, extraKinds, fillPrefix, infoFacts, missingData, missingLine, noteDismiss, type Missing } from '~/utils/v211b'
+import { anesthFacts, dropAnesthDone, detailFacts, diagLine, diagnoses, EVENT_RE, eventSentences, extraKinds, fillPrefix, infoFacts, missingData, missingLine, noteDismiss, type Missing } from '~/utils/v211b'
 import { clauseWithKw, clauseWithTooth, clauseWithWord, matchRules, type InterpRule } from '~/utils/dict/interp'
 import { useUiStore } from './ui'
 import { useAppointmentStore } from './appointment'
@@ -760,7 +760,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
       // v2.11c 12. pont 1.: korábbi kezelés ugyanazon a fogon (Beállításokban kikapcsolható)
       history: p.history ? historyLines(db.value.records, doneTeeth, { patientId: x.patientId, before: x.date, exclude: x.recordId, typeName: id => db.value.types.find(t => t.id === id)?.name || id }) : [],
       findings: statusChanges.value.map(c => `${c.tooth}: ${c.to.map(statusName).join(', ') || 'állapot törölve'}.`),
-      done: doneItems.value.map(i => `${i.tooth ? i.tooth + '-es fog – ' : ''}${tn(i.typeId)}${i.surfaces.length ? ' (' + i.surfaces.join('') + ')' : ''}.`),
+      done: dropAnesthDone(doneItems.value, db.value.types, anesthLines.value.length).map(i => `${i.tooth ? i.tooth + '-es fog – ' : ''}${tn(i.typeId)}${i.surfaces.length ? ' (' + i.surfaces.join('') + ')' : ''}.`),
       mats: rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { name: it?.name || r.id, qty: r.qty, unit: it?.unit || '' } }),
       // a szabad közlésként kezelt tanács a jelölt sorba kerül (nem kétszer)
       advice: dedupeTexts(pipe.value.advice.filter(a => !freeTexts.has(a))),

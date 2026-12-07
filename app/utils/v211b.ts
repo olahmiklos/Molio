@@ -400,6 +400,9 @@ export function anesthFacts(text: string, teethOf: TeethOf): AnesthFact[] {
   }
   return out
 }
+/** B-046: ha az érzéstelenítéshez részletes mondat készül, az érzéstelenítés-típusú kezelési tétel sablonmondata nem jelenik meg külön */
+export const isAnesthType = (t?: { id: string; name: string }) => !!t && /erzestelenit/.test(norm(t.name + ' ' + t.id))
+export const dropAnesthDone = <T extends { typeId: string }>(done: T[], types: { id: string; name: string }[], anesthCount: number): T[] => anesthCount ? done.filter(d => !isAnesthType(types.find(t => t.id === d.typeId))) : done
 export interface InfoFact { text: string; src: string; consent: boolean }
 /** a páciens tájékoztatása / beleegyezése: külön „Tájékoztatás” sor; az aláírt digitális beleegyező nyilatkozatra hivatkozik, ha van */
 export function infoFacts(text: string, signed: string[] = []): InfoFact[] {
