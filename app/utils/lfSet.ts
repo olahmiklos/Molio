@@ -141,11 +141,28 @@ export function lfItems(version: string, now = new Date().toISOString()): SetIte
     ...(r.sum ? { sumExp: r.sum } : {}),
   }))
 }
-/** egyszeri, idempotens betöltés: a már bent lévő (azonos azonosítójú) tétel nem duplikálódik és nem íródik felül; a meglévő készlet változatlan */
-export function mergeLf(cur: SetItem[], add: SetItem[]): { list: SetItem[]; added: number; skipped: number } {
+/** B-045: a tétel lefedettségi adatai a lista aktuális sorából (a korábban – pl. v2.10 helyőrző azonosítókkal – betöltött tételnél is) */
+export function lfMetaOf(it: Pick<SetItem, 'lf'>): LfMeta | undefined {
+  if (!it.lf) return undefined
+  const r = LF_ROWS.find(x => x.id === it.lf!.id)
+  return r ? { id: r.id, cat: r.cat, expect: r.expect, target: r.target, round: r.round, baseline: r.baseline, facts: r.facts, sum: r.sum } : it.lf
+}
+/** egyszeri, idempotens betöltés: a már bent lévő (azonos azonosítójú) tétel nem duplikálódik és szövege nem íródik felül; a meglévő készlet változatlan.
+ * B-045: a már bent lévő LF-tételek elvárt értékei (lf, expected, sumExp) a lista aktuális sorára frissülnek; a felhasználói (nem LF) tétel nem változik. */
+export function mergeLf(cur: SetItem[], add: SetItem[]): { list: SetItem[]; added: number; skipped: number; updated: number } {
   const have = new Set(cur.map(x => x.id))
   const nw = add.filter(x => !have.has(x.id))
-  return { list: [...cur, ...nw], added: nw.length, skipped: add.length - nw.length }
+  const byId = new Map(add.map(x => [x.id, x]))
+  let updated = 0
+  const list = cur.map(x => {
+    const a = byId.get(x.id)
+    if (!x.lf || !a?.lf || x.lf.id !== a.lf.id) return x
+    const same = JSON.stringify([x.lf, x.expected, x.sumExp]) === JSON.stringify([a.lf, a.expected, a.sumExp])
+    if (same) return x
+    updated++
+    return { ...x, lf: a.lf, expected: a.expected, ...(a.sumExp ? { sumExp: a.sumExp } : {}) }
+  })
+  return { list: [...list, ...nw], added: nw.length, skipped: add.length - nw.length, updated }
 }
 
 /* ---------- a kinyert adatok a lefedettség kategóriáiban ---------- */

@@ -21,7 +21,7 @@ import type { LabTrial } from '~/utils/labExport'
 import { candidatesCsv, learnCandidates, providerBundle, termList, termsCsv, termsJson, type LearnBatch } from '~/utils/v211b'
 import { BASE_ROWS } from '~/utils/dict/base'
 import { activeSynonyms } from '~/utils/codesets'
-import { coverage, coverageHeadline, coverageTsv, lfFacts, lfItems, lfSummary, lfVerdict, LF_ROWS, LF_VERDICTS, mergeLf, pctOf, type Counts, type LfVerdict } from '~/utils/lfSet'
+import { coverage, coverageHeadline, coverageTsv, lfFacts, lfItems, lfMetaOf, lfSummary, lfVerdict, LF_ROWS, LF_VERDICTS, mergeLf, pctOf, type Counts, type LfVerdict } from '~/utils/lfSet'
 import { SUM_VERDICTS, SUMMARY_SECTIONS_C, sumCoverage, sumExpectText, sumHeadline, sumVerdict, type SumExpect, type SumVerdict } from '~/utils/v211c'
 
 const props = defineProps<{ prompt: () => string; vad: boolean; fallback: boolean }>()
@@ -203,13 +203,15 @@ async function importZip(e: Event) {
 /* ---------- v2.10 2. pont: a diktálási lefedettségi lista (LF-001–LF-028) – egyszeri, idempotens betöltés és lefedettség-összesítő ---------- */
 async function loadLf() {
   const m = mergeLf(items.value, lfItems(EXPORT_VERSION))
-  if (!m.added) { ui.toast(`A ${LF_ROWS.length} lefedettségi mondat már a készletben van – nincs új tétel`); return }
+  // B-045: a már bent lévő LF-tételek elvárt értékei is frissülnek (a lista aktuális sorára)
+  const upd = m.updated ? ` – ${m.updated} korábbi tétel elvárt értékei frissítve` : ''
+  if (!m.added && !m.updated) { ui.toast(`A ${LF_ROWS.length} lefedettségi mondat már a készletben van – nincs új tétel`); return }
   items.value = m.list; await saveItems(items.value)
-  ui.toast(`Betöltve: ${m.added} lefedettségi mondat (hang nélkül)${m.skipped ? ` – ${m.skipped} már bent volt` : ''}`)
+  ui.toast(m.added ? `Betöltve: ${m.added} lefedettségi mondat (hang nélkül)${m.skipped ? ` – ${m.skipped} már bent volt` : ''}${upd}` : `Nincs új lefedettségi mondat${upd}`)
 }
 const lfInSet = computed(() => items.value.filter(i => i.lf))
 /** v2.11c 14. pont: a tétel elvárt összefoglaló-sora (a korábban betöltött LF-tételnél a lista aktuális sorából) */
-const sumExpOf = (it: SetItem): SumExpect | undefined => it.sumExp || it.lf?.sum || (it.lf ? LF_ROWS.find(r => r.id === it.lf!.id)?.sum : undefined)
+const sumExpOf = (it: SetItem): SumExpect | undefined => (it.lf ? lfMetaOf(it)?.sum : undefined) || it.sumExp
 const runSumCov = (r: SetRun) => { const v = r.rows.filter(x => x.sum && !x.error).map(x => x.sum!) ; return v.length ? sumCoverage(v) : null }
 const sumLive = computed(() => items.value.filter(i => sumExpOf(i)).map(it => { const e = sumExpOf(it)!, v = sumVerdict(e, lfSummary(it.whisper || it.ref, lfCtx())); return { id: it.lf?.id || it.id, text: it.ref, exp: sumExpectText(e), ...v } }))
 const sumCov = computed(() => sumCoverage(sumLive.value.map(x => x.verdict)))
@@ -217,15 +219,15 @@ const sumCnt = (c: ReturnType<typeof sumCoverage>) => SUM_VERDICTS.map(v => `${v
 const sClass = (v?: SumVerdict) => (v === '✓' ? 'b-green' : v === 'részben' ? 'b-yellow' : v ? 'b-gray' : '')
 const lfCtx = () => { const d = db(); return { items: d.items, types: d.types, vocab: vocab.value, statusDict: d.settings.statusDict } }
 /** a jelenlegi értelmezővel (a mentett szövegen, Worker-hívás nélkül) – minden értelmező- és szótármódosítás után újraszámolódik */
-const lfLive = computed(() => lfInSet.value.map(it => { const v = lfVerdict(it.lf!.facts, lfFacts(it.whisper || it.ref, lfCtx())); return { id: it.lf!.id, cat: it.lf!.cat, round: it.lf!.round, baseline: it.lf!.baseline, text: it.ref, ...v } }))
+const lfLive = computed(() => lfInSet.value.map(it => { const m = lfMetaOf(it)!, v = lfVerdict(m.facts, lfFacts(it.whisper || it.ref, lfCtx())); return { id: m.id, cat: m.cat, round: m.round, baseline: m.baseline, text: it.ref, ...v } }))
 /** az utolsó futtatás végső szövegein (ha voltak benne LF-tételek) */
 const lfLastRun = computed(() => {
   const r = lastRun.value; if (!r) return null
   const l = r.rows.map(row => ({ row, it: items.value.find(i => i.id === row.itemId) })).filter(x => x.it?.lf && !x.row.error)
-  return l.length ? coverage(l.map(x => ({ cat: x.it!.lf!.cat, round: x.it!.lf!.round, verdict: lfVerdict(x.it!.lf!.facts, lfFacts(x.row.text, lfCtx())).verdict }))) : null
+  return l.length ? coverage(l.map(x => { const m = lfMetaOf(x.it!)!; return { cat: m.cat, round: m.round, verdict: lfVerdict(m.facts, lfFacts(x.row.text, lfCtx())).verdict } })) : null
 })
 const lfCov = computed(() => coverage(lfLive.value))
-const lfBase = computed(() => coverage(lfInSet.value.map(i => ({ cat: i.lf!.cat, round: i.lf!.round, verdict: i.lf!.baseline }))))
+const lfBase = computed(() => coverage(lfInSet.value.map(i => { const m = lfMetaOf(i)!; return { cat: m.cat, round: m.round, verdict: m.baseline } })))
 const cnt = (c: Counts) => LF_VERDICTS.map(v => `${v} ${c[v]} (${pctOf(c[v], c.n)}%)`).join(' · ')
 const vClass = (v: LfVerdict) => (v === '✓' ? 'b-green' : v === 'részben' ? 'b-yellow' : v === 'téves' ? 'b-red' : 'b-gray')
 async function copyLf() {
