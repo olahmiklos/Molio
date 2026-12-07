@@ -691,9 +691,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
     return t.replace(/[ \t]{2,}/g, ' ').trim()
   }
   /* ---------- v2.6 8. pont: kötött szerkezetű kezelési összefoglaló a jóváhagyott tételekből ---------- */
+  // B-049: a szokásos mennyiség nem lehet kevesebb a csomag (fogonkénti szabállyal már a fogszámmal arányos) mennyiségénél
   const sumDevs = computed(() => {
     const hist = db.value.records.filter(r => r.id !== s.value?.recordId).flatMap(r => r.materials.map(m => ({ item: m.item, qty: m.qty })))
-    return deviations(rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { id: r.id, name: it?.name || r.id, unit: it?.unit || '', group: it?.group || '', qty: r.qty, usual: usualQty(r.id, r.pk, hist) } }))
+    return deviations(rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { id: r.id, name: it?.name || r.id, unit: it?.unit || '', group: it?.group || '', qty: r.qty, usual: Math.max(usualQty(r.id, r.pk, hist), r.pk) } }))
   })
   const statusName = (code: string) => db.value.settings.statusDict.find(d => d.id === code)?.name || code
   /* ---------- v2.10 3. pont: szabad szövegű közlések (amelyekből az értelmező nem nyert ki tényt, és nem panasz) ---------- */
