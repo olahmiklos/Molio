@@ -184,6 +184,16 @@ export const useTreatmentStore = defineStore('treatment', () => {
     x.planItems.forEach(p => { const g = p.suggestionId ? db.value.suggestions.find(v => v.id === p.suggestionId) : null; if (g?.note) notes[pairKey(p.tooth, p.typeId)] = g.note })
     x.planNotes = notes
   }
+  /** B-048: a diktálás feldolgozott állapota munkamenethez kötött – új munkamenet indításakor és lezáráskor teljesen kiürül
+   * (különben az előző páciens pontosításai, tanácsai, ütközései és szabad mondatai addig látszanak, amíg nincs új diktálás) */
+  function resetParse() {
+    parsed.value = EMPTY_PARSE; itemParse.value = EMPTY_ITEMS; dictStatus.value = {}
+    pipe.value = emptyPipe(); corrs.value = []
+    toothQs.value = []; pendingToothTypes.value = new Set()
+    macroHits.value = []; macroConflicts.value = []; interpApplied.value = []; ambHits.value = []
+    statusParsed.value = { teeth: {}, unparsed: [], offDentition: [] }
+    sumUndo.value = null
+  }
   /** kezelés indítása az időpontból: a páciens és az előjegyzett tételek átkerülnek (összevont időpontnál mindkét kezelés tételei) */
   function startFromAppointment(apptId: string) {
     const a = db.value.appointments.find(x => x.id === apptId); if (!a) return
@@ -191,7 +201,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const planItems = plannedItemsOf(a)
     s.value = base({ patientId: a.patientId, appointmentId: a.id, doctorId: a.doctorId, date: today(), time: a.date === today() ? a.start : nowSlot(), types: [], planned, teeth: [], assign: {}, planItems, hasPlan: true, manualSurf: {} })
     prefill(s.value)
-    parsed.value = EMPTY_PARSE; itemParse.value = EMPTY_ITEMS; dictStatus.value = {}
+    resetParse()
     restoreDraft()
   }
   /** v2.4 8. pont 9.: indítás a páciens előjegyzett (javasolt) kezelési tételéből: a „Mai feladat” a tételből készül */
@@ -199,13 +209,13 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const g = db.value.suggestions.find(x => x.id === sid); if (!g) return
     s.value = base({ patientId: g.patientId, doctorId: g.performerId || patients.byId(g.patientId)?.doctorId || db.value.doctors[0]!.id, date: today(), time: nowSlot(), planItems: [{ tooth: g.tooth, typeId: g.typeId, surfaces: [...g.surfaces], suggestionId: g.id }], hasPlan: true, planned: g.tooth ? { teeth: [g.tooth], surfaces: g.surfaces.length ? { [g.tooth]: [...g.surfaces] } : {} } : null })
     prefill(s.value)
-    parsed.value = EMPTY_PARSE; itemParse.value = EMPTY_ITEMS; dictStatus.value = {}
+    resetParse()
     restoreDraft()
   }
   function startNew(pid: string) {
     const pdoc = patients.byId(pid)?.doctorId
     s.value = base({ patientId: pid, doctorId: pdoc || db.value.doctors[0]!.id, date: today(), time: nowSlot() })
-    parsed.value = EMPTY_PARSE; itemParse.value = EMPTY_ITEMS; dictStatus.value = {}
+    resetParse()
     restoreDraft()
   }
   /* ---------- diktálási piszkozat (spec v2.2, 4. pont): 7 napig megmarad, készletet nem von le ---------- */
@@ -233,8 +243,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const types = r.items?.length ? [...new Set(its.map(i => i.typeId))] : [...r.typeIds]
     s.value = base({ recordId: r.id, sterBatch: r.sterBatch ?? null, patientId: r.patientId, appointmentId: r.appointmentId, doctorId: r.doctorId, date: r.date, time: r.time, teeth, types, assign, itemState, text: r.text, manualSurf: JSON.parse(JSON.stringify(r.surfaces || {})), planned: r.planned ? JSON.parse(JSON.stringify(r.planned)) : null,
       hasPlan: !!r.planned || !!r.items?.some(i => i.origin !== 'manual'), planItems: (r.items || []).filter(i => i.origin === 'planned').map(i => ({ tooth: i.tooth, typeId: i.typeId, surfaces: [...i.surfaces] })) })
-    parsed.value = analyze(r.text, db.value, { dentition: dentition.value })
-    itemParse.value = EMPTY_ITEMS; dictStatus.value = {}
+    resetParse(); parsed.value = analyze(r.text, db.value, { dentition: dentition.value })
     const saved: Record<string, number> = {}; r.materials.forEach(m => { saved[m.item] = m.qty })
     rows.value.forEach(row => { if (!(row.id in saved)) s.value!.unchecked.push(row.id) })
     Object.entries(saved).forEach(([k, q]) => { s.value!.overrides[k] = q; if (!s.value!.extra.includes(k)) s.value!.extra.push(k) })
@@ -273,7 +282,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /* ---------- a szövegfeldolgozási lánc (spec v2.3) ---------- */
   const dictStore = () => { const d = useDictStore(); d.init(); return d }
   const vocab = computed(() => buildVocab({ items: db.value.items, types: db.value.types, statusDict: db.value.settings.statusDict }))
-  const pipe = ref<PipeResult>({ raw: '', text: '', cleaned: '', steps: [], flags: [], filteredOut: [], unknown: [], contentRemoved: [], complaints: [], advice: [] })
+  const emptyPipe = (): PipeResult => ({ raw: '', text: '', cleaned: '', steps: [], flags: [], filteredOut: [], unknown: [], contentRemoved: [], complaints: [], advice: [] })
+  const pipe = ref<PipeResult>(emptyPipe())
   /* ---------- v2.11c 13. pont: pontosítások (a későbbi diktálás érvényes) ---------- */
   const corrs = ref<Correction[]>([])
   /** egy mondat fogszámai és mennyiségei – ugyanazzal a lánccal, mint a kezelés feldolgozása */
@@ -1104,6 +1114,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     db.value.attachments = db.value.attachments.filter(a => a.sessKey !== x.key)
     db.value.consents = db.value.consents.filter(c => c.sessKey !== x.key)
     s.value = null
+    resetParse()
   }
   const hasUnsaved = computed(() => !!s.value && ((!!s.value.text.trim() && !s.value.recordId) || attachments.value.some(a => a.sessKey === s.value!.key)))
 
@@ -1262,6 +1273,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const nSug = suggestList.value.length
     const pid = x.patientId
     s.value = null
+    resetParse()
     return { warns, statusOffer, patientId: pid, recordId: recId, hasInfo: !x.recordId && !infoQueued, infoQueued, statusChanged: chg.length, suggested: nSug, booked, macroNotes }
   }
 
