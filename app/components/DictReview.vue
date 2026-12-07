@@ -25,6 +25,7 @@ const interp = computed(() => ({
   eletszeruseg: tx.lifeNotes.map(n => ({ szabaly: n.kind, jelzes: n.text, elfogadva: s.value.lifeOk?.[n.key] || null })),
   tanultSzabalyok: tx.learnedApplied.map(l => ({ fajta: l.interp ? 'értelmezési' : 'szó', mit: l.rule.from, mire: l.rule.to, kategoria: l.rule.cat, lefutott: l.rule.uses || 0, elsoAlkalmazas: l.first })), visszavonva: s.value.undoRules, szabaly: tx.doneItems.map(i => ({ fog: i.tooth, muvelet: i.typeId })), anyagok: tx.rows.filter(r => r.checked).map(r => ({ anyag: r.id, db: r.qty, allapot: r.st })), ai: ai.value.state === 'done' ? { tetelek: ai.value.items, anyagok: ai.value.materials, modell: ai.value.model } : ai.value.state, jelzesek: tx.flags.map(f => f.key), rovidites: tx.macroHits.map(h => ({ nev: h.name, fogak: h.teeth })) }))
 const typeName = (id: string) => data.db.types.find(t => t.id === id)?.name || id
+function pickLoose(n: number, e: Event) { const el = e.target as HTMLSelectElement, t = Number(el.value); if (t) tx.answerLoose(n, t); el.value = '' }
 function pickOther(key: string, e: Event) { const el = e.target as HTMLSelectElement, n = Number(el.value); if (n) tx.answerTooth(key, n); el.value = '' }
 /** a fogszám ragja („25-ös”, „26-os”, „11-es”) */
 const suffix = (n: number) => (['es', 'es', 'es', 'as', 'es', 'ös', 'os', 'es', 'as'][n % 10] || 'es')
@@ -68,6 +69,10 @@ const suffix = (n: number) => (['es', 'es', 'es', 'as', 'es', 'ös', 'os', 'es',
     <!-- v2.11 5. pont: életszerűségi jelzés a tétel mellett, egy sorban; a mentést nem blokkolja, a jelzett mennyiség levonása csak elfogadás után -->
     <div v-for="n in tx.lifeOpen" :key="n.key" class="small row liferow" data-test="eletszeruseg">
       <span class="badge b-yellow">Életszerűség</span><span>{{ n.text }}</span>
+      <!-- B-050: az érvénytelen fogszámú tétel fogválasztó kérdése -->
+      <select v-if="n.ask === 'tooth' && n.tooth" class="inp auto sm" aria-label="Melyik fog?" data-test="eletszeruseg-fog" @change="pickLoose(n.tooth!, $event)">
+        <option value="">Melyik fog?</option><option v-for="t in teeth" :key="t" :value="t">{{ t }}</option>
+      </select>
       <button v-if="n.fix" class="btn sm go" type="button" data-test="eletszeruseg-javitas" @click="tx.acceptLife(n.key, 'fix')">{{ n.fix.qty !== undefined ? n.fix.label : 'Elfogadom: ' + n.fix.label }}</button>
       <button class="btn sm" type="button" data-test="eletszeruseg-rendben" @click="tx.acceptLife(n.key, 'ok')">{{ n.kind === 'mennyiseg' ? 'Marad, levonható' : 'Rendben' }}</button>
     </div>

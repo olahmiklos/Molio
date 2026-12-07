@@ -4,7 +4,7 @@
 // 5. pont: életszerűségi ellenőrzés (nem blokkol; a jelzett mennyiség készletlevonása csak elfogadás után).
 // 7. pont: egy koppintásos visszakérdezés (legfeljebb 2 kérdés), hangos válasz, a választás helyi megjegyzése.
 import type { DB, Dentition, Item, StatusDef, Surface, TreatmentType } from './types'
-import { analyzeItems, analyzeStatus, anyKw, cardinalTooth, findRanges, findTeeth, numVal, ordinalOf, tokenize, typeHitAt, type ItemPair } from './parser'
+import { analyzeItems, analyzeStatus, anyKw, cardinalTooth, findRanges, findTeeth, invalidTeeth, numVal, ordinalOf, tokenize, typeHitAt, type ItemPair } from './parser'
 import { DEFAULT_STATUS_DICT } from './parser'
 import { defaultItems, defaultTypes, KORONA_NOT_BEFORE, MAX_PER, REPLACES } from './defaults'
 import { dentitionOf, isFront, isUpper, toothSuffix, validTooth } from './teeth'
@@ -240,6 +240,8 @@ export interface LifeNote {
   /** a jelzett anyag – a készletlevonás csak elfogadás után */
   item?: string
   tooth?: number
+  /** B-050: fogválasztó kérdés (az érvénytelen fogszámú tétel fog nélkül, jelölve) */
+  ask?: 'tooth'
 }
 export interface LifeCtx {
   text: string
@@ -261,12 +263,11 @@ export function lifeCheck(c: LifeCtx): LifeNote[] {
   const out: LifeNote[] = []
   const toks = tokenize(c.text)
   // 1) érvénytelen fogszám: „19-es”, „fog 29”, „59-es fog”
+  // B-050: szóval mondott fogszámnál is („fog tizenkilenc”, „huszonkilences”)
   const seen = new Set<number>()
-  toks.forEach((t, i) => {
-    if (!/^\d{2}$/.test(t)) return
-    const n = Number(t); if (n < 11 || n > 89 || validTooth(n) || seen.has(n)) return
-    const nx = toks[i + 1] || '', pv = toks[i - 1] || ''
-    if (/^(os|es|as|ast|est|ost|osnal|esnel|asnal|oson|esen|ason|fog\w*)$/.test(nx) || /^fog\w{0,3}$/.test(pv)) { seen.add(n); out.push({ key: `life:fog:${n}`, kind: 'fogszam', text: `Érvénytelen fogszám: ${n} – ilyen fog nincs (FDI). Ellenőrizd a fogszámot.`, tooth: n }) }
+  invalidTeeth(toks).forEach(({ n }) => {
+    if (seen.has(n)) return
+    seen.add(n); out.push({ key: `life:fog:${n}`, kind: 'fogszam', text: `Érvénytelen fogszám: ${n} – ilyen fog nincs (FDI). Ellenőrizd a fogszámot.`, tooth: n })
   })
   // 2) fog és kor: tejfog felnőttnél, maradó fog kisgyereknél (a meglévő kor-szabály: tejfog-korhatár; maradó fog 6 év alatt)
   const teeth = [...new Set(c.done.map(d => d.tooth).filter((n): n is number => !!n))]

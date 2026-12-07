@@ -39,6 +39,8 @@ export interface AssembleIn {
   surfaces: SurfaceMap
   fee: (typeId: string, sf: Surface[]) => number
   notes?: Record<string, string>
+  /** B-050: érvénytelen fogszámú mondatból jött, fog nélküli diktált tételek – külön (fog nélküli, jelölt) sor; a típus nem kerül a kijelölt fogakra */
+  loose?: Pair[]
 }
 /** a tervezett tétel állapota: Nem történt meg › elhalasztva › kézzel „Elvégezve” › diktálással megerősítve › tervezett */
 export function planState(p: Pair, x: Pick<AssembleIn, 'dictDone' | 'itemState' | 'notDone'>): SItemState {
@@ -61,10 +63,14 @@ export function assembleItems(x: AssembleIn): SItem[] {
   Object.entries(x.assign).forEach(([n, ts]) => ts.forEach(t => addP(Number(n), t)))
   const valid = (p: Pair) => x.types.includes(p.typeId) && (p.tooth === null || x.teeth.includes(p.tooth)) && !x.rmPairs.includes(pairKey(p.tooth, p.typeId))
   const pairs: Pair[] = explicit.filter(p => p.tooth !== null && valid(p) && !absorbed(p))
-  const covered = new Set([...pairs.map(p => p.tooth), ...plan.map(p => p.tooth)])
+  // B-050: a tartományra vonatkozó diktált tétel (híd 14–16) a tartomány minden fogát lefedi – a fog nélküli kezelés nem kerül a pillérre
+  const covered = new Set<number | null>([...pairs.map(p => p.tooth), ...plan.map(p => p.tooth), ...x.dictDone.flatMap(p => (p as { range?: number[] }).range || [])])
+  const loose = (x.loose || []).filter(p => p.tooth === null && x.types.includes(p.typeId) && !x.rmPairs.includes(pairKey(null, p.typeId)))
+  loose.forEach(p => { if (!pairs.some(q => q.tooth === null && q.typeId === p.typeId)) pairs.push({ tooth: null, typeId: p.typeId }) })
   x.types.forEach(tid => {
     if (x.isBound(tid)) {
       const has = [...explicit, ...plan].some(p => p.typeId === tid && p.tooth !== null && x.teeth.includes(p.tooth))
+      if (!has && loose.some(p => p.typeId === tid)) return
       x.teeth.forEach(n => {
         if (pairs.some(p => p.tooth === n && p.typeId === tid) || plan.some(p => p.tooth === n && p.typeId === tid)) return
         if ((!has || !covered.has(n)) && !x.rmPairs.includes(pairKey(n, tid))) pairs.push({ tooth: n, typeId: tid })

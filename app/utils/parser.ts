@@ -6,6 +6,7 @@ import { applySynonyms } from './codesets'
 import type { Dentition, Item, StatusDef, Surface, SurfaceMap, TreatmentType } from './types'
 import { allTeeth, dentitionOf, isPrimary, toothRange, validTooth } from './teeth'
 import { decodeDecimal } from './dict/numbers'
+import { wordNumber } from './v210'
 
 export const NUMW: Record<string, number> = {
   egy: 1, egyet: 1, ket: 2, ketto: 2, kettot: 2, harom: 3, harmat: 3, negy: 4, negyet: 4, ot: 5, otot: 5, hat: 6, hatot: 6, het: 7, hetet: 7,
@@ -231,6 +232,31 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
     i = end
   }
   return out.sort((a, b) => a.start - b.start)
+}
+
+/* ---------- B-050: érvénytelen (nem FDI) fogszám – számjeggyel és szóval ---------- */
+export interface InvalidTooth { n: number; start: number; end: number }
+const TENS_W = ['tizen', 'huszon', 'harminc', 'negyven', 'otven', 'hatvan', 'hetven', 'nyolcvan']
+/**
+ * a „fog” szó mellett vagy fogszám-raggal mondott, de nem létező fogszám: „fog 29”, „19-es”, „59-es fog”, „fog tizenkilenc”,
+ * „tizenkilences”, „huszonkilenc fog”. A kerek tízes (húsz, harminc) és a mértékegység előtti szám nem számít.
+ */
+export function invalidTeeth(toks: string[]): InvalidTooth[] {
+  const out: InvalidTooth[] = []
+  toks.forEach((t, i) => {
+    const nx = toks[i + 1] || '', pv = toks[i - 1] || ''
+    if (/^\d{2}$/.test(t)) {
+      const n = Number(t); if (n < 11 || n > 89 || validTooth(n)) return
+      if (/^(os|es|as|ast|est|ost|osnal|esnel|asnal|oson|esen|ason|fog\w*)$/.test(nx) || /^fog\w{0,3}$/.test(pv)) out.push({ n, start: i, end: i })
+      return
+    }
+    if (!TENS_W.some(w => t.startsWith(w))) return
+    const n = wordNumber(t)
+    if (n === null || n < 11 || n > 89 || n % 10 === 0 || validTooth(n) || (nx && nx !== '|' && UNIT_AFTER.test(nx))) return
+    // rag nélküli számnév csak a „fog” szó mellett; a képzős alak („tizenkilences”) önmagában is fogszám
+    if (isFogWord(pv) || isFogWord(nx) || /(?:es|os|as)(?:t|nal|nel|on|en|ra|re|rol|tol|ig)?$/.test(t)) out.push({ n, start: i, end: isFogWord(nx) ? i + 1 : i })
+  })
+  return out
 }
 
 /* ---------- v2.11 2. pont (e): fogtartomány ---------- */
@@ -499,7 +525,9 @@ export function analyzeStatus(text: string, dict: StatusDef[], dentition: Dentit
 export const isPrimaryTooth = isPrimary
 
 /* ---------- Kezelési tételek: fog × művelet, javaslatok, oldal-ellentmondás (spec v2.1, 2., 4., 12. pont) ---------- */
-export interface ItemPair { tooth: number | null; typeId: string; /** v2.11 2. pont (e): a tartomány fogai (híd: pillérek és köztes tag) */ range?: number[] }
+export interface ItemPair { tooth: number | null; typeId: string; /** v2.11 2. pont (e): a tartomány fogai (híd: pillérek és köztes tag) */ range?: number[]
+  /** B-050: a mondatban érvénytelen fogszám hangzott el (pl. 29) – a tétel fog nélküli, jelölt, nem kerül másik fogra */
+  invalid?: number }
 export interface SuggestPair extends ItemPair { dueDays: number | null; urgent: boolean; /** v2.11 2. pont (c): jövőre utaló kifejezésből (következő teendő) */ next?: boolean }
 export interface SideConflict { n: number; said: string; expected: string; key: string }
 export interface ItemParse {
@@ -565,10 +593,16 @@ export function analyzeItems(text: string, st: ParseCtx): ItemParse {
   const done: ItemPair[] = [], suggested: SuggestPair[] = []
   const doneTypes = new Set<string>(), doneTeeth = new Set<number>(), allTeeth = new Set<number>(mentions.map(m => m.n))
   let current: number[] = []
+  // B-050: az érvénytelen fogszámú mondatrész után a fog nélküli kezelés nem kerül a korábban / később említett fogra
+  const invalid = invalidTeeth(toks)
+  let curInvalid: number | null = null
   let lastSug: SuggestPair[] = []
   clauses.forEach((c, ci) => {
     const rng = ranges.find(r => r.start >= c.from && r.start <= c.to)
     const teeth = [...new Set([...mentions.filter(m => m.start >= c.from && m.start <= c.to).map(m => m.n), ...(rng ? rng.teeth : [])])]
+    const bad = invalid.find(m => m.start >= c.from && m.start <= c.to)
+    if (teeth.length) curInvalid = null
+    else if (bad) { current = []; curInvalid = bad.n }
     const types = new Set<string>()
     for (let i = c.from; i <= c.to; i++) if (!toothIdx.has(i)) typeHit(i).forEach(t => types.add(t.id))
     let cue = false
@@ -601,7 +635,8 @@ export function analyzeItems(text: string, st: ParseCtx): ItemParse {
         // v2.11 2. pont (e): a tartományra vonatkozó tétel (híd) egy tétel a tartomány első fogán, a tartomány fogaival
         if (spanType(id) && rng) { if (!done.some(d => d.typeId === id && d.tooth === rng.teeth[0])) done.push({ tooth: rng.teeth[0]!, typeId: id, range: rng.teeth }); rng.teeth.forEach(t => doneTeeth.add(t)); return }
         const ts: (number | null)[] = bound(id) ? (target.length ? target : [null]) : [null]
-        ts.forEach(t => { if (!done.some(d => d.tooth === t && d.typeId === id)) done.push({ tooth: t, typeId: id }); if (t) doneTeeth.add(t) })
+        const inv = bound(id) && !target.length && curInvalid !== null ? curInvalid : undefined
+        ts.forEach(t => { if (!done.some(d => d.tooth === t && d.typeId === id && d.invalid === inv)) done.push({ tooth: t, typeId: id, ...(inv !== undefined ? { invalid: inv } : {}) }); if (t) doneTeeth.add(t) })
       }
     })
     if (group.length) lastSug = group

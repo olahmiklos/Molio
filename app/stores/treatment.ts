@@ -127,6 +127,8 @@ interface Session {
   ambAns?: Record<string, string>
   /** v2.11 5. pont: az elfogadott életszerűségi jelzések (kulcs → 'ok' | 'fix') */
   lifeOk?: Record<string, string>
+  /** B-050: az érvénytelen fogszámú tétel választott foga (érvénytelen fogszám → választott fog) */
+  looseTooth?: Record<string, number>
 }
 
 /** v2.10 3. pont 8.: egy összefoglaló-AI hívás a Fejlesztői részletekhez */
@@ -465,6 +467,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
       itemParse.value = { ...ipx, done: ipx.done.map(p => ({ ...p, tooth: nul(p.tooth) })), suggested: ipx.suggested.map(p => ({ ...p, tooth: nul(p.tooth) })) }
       x.teeth = x.teeth.filter(t => !pendingT.has(t))
     }
+    // B-050: az érvénytelen fogszámú (fog nélküli, jelölt) tétel a fogválasztó kérdésre adott fogra kerül
+    const la = x.looseTooth || {}
+    if (Object.keys(la).length) {
+      itemParse.value = { ...itemParse.value, done: itemParse.value.done.map(p => (p.tooth === null && p.invalid !== undefined && la[p.invalid] ? { tooth: la[p.invalid]!, typeId: p.typeId } : p)) }
+      Object.values(la).forEach(n => { if (!parsed.value.teeth.includes(n)) parsed.value.teeth.push(n) })
+    }
     parsed.value.teeth.forEach(t => { if (!x.rmTeeth.includes(t) && !x.teeth.includes(t)) x.teeth.push(t) })
     parsed.value.types.forEach(t => { if (!x.rmTypes.includes(t) && !x.types.includes(t)) x.types.push(t) })
     if (parsed.value.teeth.length) x.focusTooth = parsed.value.teeth[parsed.value.teeth.length - 1]!
@@ -520,8 +528,19 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const items = computed<SItem[]>(() => {
     const x = s.value; if (!x) return []
     // v2.11 2. pont (e): a tartományra vonatkozó tétel (híd) egy sor a tartomány első fogán, tagonkénti díjjal
-    return spanItems(assembleItems({ planItems: x.planItems, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf) => itemFee(db.value, tid, sf), notes: x.planNotes }), itemParse.value.done, db.value.types)
+    return spanItems(assembleItems({ planItems: x.planItems, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf) => itemFee(db.value, tid, sf), notes: x.planNotes, loose: loosePairs.value }), itemParse.value.done, db.value.types)
   })
+  /** B-050: az érvénytelen fogszámú mondat fog nélküli tételei (a fogválasztó kérdésig / elfogadásig jelölve) */
+  const loosePairs = computed(() => itemParse.value.done.filter(p => p.tooth === null && p.invalid !== undefined && isBound(p.typeId)))
+  /** B-050: a még el nem fogadott (fog nélküli, jelölt) tételek kulcsai – az anyagcsomagjuk elfogadás előtt nem vonódik le */
+  const heldLoose = computed(() => new Set(loosePairs.value.filter(p => !s.value?.lifeOk?.[`life:fog:${p.invalid}`]).map(p => pairKey(null, p.typeId))))
+  /** B-050: fogválasztás az érvénytelen fogszámú tételhez (a jelzés ezzel elfogadott) */
+  function answerLoose(n: number, tooth: number) {
+    const x = s.value; if (!x || !validTooth(tooth)) return
+    x.looseTooth = { ...(x.looseTooth || {}), [n]: tooth }
+    x.lifeOk = { ...(x.lifeOk || {}), [`life:fog:${n}`]: 'fix' }
+    applyParse(); saveDraft()
+  }
   const doneItems = computed(() => items.value.filter(i => i.state === 'done'))
   const itemTotal = computed(() => doneItems.value.reduce((a, i) => a + i.fee, 0))
   /** v2.7d (5. alpont): a tervezett tétel egy koppintással „Elvégezve” (megerősítés), elhalasztható, vagy visszaállítható tervezettre */
@@ -577,6 +596,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
       qty: Object.fromEntries(rows.value.filter(r => r.checked && !r.planned).map(r => [r.id, r.qty])),
       status: patients.latestStatus(x.patientId)?.teeth || {}, age: p?.birth ? ageOn(p.birth, x.date) : null, ageLimit: db.value.settings.primaryAgeLimit ?? 14,
     }).filter(n => !(n.kind === 'hianyzo' && n.tooth && chartTeeth.has(n.tooth))) // a fogtérkép ⚠ (meglévő jelzés) már kérdez
+      // B-050: az érvénytelen fogszámú mondat tétele fog nélkül, jelölve – fogválasztó kérdéssel
+      .map(n => {
+        if (n.kind !== 'fogszam') return n
+        const ts = [...new Set(loosePairs.value.filter(p => p.invalid === n.tooth).map(p => db.value.types.find(t => t.id === p.typeId)?.name.split(',')[0] || p.typeId))]
+        return ts.length ? { ...n, ask: 'tooth' as const, text: `${n.text} A tétel (${ts.join(', ')}) fog nélkül, jelölve – melyik fog? Elfogadásig anyag nem vonódik le.` } : n
+      })
   })
   const lifeOpen = computed(() => lifeNotes.value.filter(n => !s.value?.lifeOk?.[n.key]))
   /** elfogadás („Rendben” = felülbírálás, helyben rögzítve a 6. ponthoz) vagy az egyértelmű javítás egy koppintással */
@@ -631,7 +656,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const rows = computed<MatRow[]>(() => {
     const x = s.value; if (!x) return []
     // v2.7d: a várható anyagok a még tervezett tételek csomagjából is (tervezett jelöléssel), a levonás csak az elvégzettekből
-    const pm = planMaterials(db.value, items.value)
+    // B-050: az érvénytelen fogszámú, még el nem fogadott tétel csomagja nem kerül a levonandó anyagok közé
+    const pm = planMaterials(db.value, items.value.filter(i => !(i.tooth === null && heldLoose.value.has(i.key))))
     // v2.11 2. pont (d): a diktált anyagváltozat a csomag alapanyagát felülírja („üvegionomer tömés” → kompozit helyett üvegionomer)
     const said = [...(parsed.value.typeMat || []), ...Object.keys(parsed.value.qty)]
     const pkg = applyVariants(pm.all, said, db.value.items).pkg
@@ -1144,6 +1170,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // v2.11 7. pont 5.: megválaszolatlan kétértelműség – a legvalószínűbb jelölt érvényes, jelölve marad a kartonon
     const reviewMarks = [
       ...ambOpen.value.map(h => `Átnézendő (kétértelmű): „${h.phrase}” → ${h.cands.find(c => c.id === h.winner)?.label || h.winner} (legvalószínűbb, nem megerősített)`),
+      ...lifeOpen.value.filter(n => n.ask === 'tooth').map(n => `Átnézendő (érvénytelen fogszám): ${n.tooth} – a tétel fog nélkül rögzült, a csomag anyaga nem vonódott le`),
       ...lifeHold.held.map(id => { const r = rows.value.find(v => v.id === id), it = db.value.items.find(v => v.id === id); return `Készletlevonás függőben: ${it?.name || id} ${r?.qty ?? ''} ${it?.unit || ''} – a szokásos mennyiség fölött, elfogadás után vonható le` }),
     ]
     const before: Record<string, number> = {}; db.value.items.forEach(i => { before[i.id] = i.stock })
@@ -1342,7 +1369,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     s, parsed, statusParsed, patient, dentition, active,
     startFromAppointment, startFromSuggestion, startNew, editRecord, setText, applyParse, toggleTooth, focus, toggleType,
     items, doneItems, itemTotal, setItemState, removeItem, addItem, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
-    ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, sugSlot, isNextStep,
+    ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, answerLoose, sugSlot, isNextStep,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
     pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, reqMissing, reqLine, dismissReq, fillReq, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,
     rows, toReview, rowsReview, flags, pendingFlags, resolveFlag, swapTooth, pipe, toothQs, pendingToothQs, answerTooth, promptText, runAi, setChecked, setQty, resetQty, addMaterial, fee, lotPreview, cost, consents,
