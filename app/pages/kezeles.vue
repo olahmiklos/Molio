@@ -95,7 +95,10 @@ const open = reactive({ dict: true, type: true, stc: true, sug: true, mats: true
 const sumEditing = ref(''), sumDraft = ref('')
 // v2.10 3. pont: az eltérések mellett a szabad szövegű közlések is az AI-hoz mennek (ha be van kapcsolva); a még el nem küldött mondatoknál újra
 function onSumToggle(o: boolean) { open.ksum = o; if (o && s.value && tx.sumNeedsAi && s.value.sumAi?.state !== 'run') void tx.runSumAi() }
-const MARK_LABEL: Record<string, string> = { ai: '✦ AI-javaslat', raw: 'nem feldolgozott diktálás', doubt: 'Megjegyzés-jelölt' }
+const MARK_LABEL: Record<string, string> = { ai: '✦ AI-javaslat', raw: 'nem feldolgozott diktálás', doubt: 'Megjegyzés-jelölt', event: '⚠ rendkívüli esemény' }
+/* v2.11b 9. pont: a hiányzó adat pótlása (beírás vagy diktálás: „Fog 36, fogszín A2”) */
+const reqEditing = ref(''), reqDraft = ref('')
+function reqSubmit(m: { key: string; tooth: number | null; typeId: string; field: string; label: string }) { tx.fillReq(m as never, reqDraft.value); reqEditing.value = ''; reqDraft.value = '' }
 function startSumEdit(l: { id: string; text: string }) { sumEditing.value = l.id; sumDraft.value = l.text }
 const SumDiag = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DevDiag.vue')) : null
 const dtText = computed({ get: () => s.value?.text || '', set: v => tx.setText(v) })
@@ -552,10 +555,24 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
               <button class="btn sm" type="button" @click="tx.sumAct(l.id, 'edit', sumDraft); sumEditing = ''">Kész</button>
             </template>
             <template v-else>
-              <span style="flex:1;cursor:text" title="Kattints az átíráshoz" @click="startSumEdit(l)"><span v-if="l.ai" class="badge" :class="l.mark === 'raw' ? 'b-gray' : l.mark === 'doubt' ? 'b-purple' : 'b-yellow'" data-test="osszefoglalo-jeloles">{{ MARK_LABEL[l.mark || 'ai'] }}</span> {{ l.text }}</span>
+              <span style="flex:1;cursor:text" title="Kattints az átíráshoz" @click="startSumEdit(l)"><span v-if="l.ai" class="badge" :class="l.mark === 'raw' ? 'b-gray' : l.mark === 'doubt' ? 'b-purple' : l.mark === 'event' ? 'b-red' : 'b-yellow'" data-test="osszefoglalo-jeloles">{{ MARK_LABEL[l.mark || 'ai'] }}</span> {{ l.text }}</span>
               <button v-if="l.ai" class="btn sm" type="button" data-test="osszefoglalo-elfogad" @click="tx.sumAct(l.id, 'ok')">Elfogad</button>
               <button class="btn sm ghost" type="button" @click="startSumEdit(l)">Átír</button>
               <button class="btn sm ghost" type="button" title="Töröl (megerősítés nélkül, visszavonható)" data-test="osszefoglalo-torol" @click="tx.sumAct(l.id, 'del')">✕ Töröl</button>
+            </template>
+          </div>
+          <!-- v2.11b 9. pont 3–4.: egyetlen sor az összefoglaló alján; kattintásra / diktálásra pótolható, „nem releváns” egy koppintással; a mentést nem akadályozza -->
+          <div v-if="tx.reqLine" class="sum-line small" style="flex-wrap:wrap;gap:6px" data-test="hianyzik">
+            <b>Hiányzik:</b>
+            <template v-for="m in tx.reqMissing" :key="m.key">
+              <span v-if="reqEditing === m.key" class="row" style="gap:4px">
+                <span class="muted">{{ m.tooth ? `Fog ${m.tooth}, ` : '' }}{{ m.label.replace(/ \(\d+\)$/, '') }}</span>
+                <input v-model="reqDraft" class="inp auto" style="width:110px" :placeholder="m.field === 'fogszin' ? 'pl. A2' : m.field === 'munkahossz' ? 'pl. 21 mm' : ''" data-test="hianyzik-potlas" @keydown.enter="reqSubmit(m)">
+                <button class="btn sm" type="button" @click="reqSubmit(m)">Kész</button>
+              </span>
+              <span v-else class="badge b-yellow" style="cursor:pointer" :title="`Pótlás: kattints, vagy diktáld (pl. „${m.tooth ? `a ${m.tooth}-es ` : ''}${m.label.replace(/ \(\d+\)$/, '')} …”)`" data-test="hianyzik-elem" @click="reqEditing = m.key; reqDraft = ''">{{ m.label }}
+                <button class="btn sm ghost" type="button" style="padding:0 4px" title="Nem releváns – ennél a kezelésnél nem kell (ha rendszeresen elveted, a program nem kéri)" data-test="hianyzik-elvet" @click.stop="tx.dismissReq(m)">✕</button>
+              </span>
             </template>
           </div>
           <div v-if="tx.sumUndo" class="row small" style="gap:8px;margin-top:6px" data-test="osszefoglalo-visszavonas">Törölve: <i>{{ tx.sumUndo.text.slice(0, 60) }}</i><button class="btn sm" type="button" @click="tx.sumUndoDel()">Visszavonás</button></div>

@@ -11,7 +11,7 @@ const DevDiag = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/
 const tx = useTreatmentStore()
 const data = useDataStore()
 const s = computed(() => tx.s!)
-const KIND: Record<string, string> = { similar: 'Szó-egyeztetés', ambig: 'Kétértelmű szó', repeat: 'Ismétlés', dense: 'Sűrű átirat', chart: 'Fogtérkép', prebooked: 'Előjegyzés', qty: 'Mennyiség', ai: 'AI-eltérés', life: 'Életszerűség', macro: 'Rövidítés' }
+const KIND: Record<string, string> = { similar: 'Szó-egyeztetés', ambig: 'Kétértelmű szó', repeat: 'Ismétlés', dense: 'Sűrű átirat', chart: 'Fogtérkép', prebooked: 'Előjegyzés', qty: 'Mennyiség', ai: 'AI-eltérés', life: 'Életszerűség', macro: 'Rövidítés', learn: 'Tanult javaslat' }
 const done = (k: string) => s.value.resolved[k]
 const ai = computed(() => s.value.ai)
 const shown = computed(() => tx.pendingFlags)

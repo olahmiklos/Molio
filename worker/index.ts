@@ -205,7 +205,7 @@ async function interpret(req: Request, env: Env): Promise<Response> {
  * v2.10 3. pont: a szabad szövegű közlések (tanács / gyógyszer, lefolyás / megjegyzés, egyéb) rövid szakmai mondata és laikus változata;
  * a számellenőrzést a kliens végzi (az AI-mondat minden száma a forrásmondatban is szerepeljen), a tokenszám a Workers AI usage-éből, különben becslés. */
 export const SUM_SYSTEM = 'Fogorvosi kezelési összefoglaló magyar nyelvű, szakmailag óvatos mondatait írod. Minden megadott tényből EGY rövid mondatot írj. Csak a megadott tényt használd, ne találj ki adatot, ne állíts diagnózist; ha következtetés, azt lehetőségként fogalmazd („lehetett”, „utalhat”). ' +
-  'A „free” fajtájú tétel az orvos szó szerint diktált közlése (tanács / gyógyszer, a beavatkozás lefolyása, megjegyzés, fogszín): csak az elhangzott tartalmat fogalmazd meg rövid, szakmai mondatban; ne tégy hozzá adatot, ne változtass számot (fogszám, adag, gyakoriság, mennyiség) – minden szám pontosan úgy szerepeljen, ahogy elhangzott. ' +
+  'A „free” fajtájú tétel az orvos szó szerint diktált közlése (tanács / gyógyszer, a beavatkozás lefolyása, szövődmény / rendkívüli esemény, megjegyzés, fogszín): csak az elhangzott tartalmat fogalmazd meg rövid, szakmai mondatban; ne tégy hozzá adatot, ne változtass számot (fogszám, adag, gyakoriság, mennyiség) – minden szám pontosan úgy szerepeljen, ahogy elhangzott. ' +
   'Válasz: JSON objektum, kulcs = a tény azonosítója, érték = { "text": a szakmai mondat, "lay": ugyanez közérthető, szakszó és rövidítés nélküli nyelven a páciensnek (csak ha kérik) }.'
 export interface SumFact { id: string; text: string; kind: 'dev' | 'free'; cat?: string }
 export function sumFacts(raw: unknown): SumFact[] {

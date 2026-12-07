@@ -134,6 +134,8 @@ export interface TreatmentType {
   notBefore?: string[]
   /** v2.11 2. pont (e): tartományra vonatkozó tétel (híd): egy tétel a tartomány fogaira */
   span?: boolean
+  /** v2.11b 9. pont: a kezeléshez elvárt adatok (teljességi ellenőrzés; szerkeszthető, fogorvosi átnézésre) */
+  required?: ('fog' | 'felszin' | 'anyag' | 'fogszin' | 'erz' | 'csatorna' | 'munkahossz' | 'toltoanyag' | 'varrat' | 'utasitas')[]
   mats: PackageLine[]
   /** v2.7d (6. pont 9.): a csomag előtöltött anyagának módosításai („anyag:mennyiség” → hányszor) – a frissítési javaslathoz */
   matMods?: Record<string, number>

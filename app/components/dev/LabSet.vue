@@ -18,6 +18,9 @@ import { simulate } from '~/utils/v28b'
 import { allTags, autoTags, buildZip, compareRuns, emptyFacts, filterByTags, mergeById, parseTags, parseZip, realDataHits, runEstimate, runLabel, runOption, itemQualityText, runSummary, scoreRow, SET_CATS, whisperOnce, DAILY_FREE_NEURONS, NEURONS_PER_CALL, type RunRecognizer, type RunRow, type SetFacts, type SetItem, type SetRun } from '~/utils/labSet'
 import { deleteAudio, labPersistent, loadAudio, loadItems, loadRuns, saveAudio, saveItems, saveRuns } from '~/utils/labStore'
 import type { LabTrial } from '~/utils/labExport'
+import { candidatesCsv, learnCandidates, providerBundle, termList, termsCsv, termsJson, type LearnBatch } from '~/utils/v211b'
+import { BASE_ROWS } from '~/utils/dict/base'
+import { activeSynonyms } from '~/utils/codesets'
 import { coverage, coverageHeadline, coverageTsv, lfFacts, lfItems, lfVerdict, LF_ROWS, LF_VERDICTS, mergeLf, pctOf, type Counts, type LfVerdict } from '~/utils/lfSet'
 
 const props = defineProps<{ prompt: () => string; vad: boolean; fallback: boolean }>()
@@ -153,6 +156,29 @@ async function exportZip() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([z as unknown as BlobPart], { type: 'application/zip' })); a.download = `molio-tesztkeszlet-${new Date().toISOString().slice(0, 10)}.zip`; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
+/* ---------- v2.11b 8. pont: felismerőtől független szakszólista és szolgáltató-összevető csomag ---------- */
+const dl = (body: BlobPart, name: string, type: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
+const terms = () => { const d = db(); return termList({ items: d.items, types: d.types, statusDict: d.settings.statusDict, base: BASE_ROWS, personal: dict.s.personal, synonyms: activeSynonyms(), corpus: [...items.value.map(i => i.ref), ...LF_ROWS.map(r => r.text)] }) }
+function exportTerms(kind: 'csv' | 'json') {
+  const l = terms(), day = new Date().toISOString().slice(0, 10)
+  if (kind === 'csv') dl(termsCsv(l), `molio-szakszolista-${day}.csv`, 'text/csv;charset=utf-8')
+  else dl(termsJson(l, EXPORT_VERSION), `molio-szakszolista-${day}.json`, 'application/json')
+}
+async function exportProvider() {
+  if (!items.value.length) { ui.toast('A tesztkészlet üres'); return }
+  const audio: Record<string, Uint8Array> = {}
+  for (const it of items.value) { const a = it.hasAudio ? await loadAudio(it.id) : null; if (a) audio[it.id] = a }
+  dl(providerBundle(items.value, runs.value, audio, EXPORT_VERSION, terms()) as unknown as BlobPart, `molio-szolgaltato-osszeveto-${new Date().toISOString().slice(0, 10)}.zip`, 'application/zip')
+}
+/* ---------- v2.11b 6. pont 3.: rendelői szintű alapszótár-jelöltek (a központi naplóból, ha elérhető; különben eszközön belül) ---------- */
+async function exportCandidates() {
+  const c = await dict.pullLearn(true)
+  const batches = (c?.raw as { batches?: LearnBatch[] } | undefined)?.batches || null
+  const list = learnCandidates(batches, dict.s.personal)
+  if (!list.length) { ui.toast(batches ? 'Még nincs több felhasználónál is előforduló javítás' : 'A központi napló nem érhető el, és ezen az eszközön sincs ismétlődő javítás'); return }
+  dl(candidatesCsv(list, EXPORT_VERSION), `molio-alapszotar-jeloltek-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8')
+  ui.toast(`${list.length} jelölt (${batches ? 'központi napló' : 'csak ez az eszköz'})`)
+}
 const fileIn = ref<HTMLInputElement | null>(null)
 async function importZip(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return
@@ -200,8 +226,12 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
 <template>
   <div class="card" data-test="tesztkeszlet">
     <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Tesztkészlet <span class="small muted">– {{ items.length }} tétel (javasolt: 30–50)</span></h2><div class="spacer" />
-      <button class="btn sm" data-test="lf-betoltes" title="A diktálási lefedettségi lista 28 példamondata szöveges tételként (hang nélkül); a már betöltött tétel nem duplikálódik" @click="loadLf">Lefedettségi mondatok betöltése</button>
+      <button class="btn sm" data-test="lf-betoltes" title="A diktálási lefedettségi lista példamondatai szöveges tételként (hang nélkül); a már betöltött tétel nem duplikálódik" @click="loadLf">Lefedettségi mondatok betöltése</button>
       <button class="btn sm" data-test="keszlet-export" @click="exportZip">Export (ZIP)</button>
+      <button class="btn sm" data-test="szolgaltato-csomag" title="A tesztkészlet hanggal és elvárt szöveggel / adatokkal, szakszólistával – szolgáltatók összeméréséhez" @click="exportProvider">Szolgáltató-összevető csomag</button>
+      <button class="btn sm" data-test="szakszolista-csv" title="Felismerőtől független szakszólista: kifejezés, kategória, súly, ismert félrehallott alakok" @click="exportTerms('csv')">Szakszólista letöltése (CSV)</button>
+      <button class="btn sm" data-test="szakszolista-json" @click="exportTerms('json')">JSON</button>
+      <button class="btn sm" data-test="alapszotar-jeloltek" title="Ugyanaz a javítás több felhasználónál – fogorvosi átnézésre" @click="exportCandidates">Alapszótár-jelöltek (CSV)</button>
       <button class="btn sm" @click="fileIn?.click()">Import (ZIP)</button><input ref="fileIn" type="file" accept=".zip,application/zip" style="display:none" data-test="keszlet-import" @change="importZip">
     </div>
     <p class="small muted" style="margin-top:0">A felvételek és a helyes szövegek állandó, újrafuttatható készlete a felismerők összehasonlításához. A hang <b>csak ebben a böngészőben</b> (IndexedDB) van, központi tárolás nincs – másik gépre a ZIP-exporttal vihető át. Csak betanító szakasz vagy kitalált (Cooldent-demó) diktálás kerülhet bele, valós betegadat nem.<template v-if="!persistent"> <b class="b-red">Ebben a böngészőben az IndexedDB nem érhető el – a készlet a frissítéskor elvész.</b></template></p>

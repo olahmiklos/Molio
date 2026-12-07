@@ -10,6 +10,7 @@ import { applyBase, baseRules, baseWords } from './dict/base'
 import { canonTokens, sameWord, whisperVerdict, type WhisperVerdict } from './dict/quality'
 import { factCount, factSummary, lostAgreed, type FactsFn } from './facts'
 import { freeKind, MED_KW } from './v210'
+import { extraKinds } from './v211b'
 
 /* ---------- közös: fogászati szavak ---------- */
 const SURF = new Set(['mezialis', 'mesialis', 'disztalis', 'distalis', 'okkluzalis', 'occlusalis', 'incizalis', 'incisalis', 'vesztibularis', 'bukkalis', 'buccalis', 'labialis', 'lingualis', 'palatinalis', 'mo', 'mod', 'do', 'mid', 'nyaki'])
@@ -220,7 +221,9 @@ export function contentFilter(text: string, extra?: (w: string) => boolean): Fil
     // a gyógyszer-javaslat szabályalapon is tanács (a „tömést javasoltam” jellegű kezelési javaslat nem: abban fogászati adat van, gyógyszernév nincs)
     const isMed = fk === 'med' && (!dentalScore(p, extra).hits || MED_KW.some(k => n.includes(k)))
     const isC = hasKw(n, COMPLAINT_KW) && !isMed && fk !== 'course', isA = hasKw(n, ADVICE_KW) || isMed
-    const isF = !!fk && fk !== 'doubt' && fk !== 'med'
+    // v2.11b 11. pont 5.: diagnózis, szövődmény / rendkívüli esemény, a páciens tájékoztatása / beleegyezése, érzéstelenítés részletei is megmarad
+    const isX = extraKinds(p).length > 0
+    const isF = (!!fk && fk !== 'doubt' && fk !== 'med') || isX
     if (d || isC || isA || isF || fk === 'doubt') {
       kept.push(p)
       if (isC && !d) complaints.push(p)
@@ -267,24 +270,30 @@ export function usualQty(item: string, pkg: number, history: { item: string; qty
   if (h.length >= 3) return h[Math.floor(h.length / 2)]!
   return pkg
 }
-export interface SummaryInput { complaints: string[]; findings: string[]; done: string[]; mats: { name: string; qty: number; unit: string }[]; advice: string[]; next: string[] }
+export interface SummaryInput { complaints: string[]; findings: string[]; done: string[]; mats: { name: string; qty: number; unit: string }[]; advice: string[]; next: string[]
+  /** v2.11b 11. pont: diagnózisok („36: pulpitis.”), az érzéstelenítés részletei (Elvégzett kezelés), a páciens tájékoztatása / beleegyezése */
+  diagnoses?: string[]; anesth?: string[]; info?: string[] }
 /** `ai`: jelölt (ellenőrizendő) sor; v2.10: `mark` – ai: ✦ AI-javaslat, raw: nem feldolgozott diktálás (szó szerint), doubt: Megjegyzés-jelölt; `src`: a forrásmondat */
-export interface SummaryLine { id: string; section: string; text: string; ai: boolean; mark?: 'ai' | 'raw' | 'doubt'; src?: string }
-export const SUMMARY_SECTIONS = ['Panasz', 'Lelet / fogállapot', 'Elvégzett kezelés', 'Felhasznált anyagok', 'Tanács a páciensnek', 'Megjegyzés', 'Következő lépés / kontroll'] as const
+export interface SummaryLine { id: string; section: string; text: string; ai: boolean; mark?: 'ai' | 'raw' | 'doubt' | 'event'; src?: string }
+/** v2.11b 11. pont: új „Diagnózis” és „Tájékoztatás” szakasz */
+export const SUMMARY_SECTIONS = ['Panasz', 'Lelet / fogállapot', 'Diagnózis', 'Elvégzett kezelés', 'Felhasznált anyagok', 'Tanács a páciensnek', 'Megjegyzés', 'Tájékoztatás', 'Következő lépés / kontroll'] as const
 /** a váz a jóváhagyott tételekből, mindig ugyanabban a sorrendben; az eltérés-mondatok jelölve (ai: true) */
-export function summarySkeleton(i: SummaryInput, dev: { item: string; text: string }[], free: { id: string; section: string; text: string; mark: 'ai' | 'raw' | 'doubt'; src: string }[] = []): SummaryLine[] {
+export function summarySkeleton(i: SummaryInput, dev: { item: string; text: string }[], free: { id: string; section: string; text: string; mark: 'ai' | 'raw' | 'doubt' | 'event'; src: string }[] = []): SummaryLine[] {
   const L: SummaryLine[] = []
   const add = (section: string, text: string, ai = false, id = section + ':' + L.length) => L.push({ id, section, text, ai })
   const addFree = (section: string) => free.filter(f => f.section === section).forEach(f => L.push({ id: f.id, section, text: f.text, ai: true, mark: f.mark, src: f.src }))
   i.complaints.forEach(t => add('Panasz', t))
   i.findings.forEach(t => add('Lelet / fogállapot', t))
+  ;(i.diagnoses || []).forEach(t => add('Diagnózis', t))
   i.done.forEach(t => add('Elvégzett kezelés', t))
+  ;(i.anesth || []).forEach(t => add('Elvégzett kezelés', t))
   if (i.mats.length) add('Felhasznált anyagok', i.mats.map(m => `${m.name.split(' (')[0]} ${fmtQ(m.qty)} ${m.unit}`).join(', ') + '.')
   dev.forEach(d => add('Felhasznált anyagok', d.text, true, 'dev:' + d.item))
   i.advice.forEach(t => add('Tanács a páciensnek', t))
   // v2.10 3. pont: a szabad szövegű közlések (AI-mondat vagy szó szerint), jelölve
   addFree('Tanács a páciensnek')
   addFree('Megjegyzés')
+  ;(i.info || []).forEach(t => add('Tájékoztatás', t))
   i.next.forEach(t => add('Következő lépés / kontroll', t))
   return L
 }

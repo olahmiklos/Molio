@@ -128,10 +128,10 @@ describe('2. pont (e): fogtartomány', () => {
 })
 
 describe('2. pont: mérés – a lefedettségi lista (előtte 8 / 28)', () => {
-  it('utána 25 / 28: az (a)–(e) kör minden sora ✓', () => {
-    const now = LF_ROWS.map(r => ({ r, v: lfVerdict(r.facts, lfFacts(r.text, ctx)) }))
+  it('utána 25 / 28 (v2.11b: a 11. pont diagnózisaival 27 / 28): az (a)–(e) kör minden sora ✓', () => {
+    const now = LF_ROWS.filter(r => r.id <= 'LF-028').map(r => ({ r, v: lfVerdict(r.facts, lfFacts(r.text, ctx)) }))
     const c = coverage(now.map(x => ({ cat: x.r.cat, round: x.r.round, verdict: x.v.verdict })))
-    expect(c.all['✓']).toBe(25)
+    expect(c.all['✓']).toBe(27)
     for (const k of ['(a)', '(b)', '(c)', '(d)', '(e)']) { const r = c.byRound.find(([x]) => x === k)![1]; expect(r['✓'], k).toBe(r.n) }
   })
 })

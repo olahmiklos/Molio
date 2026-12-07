@@ -19,6 +19,7 @@ import DictSettings from '~/components/dict/DictSettings.vue'
 import DictTrain from '~/components/dict/DictTrain.vue'
 import ClinicSchedule from '~/components/clinic/ClinicSchedule.vue'
 import { DEV_TOOLS } from '~/utils/meta'
+import { REQ_FIELDS, REQ_LABEL, type ReqField } from '~/utils/v211b'
 // v2.4 12. pont D: a Diktálás-labor csak a teszt / fejlesztői buildben létezik (a main buildből a kód kimarad)
 const DictLab = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DictLab.vue')) : null
 
@@ -44,6 +45,8 @@ function resetTpl() { const d = defaultNotify(); Object.assign(st.value.notify, 
 function addRecallTpl() { st.value.recallTemplates.push({ id: uid(), name: 'Új sablon', text: 'Kedves {név}! ' }); saved() }
 function delRecallTpl(id: string) { if (st.value.recallTemplates.length <= 1) { ui.toast('Legalább egy sablon kell.'); return } st.value.recallTemplates = st.value.recallTemplates.filter(x => x.id !== id); saved() }
 function resetRecallTpl() { st.value.recallTemplates = defaultRecallTemplates(); st.value.suggestTemplate = SUGGEST_TPL; saved() }
+/** v2.11b 9. pont 1.: a kezeléstípus elvárt adatai (teljességi ellenőrzés) */
+function toggleReq(t: { required?: ReqField[] }, f: ReqField) { const l = t.required || []; t.required = l.includes(f) ? l.filter(x => x !== f) : [...l, f]; saved() }
 function setKw(obj: { kw: string[] }, v: string) { obj.kw = parseKw(v); saved() }
 function addType() { const n = inv.addType(); pkgSel.value = n.id; ui.toast('Új kezeléstípus létrehozva – add meg a nevét és a csomagját') }
 async function delType(id: string) {
@@ -195,6 +198,8 @@ async function resetDemo() {
             <div class="field"><label class="f">Kontroll-meghívó (recall)</label><select v-model.number="t.recallMonths" class="inp" @change="saved"><option :value="0">nincs</option><option v-for="m in [3, 4, 6, 9, 12, 18, 24]" :key="m" :value="m">{{ m }} hónap múlva</option></select></div>
             <div class="field"><label class="f">Beleegyező nyilatkozat sablonja</label><select v-model="t.consent" class="inp" @change="saved"><option :value="undefined">általános</option><option v-for="(c, k) in CONSENT_TPL" :key="k" :value="k">{{ c.title.replace('Beleegyező nyilatkozat – ', '') }}</option></select></div>
             <div class="field"><label class="f">Szín a fogtérképen</label><input v-model.lazy="t.color" class="inp" type="color" style="padding:4px;height:40px" @change="saved"></div>
+            <div class="field" style="grid-column:1 / -1" data-test="elvart-adatok"><label class="f">Elvárt adatok a kezelési összefoglalóban <span class="n">(ha hiányzik, az összefoglaló alján „Hiányzik:” sor jelzi; a mentést nem akadályozza)</span></label>
+              <div class="row" style="gap:6px;flex-wrap:wrap"><label v-for="f in REQ_FIELDS" :key="f" class="switch" :class="{ on: (t.required || []).includes(f) }" @click.prevent="toggleReq(t, f)"><i />{{ REQ_LABEL[f] }}</label></div></div>
             <div class="field" style="grid-column:1 / -1"><label class="f">Kulcsszavak a diktáláshoz <span class="n">(vesszővel; * = minden ragozott alak)</span></label><input class="inp" :value="t.kw.join(', ')" @change="setKw(t, ($event.target as HTMLInputElement).value)"></div>
           </div>
           <div class="scroll-x">

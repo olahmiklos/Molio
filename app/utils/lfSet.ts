@@ -11,6 +11,7 @@ import type { Vocab } from './dict/vocab'
 import { contentFilter } from './v26'
 import { freeStatements, type FreeCat } from './v210'
 import { rangePairKey, treatStatus } from './v211'
+import { anesthFacts, diagnoses, eventSentences, extraKinds, infoFacts } from './v211b'
 
 /** a lefedettség értékelésének kategóriái (a labor fogászati adat-kategóriáinál bővebb: elvégzett ↔ javasolt, diagnózis, összefoglaló / jegyzet) */
 export const LF_CATS = ['fogszám', 'felszín', 'elvégzett', 'javaslat', 'anyag', 'mennyiség', 'állapot', 'diagnózis', 'összefoglaló'] as const
@@ -53,6 +54,13 @@ export const LF_ROWS: LfRow[] = [
   R('LF-026', 'Javasolt kezelés határidővel', 'A 26-os gyökérkezelése szükséges két héten belül.', 'javaslat: 26 gyökérkezelés, 14 napon belül', 'javasolt kezelés', '✓', '', '–', { fogszám: ['26'], javaslat: ['26:gyoker'] }),
   R('LF-027', 'Korona / híd, fogtartomány', 'Híd tizennégytől tizenhatig.', 'híd 14–16 (pillér 14 és 16, hídtag 15)', 'kezelési tétel, fogállapot', '✗', '', '(e)', { fogszám: ['14', '15', '16'], elvégzett: ['14-16:hid'], állapot: ['15:hidtag'] }),
   R('LF-028', 'Lefolyás / megjegyzés', 'A páciens jól tűrte a beavatkozást.', 'megjegyzés: jól tűrte', 'jegyzet, összefoglaló', '✗', 'a tartalmi szűrő el is dobja', 'összefoglaló (3. pont)', { összefoglaló: ['lefolyás'] }),
+  // v2.11b (gyűjtő v2.11 11. pont 7.): új példamondatok – érzéstelenítés részletei, diagnózis, szövődmény, tájékoztatás; „jelenlegi eredmény” = a v2.11a (ea69090) állapota
+  R('LF-029', 'Érzéstelenítés', 'Vezetéses érzéstelenítés a negyvenhatoshoz, két ampulla artikain.', 'vezetéses érzéstelenítés (46), artikain 2 ampulla', 'kezelési tétel + anyag, összefoglaló', 'részben', 'tétel és anyag igen; a részletek nem kerülnek az összefoglalóba', 'v2.11b (11. pont)', { fogszám: ['46'], elvégzett: ['vezeteses'], anyag: ['amp'], mennyiség: ['amp=2'], összefoglaló: ['érzéstelenítés'] }),
+  R('LF-030', 'Érzéstelenítés', 'Infiltrációs érzéstelenítés a huszonegyes fognál, egy ampulla artikain.', 'infiltrációs érzéstelenítés (21), artikain 1 ampulla', 'anyag, összefoglaló', 'részben', 'anyag igen; a részletek nem kerülnek az összefoglalóba', 'v2.11b (11. pont)', { fogszám: ['21'], anyag: ['amp'], mennyiség: ['amp=1'], összefoglaló: ['érzéstelenítés'] }),
+  R('LF-031', 'Diagnózis', 'Fog harminchét, mély szuvasodás.', '37: diagnózis mély szuvasodás (állapot: szuvas)', 'diagnózis, fogállapot, összefoglaló', 'részben', '37: szuvas; diagnózis nincs', 'v2.11b (11. pont)', { fogszám: ['37'], állapot: ['37:szuvas'], diagnózis: ['37:szuvasodas-mely'] }),
+  R('LF-032', 'Szövődmény', 'Foghúzás közben letört a gyökércsúcs.', 'foghúzás; megjegyzés (rendkívüli esemény): letört a gyökércsúcs', 'kezelési tétel, összefoglaló', 'részben', 'foghúzás; a szövődmény nem jelölt', 'v2.11b (11. pont)', { elvégzett: ['huzas'], összefoglaló: ['szövődmény'] }),
+  R('LF-033', 'Szövődmény', 'A páciens rosszul lett, erősen vérzett.', 'megjegyzés (rendkívüli esemény): rosszul lett, erősen vérzett', 'összefoglaló', '✗', 'csak lefolyásként, szövődményként nem jelölt', 'v2.11b (11. pont)', { összefoglaló: ['szövődmény'] }),
+  R('LF-034', 'Tájékoztatás', 'Tájékoztattam a kockázatokról, a páciens beleegyezett.', 'tájékoztatás: a kockázatokról, beleegyezett', 'összefoglaló (Tájékoztatás sor)', '✗', 'a tartalmi szűrő eldobja', 'v2.11b (11. pont)', { összefoglaló: ['tájékoztatás'] }),
 ]
 export const LF_TAG = 'lefedettség'
 const FREE_TAG: Record<FreeCat, string> = { tanacs: 'tanács', lefolyas: 'lefolyás', egyeb: 'egyéb' }
@@ -68,7 +76,7 @@ export function lfSetFacts(f: LfFacts): SetFacts {
   }
 }
 const lfTag = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').slice(0, 30)
-/** a 28 mondat szöveges tesztkészlet-tételként (hang nélkül; címkék: hang nélkül, lefedettség, LF-azonosító, kategória, fejlesztési kör) */
+/** a lefedettségi mondatok (v2.11b: 34) szöveges tesztkészlet-tételként (hang nélkül; címkék: hang nélkül, lefedettség, LF-azonosító, kategória, fejlesztési kör) */
 export function lfItems(version: string, now = new Date().toISOString()): SetItem[] {
   return LF_ROWS.map(r => ({
     id: r.id.toLowerCase(), createdAt: now, ref: r.text, kind: 'sajat' as const, secNo: null, expected: lfSetFacts(r.facts),
@@ -101,7 +109,12 @@ export function lfFacts(text: string, c: LfCtx): LfFacts {
     return !!(a.teeth.length || a.types.length || Object.keys(a.qty).length || (a.typeMat || []).length || Object.keys(analyzeStatus(u, c.statusDict, 'permanent', { explicitOnly: true }).teeth).length || analyzeItems(u, st).suggested.length)
   }
   const cf = contentFilter(text)
-  const free = freeStatements(cf.kept, { hasFacts, complaints: cf.complaints, advice: cf.advice })
+  // v2.11b 11. pont: a tájékoztatás és a diagnózis saját szakaszba kerül (a kezelés összefoglalójával azonosan)
+  const free = freeStatements(cf.kept.filter(k => !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts, complaints: cf.complaints, advice: cf.advice })
+  // v2.11b 11. pont: diagnózis fogszámmal, érzéstelenítés részletei, szövődmény, tájékoztatás (a tartalmi szűrőn átment mondatokból)
+  const teethOf = (s: string) => analyze(preprocess(s, { vocab: c.vocab, contentFilter: false }).text, st).teeth
+  const keptText = cf.kept.join(' ')
+  const extra = [...(anesthFacts(keptText, teethOf).length ? ['érzéstelenítés'] : []), ...(eventSentences(keptText).length ? ['szövődmény'] : []), ...(infoFacts(keptText).length ? ['tájékoztatás'] : [])]
   return {
     fogszám: [...r.teeth].map(String),
     felszín: Object.entries(r.surfaces).flatMap(([n, s]) => [...s].map(x => `${n}${x}`)),
@@ -110,8 +123,8 @@ export function lfFacts(text: string, c: LfCtx): LfFacts {
     anyag: [...Object.keys(r.qty), ...(r.typeMat || []).filter(id => r.qty[id] === undefined)],
     mennyiség: Object.entries(r.qty).map(([k, v]) => `${k}=${v}`),
     állapot: Object.entries(stat).flatMap(([n, l]) => l.map(code => `${n}:${code}`)),
-    diagnózis: [],
-    összefoglaló: [...new Set([...(cf.complaints.length ? ['panasz'] : []), ...free.map(f => FREE_TAG[f.cat])])],
+    diagnózis: [...new Set(diagnoses(keptText, teethOf).map(d => (d.tooth ? `${d.tooth}:${d.code}` : d.code)))],
+    összefoglaló: [...new Set([...(cf.complaints.length ? ['panasz'] : []), ...free.map(f => FREE_TAG[f.cat]), ...extra])],
   }
 }
 /** a téves eredményt jelző kategóriák: ha ezekben olyan adat jön ki, ami nincs az elvártak között (pl. elvégzettként rögzül a következő teendő) */

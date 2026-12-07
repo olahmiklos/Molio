@@ -10,6 +10,7 @@ import type { Vocab } from './vocab'
 import { contentFilter } from '../v26'
 import { cachedLexicon, soundMatch, type SoundSwap } from './sound'
 import { activeSynonyms } from '../codesets'
+import { generalHit, ruleKey } from '../v211b'
 
 export interface PersonalRule {
   id: string; from: string; to: string; active: boolean; source: 'kezi' | 'betanitas' | 'tanult' | 'javitas' | 'kozponti'; recognizer?: string; created: string
@@ -22,11 +23,17 @@ export interface PersonalRule {
   applied?: number
   /** v2.5 4. pont: hányszor kellett a lefutás után mégis javítani */
   corrected?: number
+  /** v2.11b 6. pont: 1. javítás = javaslat, 2. egyező javítás = automatikus, visszajavítás = felfüggesztve (hiányzik: régi / kézi szabály = automatikus) */
+  stage?: 'javaslat' | 'auto' | 'felfuggesztve'
+  /** az egyező javítások száma */
+  count?: number
+  /** a rossz alak hangzáskulcsa (a hasonló torzítások is javulnak) */
+  key?: string
 }
-export type FlagKind = 'similar' | 'ambig' | 'repeat' | 'dense' | 'chart' | 'prebooked' | 'qty' | 'ai' | 'life' | 'macro'
+export type FlagKind = 'similar' | 'ambig' | 'repeat' | 'dense' | 'chart' | 'prebooked' | 'qty' | 'ai' | 'life' | 'macro' | 'learn'
 export interface FlagChoice { id: string; label: string; hint?: string }
 export interface DictFlag { key: string; kind: FlagKind; title: string; detail?: string; choices: FlagChoice[]; /** csak tudomásul vétel („Rendben”) */ info?: boolean; /** automatikus előfeltöltés: ajánlott választás */ suggested?: string; data?: Record<string, unknown> }
-export interface PipeStep { kind: 'filter' | 'repeat' | 'personal' | 'base' | 'similar' | 'pick' | 'filler' | 'sound'; from: string; to: string }
+export interface PipeStep { kind: 'filter' | 'repeat' | 'personal' | 'base' | 'similar' | 'pick' | 'filler' | 'sound'; from: string; to: string; /** v2.11b 6. pont: a lefutott tanult szabály; hangzás szerinti általánosítással */ rule?: string; general?: boolean }
 export interface PipeOpts {
   personal?: PersonalRule[]
   filterList?: string[]
@@ -86,11 +93,36 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   let t0 = cleaned.replace(FILL_RE, (m: string) => { steps.push({ kind: 'filler', from: m, to: '' }); return ' ' })
   let t = fuseNumbers(' ' + norm(t0) + ' ')
   // 3) személyes javítások (3. pont): a személyes szabály az erősebb
+  // v2.11b 6. pont: csak az automatikus szabály fut le magától; a javaslat (1 javítás) jelölt ajánlás; a felfüggesztett nem fut
+  const sugg: PersonalRule[] = [], autos: PersonalRule[] = []
   for (const r of (o.personal || []).filter(x => x.active)) {
     const from = norm(r.from).trim(), to = norm(r.to).trim()
     if (!from) continue
+    const stage = r.stage || 'auto'
+    if (stage === 'felfuggesztve') continue
+    if (stage === 'javaslat') { sugg.push(r); continue }
+    autos.push(r)
     const re = new RegExp(`(?<![a-z0-9])${esc(from)}(?![a-z0-9])`, 'g')
-    t = t.replace(re, () => { steps.push({ kind: 'personal', from: r.from, to: r.to }); return to })
+    t = t.replace(re, () => { steps.push({ kind: 'personal', from: r.from, to: r.to, rule: r.id }); return to })
+  }
+  // v2.11b 6. pont 1.: általánosítás – a rossz alak hangzáskulcsával egyező, a szókészletben ismeretlen szó is javul
+  const gen = o.vocab ? autos.filter(r => r.key || ruleKey(r.from)) : []
+  if (gen.length) t = t.replace(/[a-z]+/g, (w) => {
+    if (o.vocab!.isKnown(w)) return w
+    const r = gen.find(x => generalHit(w, x)); if (!r) return w
+    steps.push({ kind: 'personal', from: w, to: r.to, rule: r.id, general: true }); return norm(r.to).trim()
+  })
+  // v2.11b 6. pont 2.: javaslat – a következő diktálásnál a javított alakot ajánlja (jelölve); elfogadása a 2. egyező javítás
+  for (const r of sugg) {
+    const from = norm(r.from).trim(), to = norm(r.to).trim()
+    const handle = (w: string, general: boolean) => {
+      const key = `learn:${r.id}:${w}`
+      if (picks[key] === 'to') { steps.push({ kind: 'personal', from: w, to: r.to, rule: r.id, general }); return to }
+      if (!flags.some(f => f.key === key)) flags.push({ key, kind: 'learn', title: `Korábbi javításod alapján: „${w}” → „${r.to}”?`, detail: general ? `Hasonló hangzású, mint a korábban javított „${r.from}”. Ha elfogadod, a szabály ezután magától javít.` : 'Egyszer már így javítottad. Ha most is elfogadod, a szabály ezután magától javít (automatikus szabály).', choices: [{ id: 'to', label: r.to, hint: 'javaslat' }, { id: 'keep', label: `Marad: ${w}` }], suggested: 'to', data: { rule: r.id, word: w, general } })
+      return w
+    }
+    t = t.replace(new RegExp(`(?<![a-z0-9])${esc(from)}(?![a-z0-9])`, 'g'), (m) => handle(m, false))
+    if (o.vocab && (r.key || ruleKey(r.from))) t = t.replace(/[a-z]+/g, (w) => (!o.vocab!.isKnown(w) && generalHit(w, r) ? handle(w, true) : w))
   }
   // 4) közös szótár (alapszótár)
   const b = applyBase(t); t = b.text

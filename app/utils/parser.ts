@@ -145,6 +145,8 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
     if (/^\d+$/.test(tk) && digitUnit === null) {
       const n = parseInt(tk, 10)
       const nx = toks[i + 1] || '', nx2 = toks[i + 2] || ''
+      // v2.11b 9. pont 2.: mértékegység előtt a szám nem fogszám („munkahossz 21 mm”, „huszonegy milliméter”)
+      if (/^(mm|millimeter\w*|milli|cm|centimeter\w*)$/.test(nx)) continue
       let end = -1
       if (SUFFIX_RE.test(nx)) end = i + 1
       else if (isFogWord(nx)) end = i + 1
@@ -161,7 +163,7 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
       continue
     }
     // 2) szóval mondott FDI-szám: „tizenhatos”, „harminchatost”
-    const fw = fdiWord(tk)
+    const fw = /^(mm|millimeter\w*|milli|cm|centimeter\w*)$/.test(toks[i + 1] || '') ? null : fdiWord(tk)
     if (fw) {
       let end = i
       if ((toks[i + 1] || '').startsWith('fog') || (toks[i + 1] || '').startsWith('tejfog')) end = i + 1

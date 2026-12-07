@@ -156,7 +156,7 @@ export function tokenUse(usage: unknown, inChars: number, outChars: number): Tok
 }
 
 /* ---------- 4–5. alpont: a szabad sor szövege és jelölése ---------- */
-export type FreeMark = 'ai' | 'raw' | 'doubt'
+export type FreeMark = 'ai' | 'raw' | 'doubt' | 'event'
 export interface FreeLine { id: string; section: string; text: string; mark: FreeMark; src: string; cat: FreeCat; check?: NumCheck; lay: string | null; layFlag: string[] }
 /**
  * a szabad közlés sora: AI-mondat, ha van és a számellenőrzésen átmegy (✦ AI-javaslat); különben a forrásmondat szó szerint („nem feldolgozott diktálás”);

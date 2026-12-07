@@ -7,7 +7,8 @@ import { useDataStore } from '~/stores/data'
 import { useDictStore } from '~/stores/dict'
 import { useVoiceStore } from '~/stores/voice'
 import { useUiStore } from '~/stores/ui'
-import { DEV_TOOLS } from '~/utils/meta'
+import { DEV_TOOLS, EXPORT_VERSION } from '~/utils/meta'
+import { learnCandidates, stageOf, STAGE_LABEL, REQ_LABEL, type ReqField } from '~/utils/v211b'
 import { PROMPT_STYLES } from '~/utils/dict/prompt'
 import { isBroken, type Macro } from '~/utils/dict/macro'
 import { fmtDT } from '~/utils/dates'
@@ -21,13 +22,19 @@ const SRC: Record<string, string> = { kezi: 'kézi', betanitas: 'betanítás', t
 const ctx = computed(() => ({ types: data.db.types, items: data.db.items }))
 const lineTxt = (m: Macro) => m.lines.map(l => (l.kind === 'type' ? data.db.types.find(t => t.id === l.id)?.name : `${data.db.items.find(i => i.id === l.id)?.name} ×${l.qty || 1}`) || l.id).join(' · ')
 async function delMacro(m: Macro) { if (await ui.confirm(`Törlöd a(z) <b>${m.name}</b> rövidítést?`, 'Törlés', true)) { dict.s.macros = dict.s.macros.filter(x => x.id !== m.id); ui.toast('Rövidítés törölve') } }
+/* v2.11b 9. pont 4.: a rendszeresen elvetett (némított) elvárt adatok */
+const tname = (id: string) => data.db.types.find(t => t.id === id)?.name.split(',')[0] || id
+const mutedTxt = (k: string) => { const [t, f] = k.split(':'); return `${tname(t!)}: ${REQ_LABEL[f as ReqField] || f}` }
+function unmute(k: string) { dict.s.reqMuted = dict.s.reqMuted.filter(x => x !== k); delete dict.s.reqDismiss[k] }
 async function delRule(id: string) { if (await ui.confirm('Törlöd ezt a tanult javítást?', 'Törlés', true)) dict.removePersonal(id) }
 /* v2.5 4. pont: értelmezési szabályok (kifejezés → tétel / anyag / fogszám / mennyiség) */
 const irules = computed(() => dict.s.interp.slice().reverse())
 async function delInterp(id: string) { if (await ui.confirm('Törlöd ezt a tanult értelmezési szabályt?', 'Törlés', true)) dict.removeInterp(id) }
 async function exportLearned() {
   const central = await dict.pullLearn(true)
-  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), local: { rules: dict.s.personal, macros: dict.s.macros }, central: central?.raw || null }, null, 1)], { type: 'application/json' })
+  // v2.11b 6. pont 4.: a szabályok (állapot, ismétlésszám, hangzáskulcs) és a rendelői alapszótár-jelöltek is – az éles változatba ezzel vihetők át
+  const cands = learnCandidates((central?.raw as { batches?: [] } | undefined)?.batches || null, dict.s.personal)
+  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), version: EXPORT_VERSION, local: { rules: dict.s.personal, macros: dict.s.macros, reqMuted: dict.s.reqMuted }, candidates: cands, central: central?.raw || null }, null, 1)], { type: 'application/json' })
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'molio-tanult-javitasok.json'; a.click()
 }
 </script>
@@ -76,15 +83,20 @@ async function exportLearned() {
 
     <div class="card" data-test="tanult-javitasok">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Tanult javítások</h2><div class="spacer" /><button v-if="DEV_TOOLS" class="btn sm" @click="exportLearned">Export (JSON)</button></div>
-      <p class="small muted" style="margin-top:0">A javítás maga a jóváhagyás: ha egyszer kijavítasz egy félreértett szót („Nem ezt mondtam”, vagy a ⚠ sor választása), a program a következő diktálástól magától javítja. A kiejtési javítás csak rád vonatkozik, a szakmai a rendelő minden felhasználójára. A main ágon tanultak a teszt ágon is érvényesek, fordítva nem.</p>
+      <p class="small muted" style="margin-top:0">A javítás maga a jóváhagyás: ha kijavítasz egy félreértett szót („Nem ezt mondtam”, vagy a ⚠ sor választása), a program a következő diktálástól ajánlja, a második egyező javítás után magától javítja. A kiejtési javítás csak rád vonatkozik, a szakmai a rendelő minden felhasználójára. A main ágon tanultak a teszt ágon is érvényesek, fordítva nem.</p>
       <div class="hint small" data-test="tanult-eszkoz">A tanult javítások ezen az eszközön érvényesek. (A demó a böngészőben tárolja őket; a központi mentés a diktálás mentésekor, kötegben történik, így eszközcsere után is visszatölthetők.)</div>
-      <div v-if="rules.length" class="scroll-x"><table class="t ss"><thead><tr><th>Hallott</th><th>Helyes</th><th class="hide-m">Kinek</th><th class="hide-m">Forrás</th><th>Lefutott</th><th /></tr></thead>
-        <tbody><tr v-for="r in rules" :key="r.id" :style="r.active ? '' : 'opacity:.55'">
-          <td>„{{ r.from }}”</td><td><b>„{{ r.to }}”</b><span v-if="r.cat" class="small muted"> · {{ r.cat }}</span></td>
-          <td class="small hide-m">{{ r.scope === 'rendelo' ? 'a rendelőnek' : 'személyes' }}</td>
-          <td class="small hide-m">{{ SRC[r.source] || r.source }}<span v-if="r.branch" class="muted"> · {{ r.branch }}</span></td>
-          <td class="small">{{ r.uses || 0 }}×</td>
-          <td class="nowrap"><label class="switch" :class="{ on: r.active }" @click.prevent="r.active = !r.active"><i /></label> <button class="btn sm danger" @click="delRule(r.id)">×</button></td>
+      <p class="small muted" style="margin:6px 0 0" data-test="tanult-szamlalo">Az első javítás után a program csak <b>ajánlja</b> a javított alakot (jelölve), a <b>második egyező javítás</b> után magától javít – a hasonló hangzású félrehallásokat is. Ha egy automatikus javítást visszajavítasz, a szabály felfüggesztődik.</p>
+      <!-- v2.11b 6. pont 5.: main ágon egyszerű lista (hallott → helyes, állapot, törlés); teszt ágon a részletek is -->
+      <div v-if="rules.length" class="scroll-x" data-test="tanult-lista"><table class="t ss"><thead><tr><th>Hallott</th><th>Helyes</th><th>Állapot</th><template v-if="DEV_TOOLS"><th class="hide-m">Kinek</th><th class="hide-m">Forrás</th><th>Lefutott</th></template><th /></tr></thead>
+        <tbody><tr v-for="r in rules" :key="r.id" :style="r.active && stageOf(r) !== 'felfuggesztve' ? '' : 'opacity:.55'">
+          <td>„{{ r.from }}”</td><td><b>„{{ r.to }}”</b><span v-if="r.cat && DEV_TOOLS" class="small muted"> · {{ r.cat }}</span></td>
+          <td class="small" data-test="tanult-allapot">{{ STAGE_LABEL[stageOf(r)] }}<button v-if="stageOf(r) === 'felfuggesztve'" class="btn sm ghost" type="button" @click="dict.resume(r.id)">Visszakapcsol</button></td>
+          <template v-if="DEV_TOOLS">
+            <td class="small hide-m">{{ r.scope === 'rendelo' ? 'a rendelőnek' : 'személyes' }}</td>
+            <td class="small hide-m">{{ SRC[r.source] || r.source }}<span v-if="r.branch" class="muted"> · {{ r.branch }}</span><span v-if="r.count" class="muted"> · {{ r.count }}× javítva</span></td>
+            <td class="small">{{ r.uses || 0 }}×</td>
+          </template>
+          <td class="nowrap"><label v-if="DEV_TOOLS" class="switch" :class="{ on: r.active }" @click.prevent="r.active = !r.active"><i /></label> <button class="btn sm danger" :title="'Törlés'" @click="delRule(r.id)">×</button></td>
         </tr></tbody></table></div>
       <p v-else class="muted small">Még nincs tanult javítás.</p>
       <!-- v2.5 4. pont 1–4.: értelmezési szabályok – a szöveg jó volt, de az értelmezés tévedett; a kézi javításból automatikusan -->
@@ -97,6 +109,11 @@ async function exportLearned() {
           <td class="nowrap"><label class="switch" :class="{ on: r.active }" @click.prevent="r.active = !r.active"><i /></label> <button class="btn sm danger" @click="delInterp(r.id)">×</button></td>
         </tr></tbody></table></div>
       <p v-else class="muted small">Még nincs tanult értelmezés.</p>
+      <template v-if="dict.s.reqMuted.length">
+        <h3 style="margin-top:14px">Nem kért adatok (kezelési összefoglaló)</h3>
+        <p class="small muted" style="margin-top:0">Ezeket többször „nem releváns”-nak jelölted, ezért a „Hiányzik:” sor nem kéri őket.</p>
+        <div v-for="k in dict.s.reqMuted" :key="k" class="row small" style="gap:8px" data-test="nem-kert-adat">{{ mutedTxt(k) }} <button class="btn sm ghost" type="button" @click="unmute(k)">Újra kérje</button></div>
+      </template>
     </div>
 
     <div class="card">

@@ -27,8 +27,12 @@ export function buildVocab(ctx: VocabCtx): Vocab {
   if (cache?.key === key) return cache.v
   const parts = new Set<string>(), exact = new Set<string>()
   const entries: VocabEntry[] = []
-  const add = (raw: string, label: string, cat: string) => norm(raw).trim().split(/\s+/).forEach(p => {
+  const add = (raw: string, label: string, cat: string) => norm(raw).trim().split(/\s+/).forEach((p, _i, all) => {
     if (!p) return
+    // B-044: a számmal kezdődő többszavas kulcsszó („30 g*”) csak egészként illeszkedik (az értelmezőben) – a szóelemei nem tesznek ismertté
+    // önálló szavakat (a „g*” minta minden g-vel kezdődő szót ismertnek venne, és elmaradna a félrehallott szó ⚠ jelzése);
+    // többszavas kulcsszóban a 3 betűnél rövidebb tövű mintarész („harmincas tu*” → „tu*”) sem
+    if (all.length > 1 && (/^\d/.test(all[0]!) || (p.endsWith('*') && p.length - 1 < 3))) return
     parts.add(p)
     const w = p.replace(/\*$/, '')
     if (w.length >= 5) entries.push({ word: w, label: label || w, cat })

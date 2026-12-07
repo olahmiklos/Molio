@@ -11,6 +11,7 @@ import type { Macro } from '~/utils/dict/macro'
 import { looksPersonal } from '~/utils/dict/learn'
 import { differs, safePhrase, sameTarget, type InterpRule } from '~/utils/dict/interp'
 import type { LifeOverride } from '~/utils/v211'
+import { learnUpdate, ruleKey, suspendRule, stageOf } from '~/utils/v211b'
 
 export type Recognizer = 'whisper' | 'browser'
 export interface DictPrefs {
@@ -75,6 +76,9 @@ const defaults = () => ({
   ambChoices: {} as Record<string, string>,
   /** v2.11 5. pont 3.: az életszerűségi jelzések felülbírálásai (helyi rögzítés; a 6. pont ebből igazítja a tartományt) */
   lifeOverrides: [] as LifeOverride[],
+  /** v2.11b 9. pont 4.: a „nem releváns” elvetések kezeléstípus–adat szerint; 2 egyező elvetés után az adatot a program nem kéri (némítva) */
+  reqDismiss: {} as Record<string, number>,
+  reqMuted: [] as string[],
 })
 export type DictState = ReturnType<typeof defaults>
 const load = (): DictState => {
@@ -123,19 +127,30 @@ export const useDictStore = defineStore('dict', () => {
 
   /* ---------- v2.4 6. pont: öntanulás – a javítás maga a jóváhagyás; központi mentés ágak szerint ---------- */
   /** tanult szabály a kézi javításból: kiejtési (a beszélőre) vagy szakmai (a rendelő minden felhasználójára); azonnal érvényes */
-  function learn(from: string, to: string, o: { scope: 'szemely' | 'rendelo'; cat: string; source?: PersonalRule['source'] }) {
+  function learn(from: string, to: string, o: { scope: 'szemely' | 'rendelo'; cat: string; source?: PersonalRule['source']; /** v2.11b: azonnal automatikus (pl. a rövidítés–tétel választás megjegyzése) */ stage?: 'auto' }) {
     const f = from.trim(), t = to.trim()
     if (!f || !t || f.toLowerCase() === t.toLowerCase() || looksPersonal(f) || looksPersonal(t)) return null
     const ex = s.personal.find(p => p.from.toLowerCase() === f.toLowerCase())
     // ellentmondó javításnál a legutóbbi érvényes, és a program jelzi az ütközést
-    const conflict = !!ex && ex.to.toLowerCase() !== t.toLowerCase() ? ex.to : null
+    // v2.11b 6. pont 2.: ismétlésszámláló – 1. javítás = javaslat, 2. egyező javítás = automatikus szabály
+    const up = learnUpdate(ex ? { to: ex.to, stage: ex.stage, count: ex.count } : undefined, t)
+    const conflict = up.conflict
     const r = addPersonal(f, t, o.source || 'javitas', s.prefs.recognizer)
     if (!r) return null
-    Object.assign(r, { scope: o.scope, cat: o.cat, branch: BRANCH_TAG(), uses: r.uses || 0, applied: r.applied || 0 })
+    Object.assign(r, { scope: o.scope, cat: o.cat, branch: BRANCH_TAG(), uses: r.uses || 0, applied: r.applied || 0, stage: o.stage || up.stage, count: o.stage ? Math.max(up.count, 2) : up.count, key: ruleKey(f) })
     // v2.5 4. pont 6.: a központi mentés kötegelve, a diktálás mentésekor történik (syncLearn a kezelés jóváhagyásakor fut)
-    s.learnQueue.push({ kind: 'rule', data: { from: r.from, to: r.to, scope: o.scope, cat: o.cat, at: new Date().toISOString() } })
+    s.learnQueue.push({ kind: 'rule', data: { from: r.from, to: r.to, scope: o.scope, cat: o.cat, count: r.count, stage: r.stage, at: new Date().toISOString() } })
     return { rule: r, conflict }
   }
+  /** v2.11b 6. pont 2.: a javaslat elfogadása = a második egyező javítás (a szabály automatikus lesz) */
+  function confirmRule(id: string) {
+    const r = s.personal.find(p => p.id === id); if (!r) return null
+    return learn(r.from, r.to, { scope: r.scope || 'rendelo', cat: r.cat || 'egyéb', source: r.source === 'kozponti' ? 'kozponti' : 'javitas' })
+  }
+  /** v2.11b 6. pont 2.: visszajavítás – az automatikus szabály felfüggesztődik */
+  function suspend(id: string) { const r = s.personal.find(p => p.id === id); return !!r && suspendRule(r) }
+  /** a felfüggesztett szabály visszakapcsolása (Beállítások → Diktálás) */
+  function resume(id: string) { const r = s.personal.find(p => p.id === id); if (r && stageOf(r) === 'felfuggesztve') { r.stage = 'auto'; r.active = true } }
   /** v2.5 4. pont 1–3.: értelmezési szabály a kézi javításból – külön jóváhagyás nélkül, a következő diktálástól érvényes.
    * Ugyanarra a kifejezésre és célra ellentmondó javításnál a legutóbbi érvényes, és a hívó jelzi az ütközést. */
   function learnInterp(x: Omit<InterpRule, 'id' | 'active' | 'created' | 'source' | 'scope' | 'branch' | 'uses' | 'corrected'>): { rule: InterpRule; conflict: string | null } | null {
@@ -172,10 +187,16 @@ export const useDictStore = defineStore('dict', () => {
     if (!force && s.learnSyncedAt && Date.now() - Date.parse(s.learnSyncedAt) < 6 * 3600000) return null
     try {
       const r = await fetch('/api/diktalas/tanult-javitas'); if (!r.ok) return null
-      const j = await r.json() as { batches?: { branch: string; rules?: { from: string; to: string; scope?: string; cat?: string }[]; macros?: Macro[]; interp?: Partial<InterpRule>[] }[] }
+      const j = await r.json() as { batches?: { branch: string; device?: string; rules?: { from: string; to: string; scope?: string; cat?: string; stage?: string; count?: number }[]; macros?: Macro[]; interp?: Partial<InterpRule>[] }[] }
       let n = 0
       ;(j.batches || []).forEach(b => {
-        ;(b.rules || []).forEach(x => { if (x?.from && x?.to && !s.personal.some(p => p.from.toLowerCase() === x.from.toLowerCase())) { const p = addPersonal(x.from, x.to, 'kozponti'); if (p) { Object.assign(p, { scope: x.scope || 'rendelo', cat: x.cat || 'egyéb', branch: b.branch }); n++ } } })
+        ;(b.rules || []).forEach(x => {
+          if (!x?.from || !x?.to) return
+          // v2.11b 6. pont: a központi szabály állapota is átjön (javaslat / automatikus); a régi, állapot nélküli bejegyzés automatikus
+          const ex = s.personal.find(p => p.from.toLowerCase() === x.from.toLowerCase())
+          if (ex) { if (x.stage === 'auto' && ex.stage === 'javaslat' && ex.to.toLowerCase() === x.to.toLowerCase()) { ex.stage = 'auto'; ex.count = Math.max(ex.count || 1, x.count || 2) } return }
+          const p = addPersonal(x.from, x.to, 'kozponti'); if (p) { Object.assign(p, { scope: x.scope || 'rendelo', cat: x.cat || 'egyéb', branch: b.branch, key: ruleKey(x.from), ...(x.stage === 'javaslat' || x.stage === 'auto' ? { stage: x.stage, count: x.count || 1 } : {}) }); n++ }
+        })
         ;(b.macros || []).forEach(m => { if (m?.id && m.name && !s.macros.some(x => x.id === m.id)) { s.macros.push({ ...m, branch: b.branch }); n++ } })
         // v2.5 4. pont 6.: az értelmezési szabályok is (a main ágon tanultak a teszt ágon is érvényesek, fordítva nem – a Worker szerint)
         ;(b.interp || []).forEach(x => {
@@ -264,5 +285,5 @@ export const useDictStore = defineStore('dict', () => {
     s.remindN++
     return s.remindN === 1 || s.remindN % 5 === 0
   }
-  return { s, ready, aiInfo, init, eff, learn, learnInterp, removeInterp, syncLearn, pullLearn, trained, lastTrain, activePersonal, filterList, addPersonal, removePersonal, noteUnknown, dropUnknown, addLog, flush, suggestions, acceptSuggestion, dismissSuggestion, rates, addTraining, shouldOffer }
+  return { s, ready, aiInfo, init, eff, learn, confirmRule, suspend, resume, learnInterp, removeInterp, syncLearn, pullLearn, trained, lastTrain, activePersonal, filterList, addPersonal, removePersonal, noteUnknown, dropUnknown, addLog, flush, suggestions, acceptSuggestion, dismissSuggestion, rates, addTraining, shouldOffer }
 })
