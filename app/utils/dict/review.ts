@@ -102,6 +102,8 @@ export function reviewFlags(c: ReviewCtx): DictFlag[] {
   /* 5. pont, 8. alpont – életszerűségi ellenőrzés */
   Object.entries(c.qty).forEach(([id, q]) => {
     const it = c.catalog.find(i => i.id === id); if (!it) return
+    // B-051: ahol az anyagtörzs „szokásos max. / kezelés” szabálya érvényes, az (v2.11 5. pont) jelez – a régebbi, előzmény-alapú jelzés nem duplázza
+    if (it.maxPer != null && it.maxPer > 0) return
     const h = c.history.filter(x => x.item === id).map(x => x.qty).sort((a, b) => a - b)
     const ref = h.length >= 3 ? h[h.length - 1]! : (c.pkg[id] || 0)
     if (!ref || q <= Math.max(ref * 3, ref + 8)) return
