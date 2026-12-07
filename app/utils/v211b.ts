@@ -41,6 +41,13 @@ export function learnUpdate(ex: Pick<PersonalRule, 'to' | 'stage' | 'count'> | u
   const count = (ex.count || (ex.stage ? 1 : LEARN_AUTO_AFTER)) + 1
   return { count, stage: count >= LEARN_AUTO_AFTER ? 'auto' : 'javaslat', conflict: null }
 }
+/** B-052: a „Nem ezt mondtam” értesítés szövege a tanult szabályok állapota szerint (1. javítás = javaslat, 2. egyező javítás = automatikus) */
+export function learnedToast(l: { sug: number; auto: number }): string {
+  const out: string[] = []
+  if (l.sug) out.push(`${l.sug} javítást megjegyeztem – legközelebb felajánlom a javítást; a második egyező javítás után magától javítom.`)
+  if (l.auto) out.push(`${l.auto} javítást megtanultam – legközelebb magától javítom.`)
+  return out.map(x => ' ' + x).join('')
+}
 /** visszajavítás: az automatikus szabály felfüggesztődik (a javaslat-szabály nem változik) */
 export function suspendRule(r: PersonalRule): boolean {
   if (stageOf(r) !== 'auto') return false

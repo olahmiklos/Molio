@@ -1320,9 +1320,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
   function setNotDone(key: string, note: string | null) { const x = s.value; if (!x) return; if (note === null) delete x.notDone[key]; else { x.notDone[key] = note; if (x.itemState[key] === 'done') delete x.itemState[key] } }
   const acceptPkg = (d: { typeId: string; item: string; qty: number }) => acceptPkgUpdate(db.value, d)
   /** v2.4 6. pont: a „Nem ezt mondtam” javításából automatikusan szabály (a javítás maga a jóváhagyás) */
-  function learnFromCorrection(orig: string, fixed: string): { n: number; conflicts: string[] } {
+  function learnFromCorrection(orig: string, fixed: string): { n: number; conflicts: string[]; sug: number; auto: number } {
     const d = dictStore(), conflicts: string[] = []
-    let n = 0
+    let n = 0, sug = 0, auto = 0
     correctionPairs(orig, fixed).forEach(([a, b]) => {
       // v2.5 4. pont 4.: ha a javított szó egy most lefutott tanult szabály eredménye, a szabály „utólag javítva” számlálója nő
       const hit = d.s.personal.find(p => (s.value?.seenRules || []).includes(p.id) && norm(p.to) === norm(a))
@@ -1330,9 +1330,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
       if (hit) { hit.corrected = (hit.corrected || 0) + 1; d.suspend(hit.id) }
       const cat = guessCat(b, { typeWords: db.value.types.map(t => norm(t.name).split(' ')[0]!), itemWords: db.value.items.map(i => norm(i.name).split(' ')[0]!) })
       const r = d.learn(a, b, { scope: scopeOf(cat), cat, source: 'javitas' })
-      if (r) { n++; if (r.conflict) conflicts.push(`„${a}”: korábban „${r.conflict}”, most „${b}”`) }
+      if (r) { n++; if (r.rule.stage === 'auto') auto++; else sug++; if (r.conflict) conflicts.push(`„${a}”: korábban „${r.conflict}”, most „${b}”`) }
     })
-    return { n, conflicts }
+    return { n, conflicts, sug, auto }
   }
 
   return {

@@ -4,6 +4,7 @@ import { useDictStore } from '~/stores/dict'
 import { useTreatmentStore } from '~/stores/treatment'
 import { useUiStore } from '~/stores/ui'
 import { norm } from '~/utils/dates'
+import { learnedToast } from '~/utils/v211b'
 const tx = useTreatmentStore()
 const dict = useDictStore()
 const ui = useUiStore()
@@ -27,8 +28,9 @@ function save() {
   if (ps.length) ps.forEach(([a, b]) => dict.addLog({ source: 'jelzes', kind, pattern: 'txt:' + norm(a), outcome: norm(b), raw: orig, interpreted: tx.pipe.text, final: fixed.value, live: x.dict.live || undefined, recognizer: x.dict.recognizer, wrong: wrong.value || undefined, note: note.value || undefined }))
   else dict.addLog({ source: 'jelzes', kind, raw: orig, interpreted: tx.pipe.text, final: fixed.value, live: x.dict.live || undefined, recognizer: x.dict.recognizer, wrong: wrong.value || undefined, note: note.value || undefined })
   // v2.4 6. pont: a javítás maga a jóváhagyás – a kijavított szavakból azonnal tanult szabály lesz (a következő diktálástól lefut)
-  const learned = textFixed && wrong.value !== 'rosszul-ertelmezte' ? tx.learnFromCorrection(orig, fixed.value) : { n: 0, conflicts: [] as string[] }
-  const extra = learned.n ? ` ${learned.n} javítást megtanultam – legközelebb magától javítom.` : ''
+  const learned = textFixed && wrong.value !== 'rosszul-ertelmezte' ? tx.learnFromCorrection(orig, fixed.value) : { n: 0, conflicts: [] as string[], sug: 0, auto: 0 }
+  // B-052: az első javítás csak javaslat, a második egyező javítás után automatikus
+  const extra = learned.n ? learnedToast(learned) : ''
   const conf = learned.conflicts.length ? ` Ütköző javítás (a legutóbbi érvényes): ${learned.conflicts.join('; ')}.` : ''
   ui.toast('Köszönjük – a jelzést rögzítettük.' + extra + conf, textFixed && !reprocessed ? { label: 'Feldolgozás újra', fn: () => { tx.setText(fixed.value, 0) } } : undefined)
   ui.close()
