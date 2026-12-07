@@ -314,6 +314,27 @@ export function missingData(items: ReqItem[], facts: DetailFacts, c: ReqCtx): Mi
   }
   return out
 }
+/**
+ * B-047: a fogszámos (diktált vagy a „Hiányzik:” sorból pótolt) fogszín az Elvégzett kezelés sorára kerül („…, fogszín A2.”) – tételenként a fogszín:
+ * fogonként egyszer, elsősorban a fogszínt elváró kezelési tételhez. Ha ugyanez a fogszín szabad közlésként (Megjegyzés, pl. „Fogszín A2.”) már
+ * szerepel az összefoglalóban, nem kerül kétszer.
+ */
+export function doneShades(done: Pick<ReqItem, 'tooth' | 'typeId'>[], facts: DetailFacts, freeTexts: string[], types: TreatmentType[]): (string | undefined)[] {
+  const shown = new Set(freeTexts.map(t => sentenceDetails(t).fogszin).filter(Boolean))
+  const wants = (typeId: string) => (types.find(t => t.id === typeId)?.required ?? REQUIRED_DEFAULT[typeId] ?? []).includes('fogszin')
+  const out: (string | undefined)[] = done.map(() => undefined), used = new Set<number>()
+  for (const strict of [true, false]) {
+    done.forEach((d, i) => {
+      if (!d.tooth || used.has(d.tooth) || (strict && !wants(d.typeId))) return
+      const sh = facts.byTooth[d.tooth]?.fogszin
+      if (!sh || shown.has(sh)) return
+      out[i] = sh; used.add(d.tooth)
+    })
+  }
+  return out
+}
+/** a kezelési sor fogszínnel: „36-es fog – Esztétikus (kompozit) tömés (O).” → „… (O), fogszín A2.” */
+export const withShade = (line: string, shade?: string) => (shade ? line.replace(/\.?\s*$/, `, fogszín ${shade}.`) : line)
 /** „Hiányzik: fogszín (36), munkahossz (46)”; ha minden megvan: üres (a sor nem jelenik meg) */
 export const missingLine = (m: Missing[]) => (m.length ? `Hiányzik: ${[...new Set(m.map(x => x.label))].join(', ')}` : '')
 /** a pótló mondat eleje (a felhasználó kiegészíti, vagy diktálja: „Fog 36, fogszín A2.”) */

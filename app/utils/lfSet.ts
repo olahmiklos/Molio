@@ -13,7 +13,7 @@ import { freeStatements, type FreeCat } from './v210'
 // v2.11c (gyűjtő v2.11 13. és 14. pont): +3 példamondat a több diktálás összefűzéséhez (LF-035–037); minden sorhoz elvárt összefoglaló-sor (`sum`),
 // a pontosítás („nem, a 37-es”, „mégis három ampulla”) a felismerésben is érvényes; `lfSummary`: az összefoglaló a kezeléssel azonos lánccal (AI nélkül).
 import { rangePairKey, treatStatus } from './v211'
-import { anesthFacts, dropAnesthDone, diagLine, diagnoses, eventSentences, extraKinds, infoFacts } from './v211b'
+import { anesthFacts, detailFacts, doneShades, dropAnesthDone, diagLine, withShade, diagnoses, eventSentences, extraKinds, infoFacts } from './v211b'
 import { freeLine, freeSection, stmtId } from './v210'
 import { summarySkeleton, type SummaryLine } from './v26'
 import { corrections, correctedLine, dedupeStmts, dedupeTexts, statusNameOf, sumCoverage, sumVerdict, type SumCounts, type SumExpect, type SumVerdict } from './v211c'
@@ -234,11 +234,13 @@ export function lfSummary(text: string, c: LfCtx): SummaryLine[] {
   const tn = (id: string) => c.types.find(t => t.id === id)?.name.split(',')[0] || id
   const anesthL = anesthFacts(kept.text, teethOf)
   const done = dropAnesthDone([...new Map(ip.done.map(p => ({ ...p, tooth: p.tooth ? sub(p.tooth) : p.tooth })).map(p => [pairKey(p), p])).values()], c.types, anesthL.length)
+  const shades = doneShades(done.map(p => ({ tooth: p.tooth ?? null, typeId: p.typeId })), detailFacts(text, teethOf), [...free.map(f => f.text), ...freeLines.map(l => l.text)], c.types)
   const L = summarySkeleton({
     complaints: dedupeTexts(cf.complaints),
     findings: Object.entries(stat).map(([n, l]) => `${n}: ${l.map(x => statusNameOf(c.statusDict, x)).join(', ')}.`),
     diagnoses: diagnoses(kept.text, teethOf).map(diagLine),
-    done: done.map(p => `${p.range && p.range.length > 1 ? `${p.range[0]}–${p.range[p.range.length - 1]} ` : p.tooth ? p.tooth + '-es fog – ' : ''}${tn(p.typeId)}${p.tooth && r.surfaces[p.tooth]?.length ? ' (' + [...r.surfaces[p.tooth]!].join('') + ')' : ''}.`),
+    // B-047: a fogszámos fogszín a kezelési soron (mint a kezelés összefoglalójában)
+    done: done.map((p, k) => withShade(`${p.range && p.range.length > 1 ? `${p.range[0]}–${p.range[p.range.length - 1]} ` : p.tooth ? p.tooth + '-es fog – ' : ''}${tn(p.typeId)}${p.tooth && r.surfaces[p.tooth]?.length ? ' (' + [...r.surfaces[p.tooth]!].join('') + ')' : ''}.`, shades[k])),
     anesth: anesthL.map(a => a.text),
     // a diktált mennyiség, és a kezeléstípus diktált anyagváltozata (pl. üvegionomer tömés) – mint a kezelés anyagsorai
     mats: [...Object.entries(r.qty), ...(r.typeMat || []).filter(id => r.qty[id] === undefined).map(id => [id, 1] as [string, number])].map(([id, q]) => { const it = c.items.find(i => i.id === id); return { name: it?.name || id, qty: q, unit: it?.unit || '' } }),
