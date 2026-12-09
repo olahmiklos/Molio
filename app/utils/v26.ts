@@ -9,7 +9,7 @@ import { norm } from './dates'
 import { applyBase, baseRules, baseWords } from './dict/base'
 import { canonTokens, sameWord, whisperVerdict, type WhisperVerdict } from './dict/quality'
 import { factCount, factSummary, lostAgreed, type FactsFn } from './facts'
-import { freeKind, MED_KW } from './v210'
+import { freeKind, medNamed } from './v210'
 import { extraKinds } from './v211b'
 
 /* ---------- közös: fogászati szavak ---------- */
@@ -219,7 +219,7 @@ export function contentFilter(text: string, extra?: (w: string) => boolean): Fil
     const d = dentalScore(p, extra).hits > 0 || canonTokens(n).some(k => /^\d+(\.\d+)?$/.test(k))
     const fk = freeKind(p)
     // a gyógyszer-javaslat szabályalapon is tanács (a „tömést javasoltam” jellegű kezelési javaslat nem: abban fogászati adat van, gyógyszernév nincs)
-    const isMed = fk === 'med' && (!dentalScore(p, extra).hits || MED_KW.some(k => n.includes(k)))
+    const isMed = fk === 'med' && (!dentalScore(p, extra).hits || medNamed(n))
     const isC = hasKw(n, COMPLAINT_KW) && !isMed && fk !== 'course', isA = hasKw(n, ADVICE_KW) || isMed
     // v2.11b 11. pont 5.: diagnózis, szövődmény / rendkívüli esemény, a páciens tájékoztatása / beleegyezése, érzéstelenítés részletei is megmarad
     const isX = extraKinds(p).length > 0

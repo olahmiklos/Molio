@@ -8,7 +8,9 @@ import { norm } from './dates'
 
 /* ---------- 2. alpont: a tartalmi szűrő új kulcsszavai (ékezet nélküli, kisbetűs alakban) ---------- */
 /** gyakori gyógyszer- és hatóanyagnevek, gyógyszerformák (a fogorvosi gyakorlatban) */
-export const MED_KW = ['ibuprofen', 'nurofen', 'paracetamol', 'panadol', 'algopyrin', 'metamizol', 'cataflam', 'diklofenak', 'diclofenac', 'aspirin', 'kalmopyrin', 'no-spa', 'augmentin', 'amoxicillin', 'amoxicilin', 'amoxiclav', 'klindamicin', 'clindamycin', 'dalacin', 'metronidazol', 'klion', 'klorhexidin', 'chlorhexidin', 'corsodyl', 'antibiotikum', 'tabletta', 'kapszula', 'szirup', 'gyogyszer']
+export const MED_KW = ['ibuprofen', 'nurofen', 'paracetamol', 'panadol', 'algopyrin', 'metamizol', 'cataflam', 'diklofenak', 'diclofenac', 'aspirin', 'kalmopyrin', 'no-spa', 'augmentin', 'amoxicillin', 'amoxicilin', 'amoxiclav', 'klindamicin', 'clindamycin', 'dalacin', 'metronidazol', 'klion', 'klorhexidin', 'chlorhexidin', 'corsodyl', 'antibiotikum', 'gyogyszer']
+/** B-055: gyógyszerforma – önmagában nem tanács (a „kapszula” a kompozit kiszerelése is), csak gyógyszernév, adagolás vagy szedési ige mellett */
+export const MED_FORM_KW = ['tabletta', 'kapszula', 'szirup']
 /** a gyógyszer-javaslat igéi: „-t javasoltam / felírtam / rendeltem”, „szedje” */
 const MED_VERB = /(?<![a-z])(javasoltam|javaslom|felirtam|felirom|felirok|rendeltem|szedje|szedjen|szedheti|vegye be)(?![a-z])/
 /** adagolás: „napi háromszor”, „naponta kétszer”, „8 óránként”, „3x1” */
@@ -23,11 +25,13 @@ const DOUBT_KW = ['paciens', 'beteg', 'kezeles', 'beavatkoz', 'rendeles', 'iny',
 const SHADE = /(?<![\p{L}\d])[A-D][1-4](?:[.,]5)?(?![\p{L}\d])/u
 
 const has = (n: string, kws: string[]) => kws.some(k => (k.includes(' ') || k.includes('-') ? n.includes(k) : new RegExp(`(?<![a-z])${k}`).test(n)))
+/** B-055: gyógyszernév, vagy gyógyszerforma adagolással / szedési igével (ékezet nélküli, kisbetűs szövegen) */
+export const medNamed = (n: string) => has(n, MED_KW) || (has(n, MED_FORM_KW) && (DOSE.test(n) || MED_VERB.test(n)))
 export type FreeKind = 'med' | 'course' | 'shade' | 'note' | 'doubt' | null
 /** egy mondat szabad közlés-fajtája (null: egyik sem) */
 export function freeKind(sentence: string): FreeKind {
   const n = norm(sentence)
-  if (has(n, MED_KW) || (MED_VERB.test(n) && (DOSE.test(n) || /[a-z]{4,}t\s+(javasoltam|javaslom|felirtam|rendeltem)/.test(n))) || (/(?<![a-z])szedje/.test(n))) return 'med'
+  if (medNamed(n) || (MED_VERB.test(n) && (DOSE.test(n) || /[a-z]{4,}t\s+(javasoltam|javaslom|felirtam|rendeltem)/.test(n))) || (/(?<![a-z])szedje/.test(n))) return 'med'
   if (has(n, COURSE_KW)) return 'course'
   if (SHADE.test(sentence) || /fogszin|szinkulcs/.test(n)) return 'shade'
   if (has(n, NOTE_KW)) return 'note'
