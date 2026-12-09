@@ -26,8 +26,8 @@ const facts = (s: string) => { const r = analyze(preprocess(s, { vocab, contentF
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 describe('verziójelzés', () => {
-  it('Demó v2.12a – a v2.12 gyűjtő alapján (a v2.11c utódja)', () => {
-    expect(VERSION_LINE).toBe('Demó v2.12a – a v2.12 módosítási gyűjtő alapján készült')
+  it('Demó v2.12b – a v2.12 gyűjtő alapján (a v2.11c utódja)', () => {
+    expect(VERSION_LINE).toBe('Demó v2.12b – a v2.12 módosítási gyűjtő alapján készült')
   })
 })
 
@@ -146,9 +146,9 @@ describe('13. pont: több diktálás összefűzése', () => {
 
 describe('14. pont: az összefoglaló alaposságának mérése', () => {
   it('minden lefedettségi sorhoz elvárt összefoglaló-sor; a tesztkészlet-tételben is', () => {
-    expect(LF_ROWS).toHaveLength(37)
+    expect(LF_ROWS).toHaveLength(41)
     expect(LF_ROWS.every(r => r.sum && r.sum.keys.length && SUMMARY_SECTIONS.includes(r.sum.section as never))).toBe(true)
-    expect(Object.keys(LF_SUM)).toHaveLength(37)
+    expect(Object.keys(LF_SUM)).toHaveLength(41)
     const it1 = lfItems('v')[23]!
     expect(it1.sumExp).toEqual({ section: 'Tanács a páciensnek', text: 'ibuprofen, napi 3×', keys: ['ibuprofen', '3'] })
     expect(it1.lf!.sum).toEqual(it1.sumExp)
@@ -168,16 +168,16 @@ describe('14. pont: az összefoglaló alaposságának mérése', () => {
     expect(sumVerdict({ ...e, not: ['2'] }, [{ section: 'Tanács a páciensnek', text: 'Ibuprofen napi 3×. Ibuprofen napi 2×.' }]).verdict).toBe('részben')
     expect(sumHeadline(sumCoverage(['✓', '✓', 'részben', '✗']))).toBe('2 / 4 összefoglaló-sor helyes (50%)')
   })
-  it('összefoglaló-lefedettség a jelenlegi lánccal: 36 / 37 (csak a parodontológia – LF-021 – hiányzik)', () => {
+  it('összefoglaló-lefedettség a jelenlegi lánccal: 41 / 41 (v2.12b: a parodontológia – LF-021, LF-038–041 – is ✓)', () => {
     const v = LF_ROWS.map(r => ({ id: r.id, ...sumVerdict(r.sum!, lfSummary(r.text, ctx)) }))
-    expect(v.filter(x => x.verdict !== '✓').map(x => `${x.id}:${x.verdict}`)).toEqual(['LF-021:✗'])
-    expect(sumCoverage(v.map(x => x.verdict))).toEqual({ n: 37, '✓': 36, 'részben': 0, '✗': 1 })
+    expect(v.filter(x => x.verdict !== '✓').map(x => `${x.id}:${x.verdict}`)).toEqual([])
+    expect(sumCoverage(v.map(x => x.verdict))).toEqual({ n: 41, '✓': 41, 'részben': 0, '✗': 0 })
   })
-  it('a felismerési lefedettség nem romlik: az eredeti 28 sorra 27 / 28, összesen 36 / 37 (az új LF-035–037 ✓)', () => {
+  it('a felismerési lefedettség nem romlik: az eredeti 28 sorra 28 / 28, összesen 41 / 41 (v2.12b: LF-021 és az új LF-038–041 ✓)', () => {
     const now = LF_ROWS.map(r => ({ r, v: lfVerdict(r.facts, lfFacts(r.text, ctx)) }))
-    expect(coverage(now.filter(x => x.r.id <= 'LF-028').map(x => ({ cat: x.r.cat, round: x.r.round, verdict: x.v.verdict }))).all['✓']).toBe(27)
-    expect(coverage(now.map(x => ({ cat: x.r.cat, round: x.r.round, verdict: x.v.verdict }))).all).toEqual({ n: 37, '✓': 36, 'részben': 1, '✗': 0, 'téves': 0 })
-    expect(LF_ROWS.filter(r => r.id >= 'LF-035').map(r => r.baseline)).toEqual(['téves', 'részben', '✓'])
+    expect(coverage(now.filter(x => x.r.id <= 'LF-028').map(x => ({ cat: x.r.cat, round: x.r.round, verdict: x.v.verdict }))).all['✓']).toBe(28)
+    expect(coverage(now.map(x => ({ cat: x.r.cat, round: x.r.round, verdict: x.v.verdict }))).all).toEqual({ n: 41, '✓': 41, 'részben': 0, '✗': 0, 'téves': 0 })
+    expect(LF_ROWS.filter(r => r.id >= 'LF-035').map(r => r.baseline)).toEqual(['téves', 'részben', '✓', '✗', '✗', '✗', '✗'])
   })
   it('az összefoglaló pontosításnál a későbbit tartalmazza, jelölve; az ismételt tanács egyszer', () => {
     const a = lfSummary('Fog harminchat, kompozit tömés. Nem, a harminchetes.', ctx)

@@ -156,8 +156,8 @@ describe('3. pont 8. alpont és Worker: tokenszám, kérés / válasz', () => {
 
 describe('2. pont: lefedettségi mondatok a tesztkészletben', () => {
   const lf = lfItems('demó v2.10 · gyűjtő v2.10', '2026-12-04T10:00:00Z')
-  it('37 szöveges, hang nélküli tétel LF-azonosítóval, kategóriával, körrel (v2.11b: +6 a 11. ponthoz, v2.11c: +3 a 13. ponthoz)', () => {
-    expect(lf).toHaveLength(37)
+  it('41 szöveges, hang nélküli tétel LF-azonosítóval, kategóriával, körrel (v2.11b: +6 a 11. ponthoz, v2.11c: +3 a 13. ponthoz, v2.12b: +4 a parodontális státuszhoz)', () => {
+    expect(lf).toHaveLength(41)
     expect(lf.every(i => !i.hasAudio && i.tags.includes('hang nélkül') && i.tags.includes('lefedettség'))).toBe(true)
     const i1 = lf[0]!
     expect(i1.id).toBe('lf-001'); expect(i1.tags).toContain('lf-001'); expect(i1.tags).toContain('kat: művelet (kezeléstípussal)')
@@ -169,10 +169,10 @@ describe('2. pont: lefedettségi mondatok a tesztkészletben', () => {
     const own = { ...lf[0]!, id: 'k1', lf: undefined, ref: 'saját' } as SetItem
     const changed = { ...lf[1]!, ref: 'kézzel javított' }
     const a = mergeLf([own, changed], lf)
-    expect(a.added).toBe(36); expect(a.skipped).toBe(1); expect(a.list).toHaveLength(38)
+    expect(a.added).toBe(40); expect(a.skipped).toBe(1); expect(a.list).toHaveLength(42)
     expect(a.list.find(i => i.id === 'lf-002')!.ref).toBe('kézzel javított')
     const b = mergeLf(a.list, lfItems('x'))
-    expect(b.added).toBe(0); expect(b.list).toHaveLength(38)
+    expect(b.added).toBe(0); expect(b.list).toHaveLength(42)
     // a ZIP-import is azonosító szerint fésül – az LF-tétel nem kettőződik
     expect(mergeById(b.list, lf).added).toBe(0)
   })
@@ -180,12 +180,12 @@ describe('2. pont: lefedettségi mondatok a tesztkészletben', () => {
     const c = coverage(LF_ROWS.filter(r => r.id <= 'LF-028').map(r => ({ cat: r.cat, round: r.round, verdict: r.baseline })))
     expect(coverageHeadline(c.all)).toBe('5 / 28 teljesen felismerve (18%)')
   })
-  it('v2.11b (gyűjtő v2.11 2. és 11. pont): az (a)–(e) kör minden sora ✓, a diagnózis-sorok is – 27 / 28; csak a parodontológia részben', () => {
+  it('v2.11b: az (a)–(e) kör minden sora ✓, a diagnózis-sorok is; v2.12b (gyűjtő v2.12 2. pont): a parodontológia (LF-021) is ✓ – 28 / 28', () => {
     const now = LF_ROWS.filter(r => r.id <= 'LF-028').map(r => ({ r, v: lfVerdict(r.facts, lfFacts(r.text, ctx)) }))
     const notOk = now.filter(x => x.v.verdict !== '✓').map(x => `${x.r.id}:${x.v.verdict}`)
-    expect(notOk).toEqual(['LF-021:részben'])
+    expect(notOk).toEqual([])
     const c = coverage(now.map(x => ({ cat: x.r.cat, round: x.r.round, verdict: x.v.verdict })))
-    expect(c.all).toEqual({ n: 28, '✓': 27, 'részben': 1, '✗': 0, 'téves': 0 })
+    expect(c.all).toEqual({ n: 28, '✓': 28, 'részben': 0, '✗': 0, 'téves': 0 })
     expect(c.byRound.find(([k]) => k === '(a)')![1]).toMatchObject({ n: 9, '✓': 9 })
     expect(coverageTsv(now.slice(14, 15).map(x => ({ id: x.r.id, ...x.v })))).toBe('azonosító\tjelenlegi eredmény\thiányzó\ttéves\nLF-015\t✓\t\t')
   })

@@ -29,7 +29,7 @@ describe('B-045: régi formátumú LF-tételek elvárt értékei', () => {
   it('a betöltés frissíti a bent lévő LF-tételek elvárt értékeit, a felhasználói tételt és az LF-tétel szövegét nem', () => {
     const edited = { ...old6, ref: 'kézzel javított' }
     const m = mergeLf([own, edited, old9], lfItems('v2.11c'))
-    expect(m.updated).toBe(2); expect(m.added).toBe(35); expect(m.skipped).toBe(2)
+    expect(m.updated).toBe(2); expect(m.added).toBe(39) // v2.12b: +4 parodontális sor; expect(m.skipped).toBe(2)
     const e6 = m.list.find(i => i.id === 'lf-006')!, e9 = m.list.find(i => i.id === 'lf-009')!
     expect(e6.ref).toBe('kézzel javított')
     expect(e6.lf!.facts.elvégzett).toEqual(['36:ideigtomes']); expect(e6.expected.művelet).toEqual(['ideigtomes'])

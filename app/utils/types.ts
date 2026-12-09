@@ -46,6 +46,8 @@ export interface Settings {
   synonyms?: Synonym[]
   /** v2.11c 1. és 12. pont: a kezelési összefoglaló beállításai (laikus változat alapértéke, korábbi kezelés sora) */
   sumPrefs?: import('./v211c').SumPrefs
+  /** v2.12b (gyűjtő v2.12 2. pont): a parodontális státusz diktálási módja (kikapcsolva a mód nem jelenik meg; alapból be) */
+  perioEnabled?: boolean
 }
 
 export interface Synonym { id: string; from: string; to: string; group: string }
@@ -524,4 +526,6 @@ export interface DB {
   schedule?: Schedule
   /** v2.11c 12. pont: gyógyszer – egészségügyi figyelmeztetés ütközési lista (szerkeszthető törzsadat; a demóban szemléltető) */
   conflicts?: import('./v211c').ConflictRow[]
+  /** v2.12b (gyűjtő v2.12 2. pont): parodontális státuszok (páciensenként időrendben; a régi adatoknál hiányzik – betöltéskor pótlódik) */
+  perio?: import('./perio').PerioExam[]
 }

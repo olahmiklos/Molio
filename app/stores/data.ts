@@ -12,6 +12,7 @@ import { ensureV27d } from '~/utils/v27d'
 import { ensureV211 } from '~/utils/v211'
 import { ensureV211b } from '~/utils/v211b'
 import { ensureV211c } from '~/utils/v211c'
+import { ensureV212b } from '~/utils/v212b'
 
 export const useDataStore = defineStore('data', () => {
   const db = ref<DB>(null as unknown as DB)
@@ -36,6 +37,8 @@ export const useDataStore = defineStore('data', () => {
     ensureV211b(loaded)
     // v2.11c 1. és 12. pont: a kezelési összefoglaló beállításai és a szemléltető ütközési lista (ha még nincs; a szerkesztett megmarad)
     ensureV211c(loaded)
+    // v2.12b 2. pont: parodontális státuszok (demó: kitalált adatok) és a mód beállítása
+    ensureV212b(loaded)
     setSynonyms(loaded.settings.synonyms)
     db.value = loaded
     ready.value = true
@@ -52,7 +55,7 @@ export const useDataStore = defineStore('data', () => {
     const repo = useRepository()
     stopWatch?.()
     await repo.reset()
-    const fresh = ensureV25(ensureV24(seed()))
+    const fresh = ensureV212b(ensureV25(ensureV24(seed())))
     await repo.save(fresh)
     db.value = fresh
     setSynonyms(fresh.settings.synonyms)

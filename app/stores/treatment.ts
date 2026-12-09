@@ -39,6 +39,8 @@ import { useUiStore } from './ui'
 import { useAppointmentStore } from './appointment'
 import { conflictHits, correctedLine, corrections, dedupeStmts, dedupeTexts, DEMO_CONFLICTS, historyLines, lineConflicts, sumPrefsOf, type ConflictHit, type Correction, type LayCand } from '~/utils/v211c'
 import { closingRows, infoChannels, type ClosingPick, type ClosingRow } from '~/utils/v212'
+import { usePerioStore } from './perio'
+import { mentionLine, perioMentions } from '~/utils/perio'
 import { acceptPkgUpdate, applyChoice, assembleItems, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
 export type { SItem, SItemState } from '~/utils/v27d'
 
@@ -795,6 +797,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const add = (fillPrefix(m) + value.trim()).replace(/[.\s]+$/, '') + '.'
     setText((x.text.trim() ? x.text.trim().replace(/([^.!?])$/, '$1.') + ' ' : '') + add, 0)
   }
+  /** v2.12b 2. pont: a folyamatban lévő parodontális felvétel összefoglaló-sora (ugyanannál a páciensnél) */
+  const perioFindings = (): string[] => { const pe = usePerioStore(); return pe.patientId === s.value?.patientId && pe.line ? [pe.line] : [] }
   const summaryLines = computed<SummaryLine[]>(() => {
     const x = s.value; if (!x) return []
     const tn = (id: string) => db.value.types.find(t => t.id === id)?.name.split(',')[0] || id
@@ -809,7 +813,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
       complaints: dedupeTexts(pipe.value.complaints),
       // v2.11c 12. pont 1.: korábbi kezelés ugyanazon a fogon (Beállításokban kikapcsolható)
       history: p.history ? historyLines(db.value.records, doneTeeth, { patientId: x.patientId, before: x.date, exclude: x.recordId, typeName: id => db.value.types.find(t => t.id === id)?.name || id }) : [],
-      findings: statusChanges.value.map(c => `${c.tooth}: ${c.to.map(statusName).join(', ') || 'állapot törölve'}.`),
+      // v2.12b 2. pont 5.: a parodontális státusz rövid sora (a részletes adat a kartonon); az egymondatos lelet („36: tasakmélység 5 mm, vérzés”)
+      findings: [...statusChanges.value.map(c => `${c.tooth}: ${c.to.map(statusName).join(', ') || 'állapot törölve'}.`), ...perioMentions(x.text).map(mentionLine), ...perioFindings()],
       done: doneL.map((i, k) => withShade(`${i.tooth ? i.tooth + '-es fog – ' : ''}${tn(i.typeId)}${i.surfaces.length ? ' (' + i.surfaces.join('') + ')' : ''}.`, shades[k])),
       mats: rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { name: it?.name || r.id, qty: r.qty, unit: it?.unit || '' } }),
       // a szabad közlésként kezelt tanács a jelölt sorba kerül (nem kétszer)
@@ -1303,6 +1308,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const full = { ...rec, patientInfo: { text: lay, status: 'draft' as const, ...(cands.length ? { lay: { cands, gen: lay } } : {}) } }
       db.value.records.push(full)
       const saved = db.value.records[db.value.records.length - 1]!
+      // v2.12b 2. pont: a parodontális státusz a kezeléssel együtt a kartonra kerül (részletes adat, diagram)
+      const pe = usePerioStore(); if (pe.patientId === x.patientId && pe.hasData) pe.commit({ recordId: recId, doctorId: x.doctorId, date: x.date })
       const ch = infoChannels(patient.value)
       if (pick?.info && ch.length && saved.patientInfo) {
         // v2.12 1. pont: a záró összesítőben bepipált tájékoztató – az orvos a lezárással jóváhagyja, kiküldés (demó: szimulált, valós SMS / e-mail nincs)

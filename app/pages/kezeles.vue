@@ -31,6 +31,10 @@ import type { ClosingPick } from '~/utils/v212'
 import { spokenToothAnswer } from '~/utils/v28'
 import { spokenAmbAnswer } from '~/utils/v211'
 import { SERVER_FALLBACK_NOTE, SERVER_NO_TEXT_MSG } from '~/utils/v29b'
+import { usePerioStore } from '~/stores/perio'
+import PerioChart from '~/components/PerioChart.vue'
+import { afterPerioCommand, perioCommandAt, perioStats, trendCounts } from '~/utils/perio'
+import { perioOn } from '~/utils/v212b'
 
 const data = useDataStore()
 const tx = useTreatmentStore()
@@ -39,6 +43,7 @@ const ui = useUiStore()
 const ap = useAppointmentStore()
 const office = useOfficeStore()
 const dict = useDictStore()
+const pe = usePerioStore()
 const db = computed(() => data.db)
 const s = computed(() => tx.s)
 const p = computed(() => tx.patient)
@@ -46,6 +51,19 @@ onMounted(() => { voice.detect(); dict.init() })
 /** a diktálás végén (a Whisper szövegének megérkezése után) azonnal feldolgozunk: az előnézet (fogak, tételek, anyagok) azonnal kész, csak a ⚠ sorokat kell megerősíteni (spec v2.2, 4. pont; v2.3, 7. pont) */
 function dictDone(r: DictResult) {
   if (s.value?.mode === 'status') return
+  // v2.12b 2. pont: parodontális mód – a diktált szöveg a parodontális felvételbe kerül (a sorrend szerint magától továbblép)
+  if (perioMode.value) { if (r.netFail || r.noSpeech) ui.toast(r.netFail ? 'A kapcsolat megszakadt – mondja újra.' : 'Nem sikerült megérteni – mondja újra.'); return }
+  // „parodontális státusz” parancs a kezelési diktálásban: a parancs utáni rész a parodontális felvételbe kerül
+  if (perioOn(db.value) && s.value && r.text.trim()) {
+    const tail = r.text.trim(), at = perioCommandAt(tail)
+    if (at >= 0) {
+      const cur = s.value.text || '', pos = cur.lastIndexOf(tail), keep = tail.slice(0, at).trim()
+      if (pos >= 0) tx.setText((cur.slice(0, pos) + keep).replace(/\s+$/, ''), 0)
+      if (keep) tx.finishDictation()
+      startPerio(afterPerioCommand(tail))
+      return
+    }
+  }
   if (r.netFail) { ui.toast('A kapcsolat megszakadt – a diktálás nem készült el, mondja újra.'); return }
   if (r.noSpeech) { ui.toast(r.serverFail ? SERVER_NO_TEXT_MSG : 'Nem sikerült megérteni – kérjük, mondja újra.'); return }
   // B-039: a Whisper-hívás elbukott, a böngésző felismerése ment tovább – rövid jelzés (a hangos fogszám-válasznál is)
@@ -92,7 +110,7 @@ const SAMPLES = [
 const STATUS_SAMPLE = '18-as és 28-as hiányzik, 16-os korona, 36-os tömött, 46-os gyökérkezelt és koronás, 13-tól 23-ig ép, a többi ép.'
 const STATUS_SAMPLE_PRIMARY = '55-ös szuvas, 64-es tömött, jobb alsó római négyes tömött, a többi ép.'
 
-const open = reactive({ dict: true, type: true, stc: true, sug: true, mats: true, att: false, sum: false, status: true, ster: false, consent: false, ksum: false })
+const open = reactive({ perio: true, dict: true, type: true, stc: true, sug: true, mats: true, att: false, sum: false, status: true, ster: false, consent: false, ksum: false })
 /* v2.6 8. pont: az összefoglaló szerkesztése; megnyitáskor az AI megfogalmazza az eltérés-mondatokat (ha az AI-értelmezés be van kapcsolva) */
 const sumEditing = ref(''), sumDraft = ref('')
 // v2.10 3. pont: az eltérések mellett a szabad szövegű közlések is az AI-hoz mennek (ha be van kapcsolva); a még el nem küldött mondatoknál újra
@@ -116,14 +134,24 @@ const SumDiag = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/
 const dtText = computed({ get: () => s.value?.text || '', set: v => tx.setText(v) })
 const stText = computed({ get: () => s.value?.statusText || '', set: v => tx.setStatusText(v) })
 
+/* v2.12b 2. pont: parodontális státusz – külön diktálási mód (a Beállításokban kikapcsolható) */
+const perioMode = computed(() => !!(pe.active && s.value?.mode === 'treat' && p.value && pe.patientId === p.value.id && perioOn(db.value)))
+const perioCmp = ref(true)
+const perioSt = computed(() => perioStats(pe.state.teeth))
+const perioTrend = computed(() => trendCounts(pe.compare))
+function startPerio(initial = '') { if (!p.value) return; voice.stop(); pe.start(p.value.id, initial); open.perio = true; nextTick(() => document.querySelector('[data-test="paro"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }
+function endPerio() { voice.stop(); pe.hide() }
+async function discardPerio() { voice.stop(); if (!pe.hasData || await ui.confirm('Elveted a parodontális felvételt?', 'Elvetés', true)) pe.discard() }
+const peText = computed({ get: () => pe.text, set: v => pe.setText(v) })
 async function toggleMic() {
   if (voice.recording) { voice.stop(); return }
   if (voice.processing) return
   // v2.4 18. pont: hálózat nélkül a diktálás nem érhető el
   if (!ui.online) { ui.toast('Nincs hálózati kapcsolat – a diktálás most nem érhető el. A kezelést kézzel is rögzítheti.'); return }
   // az első diktálásnál (és időnként, amíg nincs betanítás) felajánljuk a betanítást; kihagyható
-  if (s.value?.mode !== 'status' && dict.shouldOffer() && await ui.confirm('Javasoljuk a <b>diktálás betanítását</b> (kb. 2 perc): megmutatja, hol téveszt a felismerő ezen az eszközön, és személyes javításokat készít. Kihagyható, és a Beállításokban bármikor elindítható.', 'Betanítás indítása', false, 'Most kihagyom')) { navigateTo('/beallitasok?tab=train'); return }
+  if (s.value?.mode !== 'status' && !perioMode.value && dict.shouldOffer() && await ui.confirm('Javasoljuk a <b>diktálás betanítását</b> (kb. 2 perc): megmutatja, hol téveszt a felismerő ezen az eszközön, és személyes javításokat készít. Kihagyható, és a Beállításokban bármikor elindítható.', 'Betanítás indítása', false, 'Most kihagyom')) { navigateTo('/beallitasok?tab=train'); return }
   const ctx = { prompt: () => tx.promptText(), onDone: dictDone }
+  if (perioMode.value) { open.perio = true; await voice.start({ get: () => pe.text, set: v => pe.setText(v) }, { prompt: () => 'Parodontális státusz. Tizenhat bukkális: három kettő három, vérzik.', onDone: dictDone }); return }
   if (s.value?.mode === 'status') { open.status = true; await voice.start({ get: () => s.value?.statusText || '', set: v => tx.setStatusText(v, 200) }, ctx) }
   else { open.dict = true; await voice.start({ get: () => s.value?.text || '', set: v => tx.setText(v, 200) }, ctx) }
 }
@@ -196,6 +224,7 @@ async function cancel() {
   voice.stop()
   if (tx.hasUnsaved && !(await ui.confirm('A kezelés még nincs mentve. A diktált szöveg <b>piszkozatként 7 napig megmarad</b> (a készlet nem változik), a csatolmányok és az aláírt nyilatkozatok viszont elvesznek. Kilépsz?', 'Kilépés', true))) return
   const pid = s.value?.patientId
+  if (pe.patientId === pid) pe.discard()
   tx.cancel()
   if (pid) navigateTo(`/paciensek/${pid}`)
 }
@@ -283,6 +312,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <div class="spacer" />
       <select v-model="s.doctorId" class="inp auto" aria-label="Orvos"><option v-for="d in db.doctors" :key="d.id" :value="d.id">{{ d.name }}</option></select>
       <button v-if="s.mode === 'treat'" class="btn" @click="startStatus">🦷 Státuszfelvétel</button>
+      <button v-if="s.mode === 'treat' && perioOn(db) && !perioMode" class="btn" data-test="paro-gomb" title="Parodontális státusz – tasakmélység, vérzés, mozgathatóság (diktálással vagy kézzel)" @click="startPerio()">Paro-státusz</button>
     </div>
     <!-- v2.4 8. pont: a legfelső (rögzített) sáv – „Mai feladat” rövid összefoglaló a diktálás gomb mellett -->
     <div class="task-bar th-mai">
@@ -290,7 +320,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         <TaskBar v-if="s.mode === 'treat' && !s.recordId" />
         <div v-else class="small muted" style="flex:1">{{ s.mode === 'status' ? 'Fogazati státusz diktálása: mondd fogról fogra az állapotot.' : 'Lezárt kezelés szerkesztése.' }}</div>
         <button class="mic" :class="{ rec: voice.recording, status: s.mode === 'status' && !voice.recording }" :disabled="!voice.supported || voice.processing || !ui.online" :title="!ui.online ? 'Nincs hálózati kapcsolat – a diktálás most nem érhető el' : ''" data-test="diktalas-gomb" @click="toggleMic">
-          <AppIcon :name="voice.recording ? 'stop' : 'mic'" :size="18" />{{ voice.recording ? `Leállítás (${voice.remaining} s)` : voice.processing ? 'Feldolgozás…' : s.mode === 'status' ? 'Státusz diktálása' : 'Diktálás' }}
+          <AppIcon :name="voice.recording ? 'stop' : 'mic'" :size="18" />{{ voice.recording ? `Leállítás (${voice.remaining} s)` : voice.processing ? 'Feldolgozás…' : s.mode === 'status' ? 'Státusz diktálása' : perioMode ? 'Paro diktálás' : 'Diktálás' }}
         </button>
       </div>
     </div>
@@ -306,6 +336,30 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
     <div v-for="h in (s.mode === 'treat' ? tx.conflicts : [])" :key="h.key" class="conf-red" data-test="utkozes">
       <b>⚠ Lehetséges ütközés:</b> {{ h.drug }} <span class="small">({{ h.group }})</span> ↔ egészségügyi figyelmeztetés: <b>„{{ h.warning }}”</b>
       <span class="small conf-note">– csak jelzés{{ DEV_TOOLS ? ' (demó: szemléltető lista)' : '' }}, a döntés az orvosé; a mentést nem akadályozza.</span>
+    </div>
+
+    <!-- v2.12b 2. pont: parodontális státusz (külön diktálási mód; kézzel a diagramon is) -->
+    <details v-if="perioMode" class="grp th-paro" :class="{ flag: pe.state.warns.length }" :open="open.perio" data-test="paro" @toggle="open.perio = ($event.target as HTMLDetailsElement).open">
+      <summary><span class="gi" style="background:#8b4fe0">🦷</span><span class="gt">Parodontális státusz</span>
+        <span class="gs">{{ perioSt.measured }} fog<template v-if="perioSt.deep.length"> · ≥4 mm: {{ perioSt.deep.length }}</template><template v-if="perioSt.bopSites"> · <span style="color:#e8344e">●</span> {{ perioSt.bopSites }}</template><template v-if="pe.state.cur"> · ▸ {{ pe.state.cur.tooth }}</template></span>
+        <span v-if="pe.state.warns.length" class="flagdot">{{ pe.state.warns.length }}</span>
+        <span class="sum-info" title="Diktálás: „tizenhat bukkális: három kettő három, vérzik” vagy „tizenhat: három kettő három, négy három három”. Utána csak a számokat kell mondani – a program kvadránsonként, előbb a bukkális, majd a lingvális oldalon magától továbblép; a hiányzó fog kimarad. Javítás: „vissza”, „tizenhat újra”. Mozgathatóság: „mozgathatóság kettő”. Kézzel: a diagram cellájába írva." @click.stop.prevent>ⓘ</span><span class="chev">▾</span></summary>
+      <div class="gb">
+        <div v-if="pe.state.cur" class="small" style="margin-bottom:6px" data-test="paro-kovetkezo">▸ <b>{{ pe.state.cur.tooth }}</b> {{ pe.state.cur.side ? 'lingvális' : 'bukkális' }}</div>
+        <PerioChart :teeth="pe.state.teeth" :missing="pe.missing" :cur="pe.state.cur" :compare="perioCmp && pe.previous ? pe.compare : undefined" editable
+          @pd="(n, i, v) => pe.setPd(n, i, v)" @bop="(n, i) => pe.toggleBop(n, i)" @mob="n => pe.setMob(n, ((pe.state.teeth[n]?.mob ?? 0) + 1) % 4)" @miss="n => pe.toggleMissing(n)" />
+        <div v-for="w in pe.state.warns" :key="w" class="warn" style="margin:6px 0 0" data-test="paro-jelzes">⚠ {{ w }}</div>
+        <textarea v-model="peText" class="dt" style="min-height:56px;margin-top:8px" placeholder="tizenhat bukkális: három kettő három, vérzik…" data-test="paro-szoveg" />
+        <div class="row" style="margin-top:8px">
+          <label v-if="pe.previous" class="switch" :class="{ on: perioCmp }" :title="`Összevetés: ${fmtDate(pe.previous.date)}`" data-test="paro-osszevetes" @click.prevent="perioCmp = !perioCmp"><i />{{ fmtDate(pe.previous.date) }}<span v-if="perioCmp" class="small" style="margin-left:6px"><span style="color:#1f7a3c">▲ {{ perioTrend.better }}</span> <span style="color:#a1241a">▼ {{ perioTrend.worse }}</span></span></label>
+          <div class="spacer" />
+          <button class="btn sm ghost" type="button" title="Elvetés" @click="discardPerio">🗑</button>
+          <button class="btn sm pri" type="button" data-test="paro-kesz" @click="endPerio">Kész</button>
+        </div>
+      </div>
+    </details>
+    <div v-else-if="pe.hasData && pe.patientId === p.id && s.mode === 'treat'" class="row small" style="margin:6px 0" data-test="paro-felveve">
+      <span class="badge b-purple" :title="pe.line">🦷 Paro ✓</span><button class="btn sm ghost" type="button" @click="startPerio()">✎</button>
     </div>
 
     <!-- fogtérkép (státuszfelvétel) -->

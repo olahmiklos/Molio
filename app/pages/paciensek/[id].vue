@@ -28,6 +28,10 @@ import { apptPrice } from '~/utils/logic'
 import InformModal from '~/components/modals/InformModal.vue'
 import ApptRemoveModal from '~/components/modals/ApptRemoveModal.vue'
 import { INFO_ARCH_TEXT, infoState } from '~/utils/v24'
+import { usePerioStore } from '~/stores/perio'
+import PerioChart from '~/components/PerioChart.vue'
+import { perioCompare, perioLine, trendCounts } from '~/utils/perio'
+import { perioOf, perioOn } from '~/utils/v212b'
 import { draftDaysLeft, liveDrafts, canRestore, restorableUntil, scheduleRatio, sugSourceText, sugsOfRecord } from '~/utils/v22'
 
 const route = useRoute()
@@ -99,6 +103,19 @@ async function startFrom(o: { apptId?: string; sugId?: string }) {
   if (o.apptId) tx.startFromAppointment(o.apptId); else if (o.sugId) tx.startFromSuggestion(o.sugId)
   navigateTo('/kezeles')
 }
+/* v2.12b 2. pont: parodontális státusz a kartonon – diagram, összevetés a korábbival (javult / romlott fogonként, színnel) */
+const pe = usePerioStore()
+const perios = computed(() => perioOf(db.value, id.value))
+const perioSel = ref<string | null>(null)
+const perioCur = computed(() => perios.value.find(e => e.id === perioSel.value) || perios.value[perios.value.length - 1] || null)
+const perioPrev = computed(() => { const i = perios.value.findIndex(e => e.id === perioCur.value?.id); return i > 0 ? perios.value[i - 1]! : null })
+const perioCmpOn = ref(true)
+const perioCmp = computed(() => (perioCur.value && perioPrev.value ? perioCompare(perioPrev.value.teeth, perioCur.value.teeth) : {}))
+const perioTr = computed(() => trendCounts(perioCmp.value))
+async function newPerio() { await newTreatment(); if (tx.active) pe.start(id.value) }
+/* v2.12b 3. pont D7: a bejegyzés állapotai ikonsorban (rámutatásra a szöveggel); csak a teendőt igénylő kiemelve */
+const needsConsent = (r: { id: string; typeIds: string[] }) => !db.value.consents.some(c => c.recordId === r.id) && r.typeIds.some(t => ['tomes', 'gyoker', 'huzas', 'korona', 'implant'].includes(t))
+const matsLine = (r: { materials: { item: string; qty: number }[] }) => r.materials.map(m => `${db.value.items.find(i => i.id === m.item)?.name || '?'} ${m.qty} ${db.value.items.find(i => i.id === m.item)?.unit || ''}`).join(' · ')
 const statusSummary = (teeth: Record<string, string[]>) => {
   const c: Record<string, number> = {}
   Object.values(teeth).forEach(st => st.forEach(s => { if (s !== 'ep') c[s] = (c[s] || 0) + 1 }))
@@ -118,9 +135,10 @@ const statusSummary = (teeth: Record<string, string[]>) => {
       <button class="btn go" @click="newTreatment"><AppIcon name="tooth" :size="16" />{{ sessHere ? 'Folyamatban lévő kezelés' : 'Új kezelés' }}</button>
     </div>
 
-    <div class="card sumcard">
-      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">✨ Gyors összefoglaló</h2><span class="badge b-gray">automatikusan összeállítva a kartonból</span></div>
-      <PatientSummary :patient-id="p.id" />
+    <!-- v2.12b 3. pont D2: 3 sor (legutóbbi kezelés, nyitott teendő, következő időpont); a figyelmeztetés csak a fejlécben (D1) -->
+    <div class="card sumcard" data-test="gyors-osszefoglalo">
+      <h2 style="margin:0 0 6px">✨ Gyors összefoglaló</h2>
+      <PatientSummary :patient-id="p.id" brief />
     </div>
 
     <div v-if="suggestBufferFlag(db, p)" class="warn row">
@@ -140,7 +158,6 @@ const statusSummary = (teeth: Record<string, string[]>) => {
           <div>Telefon</div><div>{{ p.phone }}</div>
           <div>E-mail</div><div>{{ p.email || '–' }}</div>
           <div>Lakcím</div><div>{{ p.address || '–' }}</div>
-          <div>Egészségügyi</div><div><b v-if="p.healthWarning" style="color:var(--red)">⚕ {{ p.healthWarning }}</b><span v-else class="muted">nincs</span></div>
           <div>Belső megjegyzés</div><div><InternalNote :text="p.internalNote" /></div>
           <div>Ráhagyás</div>
           <div><label class="switch" :class="{ on: p.needsBuffer }" @click.prevent="patients.update(p.id, { needsBuffer: !p.needsBuffer })"><i />{{ p.needsBuffer ? 'ráhagyást igényel' : 'nem igényel' }}</label></div>
@@ -157,8 +174,6 @@ const statusSummary = (teeth: Record<string, string[]>) => {
           </div>
           <div>Kontroll</div>
           <div><template v-if="recall">{{ recall.typeName }}: <b :style="recall.due <= today() ? 'color:var(--red)' : ''">{{ fmtDate(recall.due) }}</b><span v-if="recall.due <= today()" class="badge b-red" style="margin-left:4px">esedékes</span></template><span v-else class="muted">–</span></div>
-          <div>Következő időpont</div>
-          <div><template v-if="upcoming.length"><div v-for="a in upcoming.slice(0, 3)" :key="a.id" style="cursor:pointer;color:var(--blue-d)" title="Megnyitás a Kezelések között" @click="ui.open(AppointmentModal, { id: a.id })">{{ fmtDate(a.date) }} {{ a.start }} · {{ doctorName(db, a.doctorId) }} · {{ typeNames(db, a.typeIds) }}<span v-if="a.buffer" class="badge b-buf" style="margin-left:4px">+{{ a.buffer }}'</span></div></template><span v-else>–</span></div>
         </div>
       </div>
       <div class="card">
@@ -171,6 +186,21 @@ const statusSummary = (teeth: Record<string, string[]>) => {
           </div>
         </details>
       </div>
+    </div>
+
+    <!-- v2.12b 2. pont: parodontális státusz (diagram, összevetés a korábbival) -->
+    <div v-if="perioOn(db) && (perios.length || p.dentition === 'permanent')" class="card" data-test="karton-paro">
+      <div class="row" style="margin-bottom:6px">
+        <h2 style="margin:0">Parodontális státusz</h2>
+        <span v-if="perioCur" class="sum-info muted" :title="perioLine(perioCur.teeth)">ⓘ</span>
+        <div class="spacer" />
+        <div v-if="perios.length > 1" class="seg"><button v-for="e in perios" :key="e.id" :class="{ on: e.id === perioCur?.id }" @click="perioSel = e.id">{{ fmtDate(e.date) }}</button></div>
+        <span v-else-if="perioCur" class="pill">{{ fmtDate(perioCur.date) }}</span>
+        <label v-if="perioPrev" class="switch" :class="{ on: perioCmpOn }" :title="`Összevetés: ${fmtDate(perioPrev.date)}`" data-test="karton-paro-osszevetes" @click.prevent="perioCmpOn = !perioCmpOn"><i /><span style="color:#1f7a3c">▲ {{ perioTr.better }}</span>&nbsp;<span style="color:#a1241a">▼ {{ perioTr.worse }}</span></label>
+        <button class="btn sm" title="Új parodontális státusz (Kezelés képernyő)" data-test="karton-paro-uj" @click="newPerio">＋</button>
+      </div>
+      <PerioChart v-if="perioCur" :teeth="perioCur.teeth" :missing="perioCur.missing" :compare="perioCmpOn && perioPrev ? perioCmp : undefined" />
+      <p v-else class="muted small" style="margin:0">–</p>
     </div>
 
     <div v-if="implants.length || consents.length" class="cardgrid2">
@@ -196,13 +226,13 @@ const statusSummary = (teeth: Record<string, string[]>) => {
       <div v-for="d in liveDrafts(db).filter(x => x.patientId === p!.id)" :key="d.id" class="hint row">Mentetlen diktálási piszkozat ({{ draftDaysLeft(d) }} napig marad meg) <div class="spacer" /><button class="btn sm" @click="d.appointmentId ? tx.startFromAppointment(d.appointmentId) : tx.startNew(p!.id); navigateTo('/kezeles')">Folytatás</button></div>
       <div v-for="a in upcoming" :key="a.id" class="rec" style="cursor:pointer" @click="ui.open(AppointmentModal, { id: a.id })">
         <div class="row">
-          <b>{{ fmtDate(a.date) }} {{ a.start }}</b><span>{{ doctorName(db, a.doctorId) }}</span><span class="badge b-blue">előjegyzett</span>
+          <b>{{ fmtDate(a.date) }} {{ a.start }}</b><span>{{ doctorName(db, a.doctorId) }}</span>
           <span v-if="a.cancelSignal" class="badge b-red">lemondást jelzett</span>
-          <div class="spacer" /><span class="muted small">becsült díj: {{ fmtFt(apptPrice(db, a)) }}</span>
-          <button class="btn sm" @click.stop="ui.open(BookingModal, { editId: a.id })">Szerkesztés</button>
-          <!-- v2.4 11. pont (B-012): törlés a szerkesztés mellett (a teljes időpontot törli; az egyes tételek törlése a szerkesztő ablakban, tételenként) -->
-          <button class="btn sm danger" data-test="sor-torles" @click.stop="ui.open(ApptRemoveModal, { id: a.id, kind: 'delete' })">Törlés</button>
-          <button class="btn sm go" @click.stop="startFrom({ apptId: a.id })">Kezelés indítása</button>
+          <div class="spacer" /><span class="muted small" title="becsült díj">{{ fmtFt(apptPrice(db, a)) }}</span>
+          <!-- v2.12b 3. pont D5: ✎ és 🗑 ikon, egy „Indítás” gomb (v2.4 11. pont: a törlés a teljes időpontot törli) -->
+          <button class="btn sm ghost ic-btn" title="Szerkesztés" @click.stop="ui.open(BookingModal, { editId: a.id })">✎</button>
+          <button class="btn sm ghost ic-btn" title="Törlés" data-test="sor-torles" @click.stop="ui.open(ApptRemoveModal, { id: a.id, kind: 'delete' })">🗑</button>
+          <button class="btn sm go" title="Kezelés indítása" @click.stop="startFrom({ apptId: a.id })">Indítás</button>
         </div>
         <div class="small" style="margin-top:4px">{{ plannedLine(a) }}</div>
         <div v-for="i in (a.items || []).filter(x => x.suggestionId)" :key="i.suggestionId" class="small muted">↳ {{ tname(i.typeId) }}{{ i.tooth ? ' · ' + i.tooth : '' }}: {{ db.suggestions.find(x => x.id === i.suggestionId) ? sugSourceText(db, db.suggestions.find(x => x.id === i.suggestionId)!) : '' }}</div>
@@ -212,16 +242,16 @@ const statusSummary = (teeth: Record<string, string[]>) => {
           <b>{{ tname(g.typeId) }}{{ g.tooth ? ' · ' + g.tooth + '-es fog' : '' }}</b><span class="badge" :class="URGENCY[g.urgency].cls">{{ URGENCY[g.urgency].label }}</span>
           <span class="badge" :class="SUG_STATUS[g.status].cls">{{ SUG_STATUS[g.status].label }}</span>
           <span v-if="g.due" class="small" :style="isOverdue(g) ? 'color:var(--red);font-weight:700' : ''">határidő: {{ fmtDate(g.due) }}</span>
-          <div class="spacer" /><span class="muted small">becsült díj: {{ fmtFt(sugFee(db, g)) }}</span>
+          <div class="spacer" /><span class="muted small" title="becsült díj">{{ fmtFt(sugFee(db, g)) }}</span>
           <button class="btn sm go" @click.stop="ui.open(BookingModal, { suggestionIds: [g.id] })">Időpont</button>
-          <button class="btn sm" @click.stop="startFrom({ sugId: g.id })">Kezelés indítása</button>
+          <button class="btn sm" title="Kezelés indítása" @click.stop="startFrom({ sugId: g.id })">Indítás</button>
         </div>
-        <div class="small muted" style="margin-top:2px">javasolt kezelés – még nincs időpont · {{ sugSourceText(db, g) }}{{ g.note ? ' · ' + g.note : '' }}</div>
+        <div class="small muted" style="margin-top:2px" :title="'javasolt kezelés – még nincs időpont · ' + sugSourceText(db, g)">{{ g.note || '' }}</div>
       </div>
       <div v-if="ratio.total > 1" class="small" style="margin:4px 0 8px"><span class="badge b-blue">{{ ratio.total }} javasolt tételből {{ ratio.scheduled }} ütemezve</span><span v-if="ratio.open.length" class="muted"> · {{ ratio.open.length }} még egyeztetendő</span></div>
       <div class="row" style="margin:4px 0 8px"><button v-if="pending.length" class="btn sm" @click="ui.open(InformModal, { patientId: p.id })">Egyeztetést kérő üzenet</button><button v-if="upcoming.some(a => a.items?.some(i => i.suggestionId))" class="btn sm" @click="ui.open(InformModal, { patientId: p.id, apptIds: upcoming.filter(a => a.items?.some(i => i.suggestionId)).map(a => a.id) })">Tájékoztató az időpont(ok)ról</button></div>
-      <p v-if="!upcoming.length && !pending.length" class="muted small" style="margin-top:0">Nincs előjegyzett vagy javasolt kezelés.</p>
-      <div v-if="pending.length" class="small muted" style="margin:0 0 8px">Javasolt, még be nem ütemezett kezelések becsült díja összesen: <b>{{ fmtFt(sugTotal(db, pending)) }}</b></div>
+      <p v-if="!upcoming.length && !pending.length" class="muted small" style="margin-top:0">–</p>
+      <div v-if="pending.length > 1" class="small muted" style="margin:0 0 8px" title="Javasolt, még be nem ütemezett kezelések becsült díja összesen">Σ <b>{{ fmtFt(sugTotal(db, pending)) }}</b></div>
       <template v-if="deleted.length">
         <h3 style="margin-top:16px">Törölt, lemondott és összevont időpontok</h3>
         <div v-for="d in deleted" :key="d.id" class="rec" style="opacity:.9">
@@ -240,41 +270,45 @@ const statusSummary = (teeth: Record<string, string[]>) => {
       <template v-if="byDay.length">
         <div v-for="g in byDay" :key="g.d" class="day-grp">
           <div class="dh">{{ fmtLong(g.d) }} <span class="muted small" style="font-weight:500">{{ g.list.length }} kezelés</span><div class="spacer" />
-            <button v-if="g.list.some(r => r.fee)" class="btn sm" :class="{ pri: !office.invoiceFor(p.id, g.d) }" @click="ui.open(InvoiceModal, { patientId: p.id, date: g.d })">{{ office.invoiceFor(p.id, g.d) ? '🧾 ' + office.invoiceFor(p.id, g.d)!.no : '🧾 Számla előkészítése' }}</button>
-            <button class="btn sm" @click="pdf.download(p.id, g.d)"><AppIcon name="download" :size="14" />PDF ügyfélkarton</button></div>
+            <button v-if="g.list.some(r => r.fee)" class="btn sm ic-btn" :class="{ pri: !office.invoiceFor(p.id, g.d) }" :title="office.invoiceFor(p.id, g.d) ? 'Számla: ' + office.invoiceFor(p.id, g.d)!.no : 'Számla előkészítése'" data-test="szamla-ikon" @click="ui.open(InvoiceModal, { patientId: p.id, date: g.d })">🧾<template v-if="office.invoiceFor(p.id, g.d)"> {{ office.invoiceFor(p.id, g.d)!.no }}</template></button>
+            <button class="btn sm ic-btn" title="PDF ügyfélkarton" data-test="pdf-ikon" @click="pdf.download(p.id, g.d)"><AppIcon name="download" :size="14" />PDF</button></div>
           <div v-for="r in g.list" :key="r.id" class="rec">
             <div class="row">
               <b>{{ r.time }}</b><span>{{ doctorName(db, r.doctorId) }}</span>
               <span class="badge b-gray">{{ typeNames(db, r.typeIds) || 'kezelés' }}</span>
               <span v-for="t in r.teeth" :key="t" class="tchip">{{ teethStr([t], r.surfaces) }}</span>
-              <span v-if="r.extended" class="badge b-yellow" :title="r.planned ? 'Tervezett: ' + teethStr(r.planned.teeth, r.planned.surfaces) : ''">kezelés közben bővítve</span>
+              <span v-if="r.extended" class="badge b-yellow" :title="'kezelés közben bővítve' + (r.planned ? ' · tervezett: ' + teethStr(r.planned.teeth, r.planned.surfaces) : '')">＋</span>
               <div class="spacer" />
               <span v-if="r.fee" class="muted small">{{ fmtFt(r.fee) }}</span>
-              <button class="btn sm" @click="edit(r.id)">Szerkesztés</button>
+              <button class="btn sm ghost ic-btn" title="Szerkesztés" @click="edit(r.id)">✎</button>
             </div>
             <div v-if="r.items?.length" class="small" style="margin-top:6px">
               <span v-for="i in r.items" :key="i.id" class="tchip" :style="i.state === 'postponed' ? 'opacity:.55;text-decoration:line-through' : ''" :title="i.state === 'postponed' ? 'elhalasztva' : ''">
-                {{ i.tooth ? i.tooth + ': ' : '' }}{{ tname(i.typeId) }}<template v-if="ORIGIN_B[i.origin]![0]"> · {{ ORIGIN_B[i.origin]![0] }}</template><template v-if="i.fee && i.state === 'done'"> · {{ fmtFt(i.fee) }}</template>
+                {{ i.tooth ? i.tooth + ': ' : '' }}{{ tname(i.typeId) }}<template v-if="i.fee && i.state === 'done'"> · {{ fmtFt(i.fee) }}</template>
               </span>
             </div>
-            <div class="mats th-anyag" style="margin-top:4px">Felhasznált anyagok: {{ r.materials.length ? r.materials.map(m => `${db.items.find(i => i.id === m.item)?.name || '?'} ${m.qty} ${db.items.find(i => i.id === m.item)?.unit || ''}`).join(' · ') : '–' }}</div>
-            <div v-if="sugsOfRecord(db, r.id).length" class="sumbox" style="margin-top:8px">
-              <div class="small" style="font-weight:700;color:var(--orange)">Ezen az alkalmon javasolt további kezelések</div>
-              <div v-for="x in sugsOfRecord(db, r.id)" :key="x.s.id" class="small" style="padding:2px 0">• <b>{{ tname(x.s.typeId) }}</b>{{ x.s.tooth ? ' · ' + x.s.tooth : '' }}{{ (x.s.confirms || []).some(c => c.recordId === r.id) ? ' (újra megerősítve)' : '' }} – <span class="muted">{{ x.where }}</span> <a style="cursor:pointer" @click="ui.open(SuggestionModal, { id: x.s.id })">megnyitás</a></div>
+            <div v-if="sugsOfRecord(db, r.id).length" class="small" style="margin-top:4px;color:var(--orange)" :title="sugsOfRecord(db, r.id).map(x => tname(x.s.typeId) + (x.s.tooth ? ' · ' + x.s.tooth : '') + ' – ' + x.where).join('\n')">↳ <a v-for="x in sugsOfRecord(db, r.id)" :key="x.s.id" style="cursor:pointer;margin-right:8px" @click="ui.open(SuggestionModal, { id: x.s.id })">{{ tname(x.s.typeId) }}{{ x.s.tooth ? ' · ' + x.s.tooth : '' }}</a></div>
+            <div v-for="(n, k) in (r.notDone || [])" :key="'nd' + k" class="small" style="color:#a1241a">Nem történt meg: {{ tname(n.typeId) }}{{ n.tooth ? ' (' + n.tooth + ')' : '' }}{{ n.note ? ' – ' + n.note : '' }}</div>
+            <div v-if="r.summary?.text" class="small" style="white-space:pre-line;background:#f6f9fb;border-radius:8px;padding:6px 10px;margin:4px 0" data-test="kezelesi-osszefoglalo-karton">{{ r.summary.text }}</div>
+            <p v-else-if="r.text">{{ r.text }}</p>
+            <!-- v2.12b 3. pont D7: állapotok ikonsorban (rámutatásra szöveg); csak a teendőt igénylő kiemelve -->
+            <div class="row small rec-ic" style="margin:6px 0 2px;gap:6px" data-test="allapot-ikonsor">
+              <button class="badge as-btn" :class="r.eeszt?.status === 'sent' ? 'b-gray' : 'b-yellow'" :title="r.eeszt?.status === 'sent' ? 'EESZT: beküldve' : 'EESZT: beküldésre vár'" @click="ui.open(EesztModal, { recordId: r.id })">EESZT {{ r.eeszt?.status === 'sent' ? '✓' : '⏳' }}</button>
+              <NuxtLink v-if="infoState(r) !== 'none'" class="badge" :class="infoState(r) === 'pending' ? 'b-yellow' : 'b-gray'" to="/emlekeztetok?tab=info" :title="infoState(r) === 'pending' ? 'Tájékoztató: az orvos jóváhagyására vár (Teendők)' : infoState(r) === 'sent' ? 'Tájékoztató kiküldve' + (r.patientInfo?.sentAt ? ': ' + fmtDate(r.patientInfo.sentAt.slice(0, 10)) : '') : 'Tájékoztató: ' + INFO_ARCH_TEXT[infoState(r)]">✉ {{ infoState(r) === 'pending' ? '⏳' : '✓' }}</NuxtLink>
+              <button v-else class="badge as-btn" :class="r.patientInfo?.status === 'sent' ? 'b-gray' : 'b-yellow'" :title="r.patientInfo?.status === 'sent' ? INFO.sent![0] : 'Páciensnek küldés' + (r.patientInfo ? ' · ' + INFO[r.patientInfo.status]![0] : '')" data-test="paciensnek-kuldes" @click="ui.open(PatientInfoModal, { recordId: r.id })">✉ {{ r.patientInfo?.status === 'sent' ? '✓' : '⏳' }}</button>
+              <span v-if="r.sterBatch" class="badge b-gray" :title="'Sterilizálási tétel: ' + r.sterBatch">♨</span>
+              <button v-if="needsConsent(r)" class="badge as-btn b-red" title="Nyilatkozat aláíratása" @click="ui.open(ConsentModal, { patientId: p.id, recordId: r.id, typeIds: r.typeIds, teeth: r.teeth, doctorId: r.doctorId })">✍ ⚠</button>
+              <span v-else-if="db.consents.some(c => c.recordId === r.id)" class="badge b-gray" title="Nyilatkozat aláírva">✍ ✓</span>
             </div>
-            <div v-if="r.planned?.teeth.length" class="small muted" style="margin-top:4px">Tervezett: {{ teethStr(r.planned.teeth, r.planned.surfaces) }} · kezelt: {{ teethStr(r.teeth, r.surfaces) }}</div>
-            <div v-for="(n, k) in (r.notDone || [])" :key="'nd' + k" class="small" style="color:#a1241a">Nem történt meg: {{ tname(n.typeId) }}{{ n.tooth ? ' (' + n.tooth + ')' : '' }}{{ n.note ? ' – ' + n.note : '' }} → következő lépés</div>
-            <p>{{ r.text || '(nincs leírás)' }}</p>
-            <div v-if="r.summary?.text" class="small" style="white-space:pre-line;background:#f6f9fb;border-radius:8px;padding:6px 10px;margin:4px 0" data-test="kezelesi-osszefoglalo-karton"><b>Kezelési összefoglaló</b>\n{{ r.summary.text }}</div>
-            <div class="row small" style="margin:6px 0 2px;gap:6px">
-              <button class="badge as-btn" :class="r.eeszt?.status === 'sent' ? 'b-green' : 'b-yellow'" @click="ui.open(EesztModal, { recordId: r.id })">EESZT: {{ r.eeszt?.status === 'sent' ? 'beküldve' : 'beküldésre vár' }}</button>
-              <NuxtLink v-if="infoState(r) !== 'none'" class="badge" :class="infoState(r) === 'sent' ? 'b-blue' : infoState(r) === 'pending' ? 'b-yellow' : 'b-gray'" to="/emlekeztetok?tab=info" :title="'A tájékoztató jóváhagyása a Teendők között'">{{ infoState(r) === 'pending' ? '✉ Páciensnek küldés · az orvos jóváhagyására vár (Teendők)' : infoState(r) === 'sent' ? 'tájékoztató kiküldve (e-mail)' + (r.patientInfo?.sentAt ? ': ' + fmtDate(r.patientInfo.sentAt.slice(0, 10)) : '') : 'tájékoztató: ' + INFO_ARCH_TEXT[infoState(r)] }}</NuxtLink>
-              <button v-else class="badge as-btn" :class="INFO[r.patientInfo?.status || 'draft']![1]" data-test="paciensnek-kuldes" @click="ui.open(PatientInfoModal, { recordId: r.id })">{{ r.patientInfo?.status === 'sent' ? INFO.sent![0] : '✉ Páciensnek küldés' + (r.patientInfo ? ' · ' + INFO[r.patientInfo.status]![0].replace('tájékoztató: ', '') : '') }}</button>
-              <span v-if="r.sterBatch" class="badge b-gray" title="Sterilizálási tétel">♨ {{ r.sterBatch }}</span>
-              <button v-if="!db.consents.some(c => c.recordId === r.id) && r.typeIds.some(t => ['tomes', 'gyoker', 'huzas', 'korona', 'implant'].includes(t))" class="badge as-btn b-gray" @click="ui.open(ConsentModal, { patientId: p.id, recordId: r.id, typeIds: r.typeIds, teeth: r.teeth, doctorId: r.doctorId })">✍ nyilatkozat aláíratása</button>
-              <span v-if="r.materials.some(m => m.cost)" class="muted">anyagköltség: {{ fmtFt(r.materials.reduce((s, m) => s + (m.cost || 0), 0)) }}</span>
-            </div>
-            <div v-if="lotsLine(r)" class="small muted">LOT: {{ lotsLine(r) }}</div>
+            <!-- v2.12b 3. pont D6: anyagok, LOT, anyagköltség és a nyers diktálás összecsukva -->
+            <details v-if="r.materials.length || lotsLine(r) || (r.summary?.text && r.text) || r.planned?.teeth.length" class="rec-more">
+              <summary class="small muted" title="Anyagok, LOT, anyagköltség, diktálás">…</summary>
+              <div class="mats th-anyag" style="margin-top:4px">{{ matsLine(r) || '–' }}</div>
+              <div v-if="lotsLine(r)" class="small muted">LOT: {{ lotsLine(r) }}</div>
+              <div v-if="r.materials.some(m => m.cost)" class="small muted">anyagköltség: {{ fmtFt(r.materials.reduce((s, m) => s + (m.cost || 0), 0)) }}</div>
+              <div v-if="r.planned?.teeth.length" class="small muted">Tervezett: {{ teethStr(r.planned.teeth, r.planned.surfaces) }} · kezelt: {{ teethStr(r.teeth, r.surfaces) }}</div>
+              <p v-if="r.summary?.text && r.text" class="small" style="margin:4px 0">{{ r.text }}</p>
+            </details>
             <div v-for="(m, k) in (r.reviewMarks || [])" :key="'rv' + k" class="small" style="color:#8a5a00" data-test="atnezendo">⚑ {{ m }}</div>
             <div v-if="r.editLog?.length" class="small muted">Utólag módosítva: {{ r.editLog.map(e => e.at + (e.by ? ' · ' + e.by : '')).join('; ') }}</div>
             <div v-if="attsOf(r.id).length" class="att-list">
@@ -293,4 +327,8 @@ const statusSummary = (teeth: Record<string, string[]>) => {
 @media (max-width: 1000px) { .cardgrid { grid-template-columns: 1fr !important } }
 .cardgrid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px }
 .as-btn { border: 0; cursor: pointer; font-family: inherit; line-height: 1.4 }
+.ic-btn { min-width: 34px; justify-content: center }
+.rec-more > summary { cursor: pointer; list-style: none; display: inline-block; padding: 0 6px; border-radius: 6px }
+.rec-more > summary:hover { background: #eef1f4 }
+.sum-info { cursor: help; font-size: 15px }
 </style>

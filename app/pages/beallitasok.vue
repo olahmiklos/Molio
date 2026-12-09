@@ -95,7 +95,7 @@ async function resetDemo() {
 
     <!-- v2.4 1. pont: a bemutató-tájékoztató felirat csak a Diktálás lapon jelenik meg (a betanítás és a súgó képernyőkről kikerült) -->
     <!-- v2.4 22. pont: a Súgó és kézikönyv a fejléc helyett innen, egy sorból érhető el -->
-    <NuxtLink to="/sugo" class="card row" style="text-decoration:none;color:inherit;padding:10px 14px;margin-bottom:12px" data-test="sugo-sor"><b>? Súgó és kézikönyv</b><span class="small muted">a program használata, letölthető kézikönyv (PDF)</span><div class="spacer" /><span>→</span></NuxtLink>
+    <NuxtLink to="/sugo" class="card row" style="text-decoration:none;color:inherit;padding:10px 14px;margin-bottom:12px" data-test="sugo-sor"><b>? Súgó és kézikönyv</b><div class="spacer" /><span>→</span></NuxtLink>
 
     <!-- klinika -->
     <template v-if="tab === 'clinic'">
@@ -112,13 +112,13 @@ async function resetDemo() {
           <div class="field"><label class="f">Ráhagyás a megjelölt pácienseknél</label><select v-model.number="st.patientBuffer" class="inp" @change="saved"><option :value="30">30 perc</option><option :value="60">60 perc</option></select></div>
           <div class="field"><label class="f">Szervezet</label><input class="inp" :value="`${db.company.name} · ${db.sites[0]?.name} · ${(db.rooms.find(r => r.active !== false) || db.rooms[0])?.name}`" disabled></div>
         </div>
-        <p class="small muted" style="margin:0">A cím és a telefonszám az értesítő üzenetek sablonjaiban szerepel. A demó egy céget és egy telephelyet kezel; a több telephely a későbbi verzió része (az adatmodell már előkészített).</p>
+        <InfoTip>A cím és a telefonszám az értesítő üzenetek sablonjaiban szerepel. A demó egy céget és egy telephelyet kezel; a több telephely a későbbi verzió része (az adatmodell már előkészített).</InfoTip>
       </div>
       <ClinicSchedule />
       <SumSettings />
       <div class="card">
         <h2>Demó adatai</h2>
-        <p class="muted" style="margin-top:0">A mintaadatok {{ fmtDate(db.seededAt) }}-án készültek ehhez a böngészőhöz. Az adatok csak ezen az eszközön és ebben a böngészőben tárolódnak.</p>
+        <InfoTip>A mintaadatok {{ fmtDate(db.seededAt) }}-án készültek ehhez a böngészőhöz. Az adatok csak ezen az eszközön és ebben a böngészőben tárolódnak.</InfoTip>
         <div class="row"><button class="btn danger" @click="resetDemo">Visszaállítás alaphelyzetbe</button><NuxtLink to="/nevjegy" class="btn">Névjegy és verzió</NuxtLink><NuxtLink to="/sugo" class="btn">Kézikönyv (PDF)</NuxtLink><span class="small muted">Molio {{ APP_VERSION }} · {{ SPEC.title }}</span></div>
       </div>
       <div class="card">
@@ -131,7 +131,7 @@ async function resetDemo() {
     <template v-else-if="tab === 'notify'">
       <div class="card">
         <h2>Alapértelmezett emlékeztető</h2>
-        <p class="muted" style="margin-top:0">Új páciensnél ez a kiinduló beállítás; a recepciós a foglaláskor megkérdezi a pácienst, és átállíthatja. A páciens választását a program megjegyzi.</p>
+        <InfoTip>Új páciensnél ez a kiinduló beállítás; a recepciós a foglaláskor megkérdezi a pácienst, és átállíthatja. A páciens választását a program megjegyzi.</InfoTip>
         <div class="row">
           <label class="chip" :class="{ on: st.notify.sms }" @click.prevent="st.notify.sms = !st.notify.sms; saved()">📱 SMS</label>
           <label class="chip" :class="{ on: st.notify.email }" @click.prevent="st.notify.email = !st.notify.email; saved()">✉ E-mail</label>
@@ -140,7 +140,7 @@ async function resetDemo() {
       </div>
       <div class="card">
         <h2>Üzenetsablonok</h2>
-        <div class="hint">Behelyettesíthető mezők: {név} {dátum} {idő} {orvos} {kezelés} {klinika} {cím} {telefon}</div>
+        <InfoTip>Behelyettesíthető mezők: {név} {dátum} {idő} {orvos} {kezelés} {klinika} {cím} {telefon}</InfoTip>
         <div class="grid2">
           <div>
             <div class="field"><label class="f">SMS szövege <span class="n">({{ fillTpl(db, st.notify.smsTpl, sample).length }} karakter a mintával)</span></label><textarea v-model.lazy="st.notify.smsTpl" class="inp" rows="4" @change="saved" /></div>
@@ -157,7 +157,7 @@ async function resetDemo() {
       </div>
       <div class="card">
         <div class="row"><h2 style="margin:0">Kontroll-felülvizsgálati üzenetsablonok</h2><div class="spacer" /><button class="btn sm" @click="addRecallTpl">+ Új sablon</button><button class="btn sm" @click="resetRecallTpl">Alapértékek</button></div>
-        <div class="hint">Mezők: {név} {mennyi ideje} {kezelés dátuma} {kezelés} {felülvizsgálat} {telefon} {klinika}. A küldéskor sablon választható és a szöveg javítható. (Admin beállítás.)</div>
+        <InfoTip>Mezők: {név} {mennyi ideje} {kezelés dátuma} {kezelés} {felülvizsgálat} {telefon} {klinika}. A küldéskor sablon választható és a szöveg javítható. (Admin beállítás.)</InfoTip>
         <div v-for="tp in st.recallTemplates" :key="tp.id" class="field" style="border-top:1px solid #eef1f3;padding-top:8px">
           <div class="row"><input v-model.lazy="tp.name" class="inp" style="max-width:300px;font-weight:700" @change="saved"><div class="spacer" /><button class="btn sm danger" @click="delRecallTpl(tp.id)">Törlés</button></div>
           <textarea v-model.lazy="tp.text" class="inp" rows="3" style="margin-top:6px" @change="saved" />
@@ -168,7 +168,15 @@ async function resetDemo() {
 
     <!-- kódtáblák és szinonimák (v2.1 5. pont; v2.3 2–5., 10., 13., 15. pont) -->
     <template v-else-if="tab === 'codes'"><CodesPanel /><ConflictList /></template>
-    <template v-else-if="tab === 'dict'"><DictSettings /></template>
+    <template v-else-if="tab === 'dict'">
+      <!-- v2.12b 2. pont 0.: a parodontális státusz nem kötelező funkció – kikapcsolva a mód nem jelenik meg -->
+      <div class="card row" data-test="paro-beallitas">
+        <b>Parodontális státusz</b><InfoTip>Külön diktálási mód a Kezelés képernyőn („Paro-státusz” gomb vagy a „parodontális státusz” parancs): tasakmélység hat ponton, vérzés, mozgathatóság. Kikapcsolva a mód és a karton parodontális kártyája nem jelenik meg.</InfoTip>
+        <div class="spacer" />
+        <label class="switch" :class="{ on: st.perioEnabled !== false }" @click.prevent="st.perioEnabled = st.perioEnabled === false; saved()"><i />{{ st.perioEnabled !== false ? 'be' : 'ki' }}</label>
+      </div>
+      <DictSettings />
+    </template>
     <template v-else-if="tab === 'train'"><DictTrain /></template>
     <template v-else-if="tab === 'lab' && DictLab"><component :is="DictLab" /></template>
 
@@ -182,7 +190,7 @@ async function resetDemo() {
           <button class="btn" @click="addType">+ Új kezeléstípus</button>
           <button v-if="t" class="btn danger" @click="delType(t.id)">Törlés</button>
         </div>
-        <div class="hint"><b>Alkalmanként</b>: egyszer kerül a javaslatba (pl. kesztyű). <b>Foganként</b>: a kezelt fogak számával szorzódik. <b>Felszínenként</b>: a kezelt felszínek számával szorzódik (pl. kompozit, bond).</div>
+        <InfoTip><b>Alkalmanként</b>: egyszer kerül a javaslatba (pl. kesztyű). <b>Foganként</b>: a kezelt fogak számával szorzódik. <b>Felszínenként</b>: a kezelt felszínek számával szorzódik (pl. kompozit, bond).</InfoTip>
         <div v-if="t" class="pkg-card" :style="`border-left-color:${t.color}`">
           <div class="grid3">
             <div class="field"><label class="f">Kezelés neve</label><input v-model.lazy="t.name" class="inp" @change="saved"></div>
@@ -236,29 +244,29 @@ async function resetDemo() {
     <template v-else-if="tab === 'integr'">
       <div class="card">
         <div class="row"><h2 style="margin:0">EESZT – Elektronikus Egészségügyi Szolgáltatási Tér</h2><span class="badge b-yellow">demó: szimulált</span></div>
-        <p style="line-height:1.6">A végleges rendszerben a kezelés jóváhagyásakor a Molio automatikusan beküldi az ellátási eseményt és az ambuláns lapot, így az orvosnak és az asszisztensnek nem kell külön felületen rögzítenie. A kartonban kezelésenként látszik az állapot (beküldésre vár / beküldve).</p>
-        <p class="small muted" style="margin:0">Éles bekötéshez szükséges: EESZT-csatlakozási engedély és tanúsítás, intézményi azonosító, orvosi pecsétszámok, a szerveroldali tanúsítványkezelés. Most beküldésre vár: <b>{{ db.records.filter(r => r.eeszt?.status === 'pending').length }}</b> kezelés.</p>
+        <InfoTip>A végleges rendszerben a kezelés jóváhagyásakor a Molio automatikusan beküldi az ellátási eseményt és az ambuláns lapot, így az orvosnak és az asszisztensnek nem kell külön felületen rögzítenie. A kartonban kezelésenként látszik az állapot (beküldésre vár / beküldve).</InfoTip>
+        <InfoTip>Éles bekötéshez szükséges: EESZT-csatlakozási engedély és tanúsítás, intézményi azonosító, orvosi pecsétszámok, a szerveroldali tanúsítványkezelés. Most beküldésre vár: <b>{{ db.records.filter(r => r.eeszt?.status === 'pending').length }}</b> kezelés.</InfoTip>
       </div>
       <div class="card">
         <div class="row"><h2 style="margin:0">Számlázó program</h2><span class="badge b-yellow">demó: szimulált</span></div>
-        <p style="line-height:1.6">A Molio a nap kezeléseiből összeállítja a számla tételeit (kezelés, fog, díj), a fizetési módot és – egészségpénztári fizetésnél – a pénztárat. A számlát a csatolt számlázó program (pl. Számlázz.hu vagy Billingo) állítja ki és jelenti a NAV Online Számla rendszerébe; a Molio nem saját számlázó.</p>
+        <InfoTip>A Molio a nap kezeléseiből összeállítja a számla tételeit (kezelés, fog, díj), a fizetési módot és – egészségpénztári fizetésnél – a pénztárat. A számlát a csatolt számlázó program (pl. Számlázz.hu vagy Billingo) állítja ki és jelenti a NAV Online Számla rendszerébe; a Molio nem saját számlázó.</InfoTip>
         <div class="grid3">
           <div class="field"><label class="f">Számlázó</label><select class="inp" disabled><option>Számlázz.hu (a végleges verzióban választható)</option></select></div>
           <div class="field"><label class="f">API-kulcs</label><input class="inp" disabled placeholder="a végleges verzióban adható meg"></div>
           <div class="field"><label class="f">Áfa</label><input class="inp" disabled value="könyvelővel egyeztetve állítandó be"></div>
         </div>
-        <p class="small muted" style="margin:0">Demóban kiállított (szimulált) számlák: <b>{{ db.invoices.length }}</b>.</p>
+        <InfoTip>Demóban kiállított (szimulált) számlák: <b>{{ db.invoices.length }}</b>.</InfoTip>
       </div>
       <div class="card">
         <div class="row"><h2 style="margin:0">Mesterséges intelligencia</h2><span class="badge b-gray">későbbi verzió</span></div>
-        <p style="line-height:1.6;margin-bottom:0">A páciens-tájékoztató a demóban sablon alapján készül. A végleges verzióban az AI írja a diktálásból, de a küldés előtt az orvos jóváhagyása ott is kötelező. Az orvos a saját Anthropic API-kulcsát a beállításokban adja meg.</p>
+        <InfoTip>A páciens-tájékoztató a demóban sablon alapján készül. A végleges verzióban az AI írja a diktálásból, de a küldés előtt az orvos jóváhagyása ott is kötelező. Az orvos a saját Anthropic API-kulcsát a beállításokban adja meg.</InfoTip>
       </div>
     </template>
 
     <!-- anyag-törzsadatok -->
     <template v-else>
       <div class="row" style="margin-bottom:16px;align-items:stretch">
-        <div class="hint" style="margin:0;flex:1">Anyagonként a beszállító, a beszerzési idő, az átlagár (bevételezéskor számolódik), a célkészlet és a diktáláshoz tartozó kulcsszavak. A mintában szereplő beszállítók kitaláltak, az árak becsült, tájékoztató értékek. <b>Teljes készletérték: {{ fmtFt(inv.stockValue) }}</b></div>
+        <InfoTip>Anyagonként a beszállító, a beszerzési idő, az átlagár (bevételezéskor számolódik), a célkészlet és a diktáláshoz tartozó kulcsszavak. A mintában szereplő beszállítók kitaláltak, az árak becsült, tájékoztató értékek. <b>Teljes készletérték: {{ fmtFt(inv.stockValue) }}</b></InfoTip>
         <button class="btn pri" @click="ui.open(NewItemModal, {})">+ Új anyag / csoport</button>
       </div>
       <div v-for="g in inv.groups" :key="g" class="card thm th-anyag">

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Gyors betegösszefoglaló (spec 2.2.2) – szabályalapú kivonat, nem AI által írt szöveg
 import { usePatientStore } from '~/stores/patient'
-const props = defineProps<{ patientId: string; limit?: number }>()
+// v2.12b 3. pont D2: „brief” – 3 sor: legutóbbi kezelés, nyitott teendő, következő időpont (a figyelmeztetés a fejlécben, a kezelt fogak a fogtérképen)
+const props = defineProps<{ patientId: string; limit?: number; brief?: boolean }>()
 const patients = usePatientStore()
-const lines = computed(() => { const l = patients.summary(props.patientId); return props.limit ? l.slice(0, props.limit) : l })
+const lines = computed(() => { let l = patients.summary(props.patientId); if (props.brief) l = l.filter(x => ['last', 'todo', 'next'].includes(x.kind)); return props.limit ? l.slice(0, props.limit) : l })
 </script>
 
 <template>
   <ul class="sum">
+    <li v-if="brief && !lines.length" class="muted">–</li>
     <li v-for="(l, i) in lines" :key="i">
       <template v-if="l.kind === 'base'"><b>{{ l.strong }}</b>, {{ l.text }}.</template>
       <template v-else-if="l.kind === 'warn'"><HealthWarning :text="l.text" compact /></template>

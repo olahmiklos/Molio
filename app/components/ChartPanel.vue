@@ -30,6 +30,8 @@ const xrays = computed(() => (props.sessKey ? chart.sessionXrays(props.patientId
 const v = computed(() => chart.viewOf(props.patientId))
 const xrayId = computed(() => (v.value.xrayId && xrays.value.some(x => x.id === v.value.xrayId) ? v.value.xrayId : xrays.value[0]?.id || null))
 const showXray = computed(() => v.value.mode === 'xray' && !!xrayId.value)
+/** v2.12b 3. pont D4 / E4: a jelmagyarázat és a súgósorok egy ⓘ jel mögött (rámutatásra) */
+const legendTip = computed(() => [...legend.map(([, l]) => l), STATUS_STYLE.hianyzik!.label + ' (szaggatott)'].join(' · ') + '\nA fog fölé állva (érintőképernyőn nyomva tartva): előzmények.' + (xrays.value.length ? '' : '\nRöntgenkép feltöltése után egy kattintással átváltható.'))
 const legend = [
   ['#2a8ccc', 'tömés (kezelt felszín)'], ['#8b4fe0', 'gyökérkezelés'], ['#f5b31f', 'korona / hídtag'], ['#13b0a5', 'implantátum'],
   ['#f5891f', 'szuvas'], ['#c08457', 'gyökérmaradvány'], ['#ec2f7b', 'aktuális kezelés'],
@@ -48,15 +50,14 @@ const legend = [
         <option v-for="x in xrays" :key="x.id" :value="x.id">{{ docTypeName(x.type) }} – {{ fmtDate(x.date) }}</option>
       </select>
       <span class="pill">{{ p.dentition === 'primary' ? 'Tejfogazat (20 fog)' : 'Maradó fogazat (32 fog)' }}</span>
-      <span v-if="!xrays.length" class="small muted hide-m">Röntgenkép feltöltése után egy kattintással átváltható.</span>
       <slot name="tools" />
+      <span class="chart-info" :title="legendTip" data-test="fogterkep-info">ⓘ</span>
     </div>
     <div v-if="showXray" class="xchart"><img class="xray-img" :src="files.url(xrayId)" alt="Röntgenkép"></div>
     <ToothChart v-else :dentition="p.dentition" :model="model" :selected="selected" :focus="focus" :current="current" :draft="draft" :flags="flags" :marks="marks" :hl="hl" :ask="ask" :clickable="clickable" @tooth="emit('tooth', $event)" @hover="emit('hover', $event)" />
-    <div class="xlegend">
-      <span v-for="[c, l] in legend" :key="l"><i :style="`background:${c}`" />{{ l }}</span>
-      <span><i style="border:1.5px dashed #9fb1c4;background:transparent" />{{ STATUS_STYLE.hianyzik!.label }}</span>
-      <span class="muted hide-m">· vidd az egeret a fog fölé az előzményekhez</span><span class="muted show-m">· tartsd nyomva a fogat az előzményekhez</span>
-    </div>
   </div>
 </template>
+
+<style scoped>
+.chart-info { margin-left: auto; color: var(--slate); cursor: help; font-size: 15px }
+</style>
