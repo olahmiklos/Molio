@@ -129,9 +129,9 @@ const ratingCls = (r: string) => (r === 'jó' ? 'b-green' : r === 'közepes' ? '
         <li>A mentés automatikus (csak szöveg, hangfelvétel nem); a jóváhagyott javítás a következő diktálástól magától lefut.</li>
       </ol>
       <p class="small" style="margin:6px 0 0"><NuxtLink :to="{ path: '/sugo', query: { fejezet: 'betanitas' } }" data-test="betanitas-sugo-link">A teljes leírás a Súgóban: Diktálás betanítása – lépésről lépésre →</NuxtLink></p>
-      <p class="small muted" style="margin:4px 0 0">Az AI-értelmezés a Diktálás lapon kapcsolható, a betanításhoz nem kell.</p>
+      <InfoTip>Az AI-értelmezés a Diktálás lapon kapcsolható, a betanításhoz nem kell.</InfoTip>
     </details>
-    <div class="small muted" style="margin:0 0 8px" data-test="tanult-eszkoz-betanitas">A tanult javítások ezen az eszközön érvényesek.</div>
+    <InfoTip data-test="tanult-eszkoz-betanitas">A tanult javítások ezen az eszközön érvényesek.</InfoTip>
     <div class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Felolvasandó szöveg</h2><div class="spacer" /><button class="btn sm" @click="reset">Újrakezdés</button></div>
       <DictBar />
@@ -189,7 +189,7 @@ const ratingCls = (r: string) => (r === 'jó' ? 'b-green' : r === 'közepes' ? '
         <div class="small muted" style="margin-top:2px" data-test="javaslat-kerdes">Előfordulhat, hogy a hallott szót („{{ w.heard }}”) valóban azt akartad mondani? <b>Nem</b> → Jóváhagyom; <b>igen vagy bizonytalan</b> → Nem.</div>
       </div>
       <p v-if="finished && !shown.length && valid.length" style="margin:8px 0 0"><b>Minden jól ment, nincs teendő.</b></p>
-      <p class="small muted" style="margin:8px 0 0">Az eredmény magától mentődik (csak szöveg, hangfelvétel nem).</p>
+      <InfoTip>Az eredmény magától mentődik (csak szöveg, hangfelvétel nem).</InfoTip>
     </div>
 
     <div class="card">

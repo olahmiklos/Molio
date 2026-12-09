@@ -57,11 +57,8 @@ const measured = computed(() => [
 
 <template>
   <div>
-    <div class="hint">
-      A fogak, felszínek, állapotok, kezelések és anyagok <b>kódtáblákban</b> vannak (éles rendszerben PostgreSQL-táblák: verziószám {{ codes.version }}, {{ codes.date }}), a diktálás értelmezése ezekre, a <b>szinonimatáblára</b> és a <b>diktálási alapszótárra</b> épül.
-      A fogazati státusz felismerési szótára a <b>Fogállapotok</b> kódtábla mellett, külön fülön található.
-    </div>
     <div class="seg scroll-x" style="max-width:100%;margin-bottom:12px">
+      <InfoTip>A fogak, felszínek, állapotok, kezelések és anyagok <b>kódtáblákban</b> vannak (éles rendszerben PostgreSQL-táblák: verziószám {{ codes.version }}, {{ codes.date }}), a diktálás értelmezése ezekre, a <b>szinonimatáblára</b> és a <b>diktálási alapszótárra</b> épül. A fogazati státusz felismerési szótára a <b>Fogállapotok</b> kódtábla mellett, külön fülön található.</InfoTip>
       <button v-for="[k, l] in SUBS" :key="k" :class="{ on: sub === k }" :data-sub="k" @click="sub = k">{{ l }}</button>
     </div>
 
@@ -88,7 +85,7 @@ const measured = computed(() => [
 
     <div v-else-if="sub === 'status'" class="card">
       <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Fogazati státusz – felismerési szótár</h2><div class="spacer" /><button class="btn sm" @click="addStatusDef">+ Új állapot</button></div>
-      <p class="muted small" style="margin-top:0">A Fogállapotok kódtábla szótára: a státuszfelvétel üzemmódban és a diktálásból felismert fogállapot-változásnál ezek alapján ismeri fel a program a fog állapotát. A * végű szó minden ragozott alakra illik.</p>
+      <InfoTip>A Fogállapotok kódtábla szótára: a státuszfelvétel üzemmódban és a diktálásból felismert fogállapot-változásnál ezek alapján ismeri fel a program a fog állapotát. A * végű szó minden ragozott alakra illik.</InfoTip>
       <div class="scroll-x"><table class="t">
         <thead><tr><th>Állapot</th><th>Kulcsszavak</th></tr></thead>
         <tbody><tr v-for="d in st.statusDict" :key="d.id">
@@ -100,7 +97,7 @@ const measured = computed(() => [
 
     <div v-else-if="sub === 'base'" class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Diktálási alapszótár</h2><span class="badge b-gray">{{ BASE_VERSION.version }} · {{ BASE_ROWS.length }} sor · {{ BASE_VERSION.date }}</span></div>
-      <p class="muted small" style="margin-top:0">Szleng / köznyelvi kifejezés → hivatalos elnevezés. Forrás: Molio_alapszotar_diktalas (Drive: 03_Adatbazis). A demóban mind a {{ BASE_VERSION.rows }} sor működik, ellenőrzés nélkül; a hiányzó vagy hibás elemeket a tesztelés tapasztalatai alapján a táblázatban javítjuk.</p>
+      <InfoTip>Szleng / köznyelvi kifejezés → hivatalos elnevezés. Forrás: Molio_alapszotar_diktalas (Drive: 03_Adatbazis). A demóban mind a {{ BASE_VERSION.rows }} sor működik, ellenőrzés nélkül; a hiányzó vagy hibás elemeket a tesztelés tapasztalatai alapján a táblázatban javítjuk.</InfoTip>
       <div class="row" style="margin-bottom:8px"><input v-model="bq" class="inp" style="max-width:260px" placeholder="Keresés…"><select v-model="bcat" class="inp auto"><option value="">minden kategória</option><option v-for="c in cats" :key="c" :value="c">{{ c }}</option></select><span class="small muted">{{ baseShown.length }} sor</span></div>
       <div class="scroll-x" style="max-height:520px;overflow:auto"><table class="t ss">
         <thead><tr><th>Azonosító</th><th>Kategória</th><th>Elhangzó formák</th><th>Hivatalos elnevezés</th><th>Kód</th><th class="hide-m">Megjegyzés</th><th>Hatás</th></tr></thead>
@@ -111,7 +108,7 @@ const measured = computed(() => [
 
     <div v-else-if="sub === 'personal'" class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Személyes javítások</h2><span class="badge b-gray">{{ dict.s.personal.length }} szabály</span></div>
-      <p class="muted small" style="margin-top:0">Csak ezen az eszközön érvényesek (élesben a felhasználóra); ütközésnél a személyes szabály az erősebb a közös szinonimánál. A „Diktálás betanítása” és a javítási napló javaslataiból jönnek létre, jóváhagyással – de kézzel is felvehetők.</p>
+      <InfoTip>Csak ezen az eszközön érvényesek (élesben a felhasználóra); ütközésnél a személyes szabály az erősebb a közös szinonimánál. A „Diktálás betanítása” és a javítási napló javaslataiból jönnek létre, jóváhagyással – de kézzel is felvehetők.</InfoTip>
       <div class="row" style="margin-bottom:10px"><input v-model="nf" class="inp" style="max-width:240px" placeholder="Ha ezt írja le… (pl. harminc hatos)"><input v-model="nt" class="inp" style="max-width:240px" placeholder="…ezt értse (pl. 36-os)" @keyup.enter="addP"><button class="btn sm pri" @click="addP">+ Hozzáadás</button></div>
       <div class="scroll-x"><table class="t"><thead><tr><th>Felismert alak</th><th>Helyes alak</th><th>Forrás</th><th>Felismerő</th><th>Aktív</th><th /></tr></thead>
         <tbody><tr v-for="r in dict.s.personal" :key="r.id"><td><input v-model.lazy="r.from" class="inp"></td><td><input v-model.lazy="r.to" class="inp"></td><td class="small">{{ r.source }}</td><td class="small">{{ r.recognizer || '–' }}</td>
@@ -121,7 +118,7 @@ const measured = computed(() => [
 
     <div v-else-if="sub === 'hallu'" class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Kitaláció-szűrő</h2><span class="badge b-gray">v{{ HALLU_VERSION.version }} · {{ DEFAULT_HALLU.length + dict.s.extraFilter.length }} mondat</span></div>
-      <p class="muted small" style="margin-top:0">A Whisper csendes vagy zajos részekre néha el nem hangzott mondatot „hall” (pl. köszönetnyilvánítás, feliratozási megjegyzés). Az itt szereplő mondatokat a program eltávolítja a szövegből; a kiszűrt rész a nyers szövegben látszik, és a javítási naplóba kerül.</p>
+      <InfoTip>A Whisper csendes vagy zajos részekre néha el nem hangzott mondatot „hall” (pl. köszönetnyilvánítás, feliratozási megjegyzés). Az itt szereplő mondatokat a program eltávolítja a szövegből; a kiszűrt rész a nyers szövegben látszik, és a javítási naplóba kerül.</InfoTip>
       <div class="row" style="margin-bottom:10px"><input v-model="nh" class="inp" style="max-width:340px" placeholder="Új szűrendő mondat (ékezet nélkül is jó)" @keyup.enter="addH"><button class="btn sm pri" @click="addH">+ Hozzáadás</button></div>
       <div v-for="(h, i) in dict.s.extraFilter" :key="'x' + i" class="row small" style="padding:3px 0"><span>{{ h }}</span><span class="badge b-blue">saját</span><button class="btn sm" @click="dict.s.extraFilter.splice(i, 1)">×</button></div>
       <div class="small muted" style="columns:2 280px;line-height:1.7;margin-top:6px"><div v-for="h in DEFAULT_HALLU" :key="h">{{ h }}</div></div>
@@ -129,7 +126,7 @@ const measured = computed(() => [
 
     <div v-else-if="sub === 'unknown'" class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Ismeretlen kifejezések</h2><span class="badge b-gray">{{ dict.s.unknown.length }} kifejezés</span></div>
-      <p class="muted small" style="margin-top:0">A diktált szövegben olyan szó, amelyet a szótár nem ismer: nem dobjuk el, ide gyűlik. Egy lépésben hozzárendelhető egy hivatalos elnevezéshez (új szinonima a közös szótárba), vagy elvethető. Betegadat a listába nem kerül.</p>
+      <InfoTip>A diktált szövegben olyan szó, amelyet a szótár nem ismer: nem dobjuk el, ide gyűlik. Egy lépésben hozzárendelhető egy hivatalos elnevezéshez (új szinonima a közös szótárba), vagy elvethető. Betegadat a listába nem kerül.</InfoTip>
       <div class="scroll-x"><table class="t ss"><thead><tr><th>Kifejezés</th><th>Előfordulás</th><th class="hide-m">Első / utolsó</th><th class="hide-m">Példamondat</th><th>Hozzárendelés</th></tr></thead>
         <tbody><tr v-for="u in dict.s.unknown" :key="u.term"><td><b>{{ u.term }}</b></td><td>{{ u.count }}</td><td class="small hide-m">{{ fmtDT(new Date(u.first)) }}<br>{{ fmtDT(new Date(u.last)) }}</td><td class="small muted hide-m">{{ u.example }}</td>
           <td class="nowrap"><input v-model="assign[u.term]" class="inp auto" style="width:150px" placeholder="hivatalos elnevezés"> <button class="btn sm pri" @click="assignU(u.term)">Hozzárendel</button> <button class="btn sm" @click="dict.dropUnknown(u.term)">Elvet</button></td></tr>
@@ -138,15 +135,15 @@ const measured = computed(() => [
 
     <div v-else-if="sub === 'compat'" class="card">
       <h2>Összeférhetőségi szabályok (ellenőrzés a fogtérképpel)</h2>
-      <p class="muted small" style="margin-top:0">Melyik művelet nem szokásos az adott fogállapotú fogon. Ha a diktált tétel ellentmond a fog aktuális állapotának, a program ⚠ jelzést ad, és felajánlja a valószínű helyes fogat. A kezdő szabálytáblát a demó műveleteihez állítottuk össze; az éles szótár-átnézéskor a fogorvos ezt is ellenőrzi.</p>
+      <InfoTip>Melyik művelet nem szokásos az adott fogállapotú fogon. Ha a diktált tétel ellentmond a fog aktuális állapotának, a program ⚠ jelzést ad, és felajánlja a valószínű helyes fogat. A kezdő szabálytáblát a demó műveleteihez állítottuk össze; az éles szótár-átnézéskor a fogorvos ezt is ellenőrzi.</InfoTip>
       <div class="scroll-x"><table class="t ss"><thead><tr><th>Művelet</th><th v-for="d in STATES" :key="d.id" class="small">{{ d.name }}</th></tr></thead>
         <tbody><tr v-for="t in db.types.filter(x => x.toothBound)" :key="t.id"><td><b>{{ t.name }}</b></td><td v-for="d in STATES" :key="d.id" style="text-align:center"><input type="checkbox" :checked="(dict.s.compat[t.id] || []).includes(d.id)" :aria-label="t.name + ' – ' + d.name" @change="tog(t.id, d.id)"></td></tr></tbody></table></div>
-      <div class="small muted" style="margin-top:6px">Jelölt = ezen az állapotú fogon a művelet szokatlan (⚠).</div>
+      <InfoTip>Jelölt = ezen az állapotú fogon a művelet szokatlan (⚠).</InfoTip>
     </div>
 
     <div v-else-if="sub === 'learned'" class="card">
       <h2>Tanult szabályok – javaslatok</h2>
-      <p class="muted small" style="margin-top:0">A javítási naplóból: ha ugyanaz a minta rendszeresen ugyanúgy dől el (legalább {{ dict.s.prefs.sugMinCount }} eset, ebből legalább {{ Math.round(dict.s.prefs.sugMinRatio * 100) }}% azonos), a program javasolja a szabályt. Csak jóváhagyással lép életbe, és először csak erre az eszközre érvényes. A végleges változatban a több felhasználónál előforduló szabályokat az adminisztrátornak javasolja közös szótárba emelésre (a demóban – eszközönkénti tárolás – ez csak szemlélteti a lehetőséget).</p>
+      <InfoTip>A javítási naplóból: ha ugyanaz a minta rendszeresen ugyanúgy dől el (legalább {{ dict.s.prefs.sugMinCount }} eset, ebből legalább {{ Math.round(dict.s.prefs.sugMinRatio * 100) }}% azonos), a program javasolja a szabályt. Csak jóváhagyással lép életbe, és először csak erre az eszközre érvényes. A végleges változatban a több felhasználónál előforduló szabályokat az adminisztrátornak javasolja közös szótárba emelésre (a demóban – eszközönkénti tárolás – ez csak szemlélteti a lehetőséget).</InfoTip>
       <div class="row"><label class="small">Legalább</label><input v-model.number="dict.s.prefs.sugMinCount" type="number" min="2" max="50" class="inp" style="width:70px"><label class="small">eset, ebből legalább</label><input v-model.number="dict.s.prefs.sugMinRatio" type="number" min="0.5" max="1" step="0.05" class="inp" style="width:80px"><span class="small muted">(0,8 = 80%) – adminisztrátori beállítás</span></div>
       <div v-for="x in dict.suggestions" :key="x.pattern + x.outcome" class="flagrow-s"><b>{{ x.label }}</b> <span class="small muted">{{ x.n }}/{{ x.total }} eset ({{ Math.round(x.ratio * 100) }}%)</span>
         <button class="btn sm pri" @click="dict.acceptSuggestion(x)">Elfogadom</button><button class="btn sm" @click="dict.dismissSuggestion(x)">Elvet</button></div>
@@ -156,7 +153,7 @@ const measured = computed(() => [
       <div v-if="!dict.s.qtyRules.length" class="small muted">nincs</div>
       <!-- v2.5 4. pont 4.: összesítő – lefutások és utólagos javítások aránya szabályonként -->
       <h3 style="margin-top:16px">Tanult szabályok mérése</h3>
-      <p class="small muted" style="margin-top:0">Szabályonként: hányszor futott le egy mentett diktálásban, és hányszor kellett utána mégis javítani (visszavonás, vagy eltérő kézi érték). A magas arány rossz szabályra utal – kapcsold ki vagy töröld (Beállítások → Diktálás → Tanult javítások).</p>
+      <InfoTip>Szabályonként: hányszor futott le egy mentett diktálásban, és hányszor kellett utána mégis javítani (visszavonás, vagy eltérő kézi érték). A magas arány rossz szabályra utal – kapcsold ki vagy töröld (Beállítások → Diktálás → Tanult javítások).</InfoTip>
       <div v-if="measured.length" class="scroll-x" data-test="szabaly-meres"><table class="t ss"><thead><tr><th>Szabály</th><th>Fajta</th><th>Lefutott</th><th>Utólag javítva</th><th>Arány</th></tr></thead>
         <tbody><tr v-for="m in measured" :key="m.id"><td class="small">„{{ m.from }}” → {{ m.to }}</td><td class="small">{{ m.kind }}</td><td class="small">{{ m.uses }}×</td><td class="small">{{ m.corrected }}×</td><td class="small"><b :style="m.rate !== null && m.rate >= 0.3 ? 'color:var(--red)' : ''">{{ m.rate === null ? '–' : Math.round(m.rate * 100) + '%' }}</b></td></tr></tbody></table></div>
       <div v-else class="small muted">Még nincs tanult szabály.</div>
@@ -167,7 +164,7 @@ const measured = computed(() => [
 
     <div v-else-if="sub === 'log'" class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Javítási napló</h2><span class="badge b-gray">{{ dict.s.log.length }} bejegyzés</span><span class="badge" :class="dict.s.queue.length ? 'b-yellow' : 'b-green'">{{ dict.s.queue.length ? dict.s.queue.length + ' központi küldésre vár' : 'központilag gyűjtve' }}</span><div class="spacer" /><button class="btn sm" @click="dict.flush()">Küldés most</button></div>
-      <p class="muted small" style="margin-top:0">Minden kézi javítás, ⚠ választás és „Nem ezt mondtam” jelzés ide kerül (csak szöveg, hangfelvétel nincs; betegadat nélkül). A bejegyzések anonimizáltan a demó Workerén keresztül egy központi tárolóba is eljutnak, hogy minden tesztelő jelzése egy helyen látható legyen; hálózati hiba esetén az eszközön várakoznak.</p>
+      <InfoTip>Minden kézi javítás, ⚠ választás és „Nem ezt mondtam” jelzés ide kerül (csak szöveg, hangfelvétel nincs; betegadat nélkül). A bejegyzések anonimizáltan a demó Workerén keresztül egy központi tárolóba is eljutnak, hogy minden tesztelő jelzése egy helyen látható legyen; hálózati hiba esetén az eszközön várakoznak.</InfoTip>
       <div class="scroll-x" style="max-height:420px;overflow:auto"><table class="t ss"><thead><tr><th>Idő</th><th>Forrás</th><th>Fajta</th><th>Nyers → javított</th><th class="hide-m">Felismerő</th></tr></thead>
         <tbody><tr v-for="l in recent" :key="l.id"><td class="small nowrap">{{ fmtDT(new Date(l.at)) }}</td><td class="small">{{ l.source === 'jelzes' ? 'jelzés' : 'automatikus' }}</td><td class="small">{{ l.kind }}</td><td class="small">{{ l.raw.slice(0, 80) }} → <b>{{ l.final.slice(0, 80) }}</b></td><td class="small hide-m">{{ l.recognizer }}{{ l.noise ? '' : ' (zajszűrés nélkül)' }}</td></tr>
           <tr v-if="!recent.length"><td colspan="5" class="muted">Még nincs bejegyzés.</td></tr></tbody></table></div>

@@ -45,13 +45,13 @@ async function exportLearned() {
       <h2>Diktálás</h2>
       <div class="row" style="gap:10px 20px;margin:4px 0 10px;flex-wrap:wrap">
         <label class="switch" :class="{ on: p.ai && !dict.aiInfo.exhausted, off: dict.aiInfo.exhausted }" data-test="ai-beallitas" @click.prevent="!dict.aiInfo.exhausted && (p.ai = !p.ai)"><i />AI-értelmezés</label>
-        <span class="small muted">Az AI segít a mondatok értelmezésében; kikapcsolva is működik a diktálás. {{ dict.aiInfo.exhausted ? 'Most ki van kapcsolva – a mai keret elfogyott.' : '' }}</span>
+        <InfoTip>Az AI segít a mondatok értelmezésében; kikapcsolva is működik a diktálás.</InfoTip><span v-if="dict.aiInfo.exhausted" class="small muted">a mai keret elfogyott</span>
       </div>
       <template v-if="DEV_TOOLS">
-        <div class="hint small">Teszt ág: a próbabeállítások itt és a Diktálás-laborban állíthatók. A main ágon a fogorvos semmit nem állít: ott a rögzített beállítás fut (felismerő: Whisper, zajszűrés be, szakszó-szöveg: rövid mondatos, átalakítás: új, beszédészlelés be, küszöb: közepes).</div>
-        <div class="field"><label class="f">Hangfelismerő</label>
+        <div class="small">Teszt ág <InfoTip>A próbabeállítások itt és a Diktálás-laborban állíthatók. A main ágon a fogorvos semmit nem állít: ott a rögzített beállítás fut (felismerő: Whisper, zajszűrés be, szakszó-szöveg: rövid mondatos, átalakítás: új, beszédészlelés be, küszöb: közepes).</InfoTip></div>
+        <div class="field"><label class="f">Hangfelismerő <InfoTip>Napi keret, időtúllépés (15 mp) és kéréskorlát (60 kérés/óra eszközönként) mellett működik.</InfoTip></label>
           <select v-model="p.recognizer" class="inp" style="max-width:100%" data-test="felismero"><option value="whisper">Pontos felismerés (Whisper, szerver)</option><option value="browser">Alap felismerés (böngésző)</option></select>
-          <div class="small muted" style="margin-top:4px">A pontos felismerő állapota: <b>{{ status }}</b>. Napi keret, időtúllépés (15 mp) és kéréskorlát (60 kérés/óra eszközönként) mellett működik.</div></div>
+          <div class="small muted" style="margin-top:4px">Állapot: <b>{{ status }}</b></div></div>
         <div class="row" style="gap:10px 20px;margin:10px 0;flex-wrap:wrap">
           <label class="switch" :class="{ on: p.livePreview }" @click.prevent="p.livePreview = !p.livePreview"><i />Élő előnézet beszéd közben</label>
           <label class="switch" :class="{ on: p.noise }" @click.prevent="p.noise = !p.noise"><i />Zajszűrés</label>
@@ -64,12 +64,11 @@ async function exportLearned() {
         </div>
         <div v-if="dict.s.aiStats.runs" class="small"><b>AI hozzáadott értéke:</b> {{ dict.s.aiStats.runs }} diktálás, {{ dict.s.aiStats.diffs }} eltérés; az AI-nak {{ dict.s.aiStats.aiRight }}×, a szabálynak {{ dict.s.aiStats.ruleRight }}× volt igaza.</div>
       </template>
-      <div class="hint" data-test="demo-felirat">{{ DEMO_LABEL }} – bemutató verzió: a diktálás pontos felismerése a Cloudflare Workers AI Whisper-modelljével működik (a böngésző felismerője a háttérben fut, és ha a Whisper nem ad használható szöveget, magától erre vált); az AI-értelmezés itt és a diktálás ablakban kapcsolható. API-kulcsot nem kell megadni. A hangfelvétel nem tárolódik.</div>
+      <div class="hint" data-test="demo-felirat">{{ DEMO_LABEL }} – bemutató verzió <InfoTip>A diktálás pontos felismerése a Cloudflare Workers AI Whisper-modelljével működik (a böngésző felismerője a háttérben fut, és ha a Whisper nem ad használható szöveget, magától erre vált); az AI-értelmezés itt és a diktálás ablakban kapcsolható. API-kulcsot nem kell megadni. A hangfelvétel nem tárolódik.</InfoTip></div>
     </div>
 
     <div class="card" data-test="roviditeseim">
-      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Rövidítéseim</h2><div class="spacer" /><button class="btn sm pri" @click="ui.open(MacroModal, {})">+ Új rövidítés</button></div>
-      <p class="small muted" style="margin-top:0">Egy szóval előhívott tételcsoport: a nevét kimondva a diktálásban („szokásos kontroll a 36-osra, plusz két tampon, de polírozás nélkül”) a tételek normál sorként jelennek meg. A rövidítés személyes; a központi mentés ágak szerint történik, eszközcserénél nem vész el.</p>
+      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Rövidítéseim <InfoTip>Egy szóval előhívott tételcsoport: a nevét kimondva a diktálásban („szokásos kontroll a 36-osra, plusz két tampon, de polírozás nélkül”) a tételek normál sorként jelennek meg. A rövidítés személyes; a központi mentés ágak szerint történik, eszközcserénél nem vész el.</InfoTip></h2><div class="spacer" /><button class="btn sm pri" @click="ui.open(MacroModal, {})">+ Új rövidítés</button></div>
       <div v-if="dict.s.macros.length" class="scroll-x"><table class="t ss"><thead><tr><th>Név</th><th>Elhangzó alakok</th><th>Tételek</th><th>Használat</th><th /></tr></thead>
         <tbody><tr v-for="m in dict.s.macros" :key="m.id" :style="m.active ? '' : 'opacity:.55'">
           <td><b>{{ m.name }}</b><span v-if="isBroken(m, ctx)" class="badge b-red" style="margin-left:4px" title="a rövidítés egyik tétele már nem létezik">hibás</span></td>
@@ -78,14 +77,12 @@ async function exportLearned() {
           <td class="small nowrap">{{ m.uses }}×<div v-if="m.lastUsed" class="muted">{{ fmtDT(new Date(m.lastUsed)) }}</div></td>
           <td class="nowrap"><label class="switch" :class="{ on: m.active }" @click.prevent="m.active = !m.active"><i /></label> <button class="btn sm" @click="ui.open(MacroModal, { id: m.id })">Szerkesztés</button> <button class="btn sm danger" @click="delMacro(m)">×</button></td>
         </tr></tbody></table></div>
-      <p v-else class="muted small">Még nincs rövidítés. A diktálás eredményéből a „Mentés rövidítésként” gombbal, vagy itt kézzel készíthető; ha egy kombinációt 30 napon belül háromszor mentesz, a program felajánlja.</p>
+      <p v-else class="muted small">Még nincs rövidítés. <InfoTip>A diktálás eredményéből a „Mentés rövidítésként” gombbal, vagy itt kézzel készíthető; ha egy kombinációt 30 napon belül háromszor mentesz, a program felajánlja.</InfoTip></p>
     </div>
 
     <div class="card" data-test="tanult-javitasok">
-      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Tanult javítások</h2><div class="spacer" /><button v-if="DEV_TOOLS" class="btn sm" @click="exportLearned">Export (JSON)</button></div>
-      <p class="small muted" style="margin-top:0">A javítás maga a jóváhagyás: ha kijavítasz egy félreértett szót („Nem ezt mondtam”, vagy a ⚠ sor választása), a program a következő diktálástól ajánlja, a második egyező javítás után magától javítja. A kiejtési javítás csak rád vonatkozik, a szakmai a rendelő minden felhasználójára. A main ágon tanultak a teszt ágon is érvényesek, fordítva nem.</p>
-      <div class="hint small" data-test="tanult-eszkoz">A tanult javítások ezen az eszközön érvényesek. (A demó a böngészőben tárolja őket; a központi mentés a diktálás mentésekor, kötegben történik, így eszközcsere után is visszatölthetők.)</div>
-      <p class="small muted" style="margin:6px 0 0" data-test="tanult-szamlalo">Az első javítás után a program csak <b>ajánlja</b> a javított alakot (jelölve), a <b>második egyező javítás</b> után magától javít – a hasonló hangzású félrehallásokat is. Ha egy automatikus javítást visszajavítasz, a szabály felfüggesztődik.</p>
+      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Tanult javítások <InfoTip data-test="tanult-szamlalo">A javítás maga a jóváhagyás: ha kijavítasz egy félreértett szót („Nem ezt mondtam”, vagy a ⚠ sor választása), az első javítás után a program csak <b>ajánlja</b> a javított alakot (jelölve), a <b>második egyező javítás</b> után magától javít – a hasonló hangzású félrehallásokat is. Ha egy automatikus javítást visszajavítasz, a szabály felfüggesztődik. A kiejtési javítás csak rád vonatkozik, a szakmai a rendelő minden felhasználójára. A main ágon tanultak a teszt ágon is érvényesek, fordítva nem.</InfoTip></h2><div class="spacer" /><button v-if="DEV_TOOLS" class="btn sm" @click="exportLearned">Export (JSON)</button></div>
+      <div class="small muted" data-test="tanult-eszkoz">Ezen az eszközön érvényesek <InfoTip>A demó a böngészőben tárolja őket; a központi mentés a diktálás mentésekor, kötegben történik, így eszközcsere után is visszatölthetők.</InfoTip></div>
       <!-- v2.11b 6. pont 5.: main ágon egyszerű lista (hallott → helyes, állapot, törlés); teszt ágon a részletek is -->
       <div v-if="rules.length" class="scroll-x" data-test="tanult-lista"><table class="t ss"><thead><tr><th>Hallott</th><th>Helyes</th><th>Állapot</th><template v-if="DEV_TOOLS"><th class="hide-m">Kinek</th><th class="hide-m">Forrás</th><th>Lefutott</th></template><th /></tr></thead>
         <tbody><tr v-for="r in rules" :key="r.id" :style="r.active && stageOf(r) !== 'felfuggesztve' ? '' : 'opacity:.55'">
@@ -100,8 +97,7 @@ async function exportLearned() {
         </tr></tbody></table></div>
       <p v-else class="muted small">Még nincs tanult javítás.</p>
       <!-- v2.5 4. pont 1–4.: értelmezési szabályok – a szöveg jó volt, de az értelmezés tévedett; a kézi javításból automatikusan -->
-      <h3 style="margin-top:14px">Tanult értelmezések</h3>
-      <p class="small muted" style="margin-top:0">Ha a szöveg jó volt, de a program rosszul értelmezte (kézzel javított mennyiség vagy anyag, a ⚠ sorban választott fog vagy művelet), a javításból szabály lesz, pl. „kérek öt tampont” → Vattatampon 5 db. A rendelő minden felhasználójára érvényes; az első alkalmazáskor „Korábbi javításod alapján” jelölést kap, és visszavonható.</p>
+      <h3 style="margin-top:14px">Tanult értelmezések <InfoTip>Ha a szöveg jó volt, de a program rosszul értelmezte (kézzel javított mennyiség vagy anyag, a ⚠ sorban választott fog vagy művelet), a javításból szabály lesz, pl. „kérek öt tampont” → Vattatampon 5 db. A rendelő minden felhasználójára érvényes; az első alkalmazáskor „Korábbi javításod alapján” jelölést kap, és visszavonható.</InfoTip></h3>
       <div v-if="irules.length" class="scroll-x" data-test="tanult-ertelmezesek"><table class="t ss"><thead><tr><th>Kifejezés</th><th>Értelmezés</th><th class="hide-m">Fajta</th><th>Lefutott</th><th class="hide-m">Utólag javítva</th><th /></tr></thead>
         <tbody><tr v-for="r in irules" :key="r.id" :style="r.active ? '' : 'opacity:.55'">
           <td>„{{ r.from }}”</td><td><b>{{ r.to }}</b></td><td class="small hide-m">{{ r.cat }}<span v-if="r.source === 'kozponti'" class="muted"> · központi</span><span v-if="r.branch" class="muted"> · {{ r.branch }}</span></td>
@@ -110,22 +106,13 @@ async function exportLearned() {
         </tr></tbody></table></div>
       <p v-else class="muted small">Még nincs tanult értelmezés.</p>
       <template v-if="dict.s.reqMuted.length">
-        <h3 style="margin-top:14px">Nem kért adatok (kezelési összefoglaló)</h3>
-        <p class="small muted" style="margin-top:0">Ezeket többször „nem releváns”-nak jelölted, ezért a „Hiányzik:” sor nem kéri őket.</p>
+        <h3 style="margin-top:14px">Nem kért adatok (kezelési összefoglaló) <InfoTip>Ezeket többször „nem releváns”-nak jelölted, ezért a „Hiányzik:” sor nem kéri őket.</InfoTip></h3>
         <div v-for="k in dict.s.reqMuted" :key="k" class="row small" style="gap:8px" data-test="nem-kert-adat">{{ mutedTxt(k) }} <button class="btn sm ghost" type="button" @click="unmute(k)">Újra kérje</button></div>
       </template>
     </div>
 
     <div class="card">
-      <h2>Így diktálj</h2>
-      <ul class="small" style="line-height:1.8;margin:0 0 0 18px">
-        <li>A <b>fogszámot előre</b> mondd, fogonként rövid mondatban: „Fog harminchat, extrakció. Fog huszonöt, MO kompozit tömés.”</li>
-        <li>A <b>mennyiséget</b> az anyagnév mellé mondd: „Polírpaszta öt darab.”</li>
-        <li>Tizedesnél mondd, hogy <b>„egész”</b>: „három egész hat ml öblítő oldat” (3,6 ml).</li>
-        <li>Egyszerre legfeljebb 30 másodpercet rögzít a demó; hosszabb diktáláshoz nyomd meg újra a gombot.</li>
-        <li>A gyakran diktált csoportra készíts <b>rövidítést</b>, és mondd a nevét: „szokásos kontroll”.</li>
-        <li>Zajos környezetben: csiptetős vagy fejmikrofon, közel a szádhoz. A „Diktálás betanítása” megmutatja, mennyire jó az eszközöd.</li>
-      </ul>
+      <h2>Így diktálj <InfoTip>• A <b>fogszámot előre</b> mondd, fogonként rövid mondatban: „Fog harminchat, extrakció. Fog huszonöt, MO kompozit tömés.”<br>• A <b>mennyiséget</b> az anyagnév mellé mondd: „Polírpaszta öt darab.”<br>• Tizedesnél mondd, hogy <b>„egész”</b>: „három egész hat ml öblítő oldat” (3,6 ml).<br>• Egyszerre legfeljebb 30 másodpercet rögzít a demó; hosszabb diktáláshoz nyomd meg újra a gombot.<br>• A gyakran diktált csoportra készíts <b>rövidítést</b>, és mondd a nevét: „szokásos kontroll”.<br>• Zajos környezetben: csiptetős vagy fejmikrofon, közel a szádhoz. A „Diktálás betanítása” megmutatja, mennyire jó az eszközöd.</InfoTip></h2>
       <div class="row" style="margin-top:10px"><NuxtLink class="btn sm" to="/beallitasok?tab=train">Diktálás betanítása</NuxtLink><NuxtLink class="small" :to="{ path: '/sugo', query: { fejezet: 'betanitas' } }">Hogyan működik a betanítás? (Súgó)</NuxtLink></div>
     </div>
   </div>

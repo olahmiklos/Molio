@@ -119,12 +119,11 @@ const roomDocs = (roomId: string) => db.value.doctors.filter(d => d.active !== f
 <template>
   <div class="card" data-test="beosztas">
     <div class="row" style="margin-bottom:10px">
-      <h2 style="margin:0">Beosztás</h2>
+      <h2 style="margin:0">Beosztás <InfoTip>Időpont csak akkor foglalható, ha az orvos a beosztás szerint rendel. Alapbeállítás: kedd–péntek 10:00–20:00; ettől napra vagy időszakra el lehet térni. Az asszisztens- és recepciós-beosztás nem tilt, csak jelez. A demóban mindenki szerkesztheti.</InfoTip></h2>
       <div class="seg"><button :class="{ on: part === 'plan' }" @click="part = 'plan'">Rendelő (alaprajz)</button><button :class="{ on: part === 'docs' }" @click="part = 'docs'">Orvosok és asszisztensek</button><button :class="{ on: part === 'rec' }" @click="part = 'rec'">Recepció</button></div>
       <div class="spacer" />
       <label class="small muted">Nap: <input v-model="date" type="date" class="inp auto"></label>
     </div>
-    <p class="small muted" style="margin-top:0">Időpont csak akkor foglalható, ha az orvos a beosztás szerint rendel. Alapbeállítás: kedd–péntek 10:00–20:00; ettől napra vagy időszakra el lehet térni. Az asszisztens- és recepciós-beosztás nem tilt, csak jelez. A demóban mindenki szerkesztheti.</p>
 
     <!-- alaprajz -->
     <template v-if="part === 'plan'">
@@ -164,7 +163,7 @@ const roomDocs = (roomId: string) => db.value.doctors.filter(d => d.active !== f
           </div>
         </div>
       </div>
-      <div class="small muted" style="margin-top:6px">{{ DAYS[dow(date) - 1] }}, {{ fmtShort(date) }} – minta alaprajz (Cooldent Kft.); az egyedi, valósághű alaprajz egy későbbi verzióban, jogosultsághoz kötve készíthető.</div>
+      <div class="small muted" style="margin-top:6px">{{ DAYS[dow(date) - 1] }}, {{ fmtShort(date) }} – minta alaprajz <InfoTip>A Cooldent Kft. minta alaprajza; az egyedi, valósághű alaprajz egy későbbi verzióban, jogosultsághoz kötve készíthető.</InfoTip></div>
       <div v-if="gaps.length" class="small" style="color:#a1241a">Nincs recepciós: {{ periodsText(gaps) }}</div>
       <div v-if="clashes.length" class="small" style="color:#a1241a">⚠ Egy asszisztens egyszerre két helyen: {{ clashes.map(asName).join(', ') }}</div>
       <div class="grid2" style="margin-top:10px">
@@ -173,15 +172,14 @@ const roomDocs = (roomId: string) => db.value.doctors.filter(d => d.active !== f
           <div v-for="r in rooms" :key="r.id" class="row" style="padding:2px 0" data-test="rendelo-sor"><input v-model.lazy="r.name" class="inp" style="max-width:240px" :aria-label="'Rendelő neve: ' + r.name"><button class="btn sm danger" type="button" :data-test="'rendelo-torles'" @click="removeRoom(r.id)">Törlés</button></div>
           <button class="btn sm" data-test="rendelo-uj" @click="addRoom">+ Rendelőszoba</button>
           <div v-if="inactiveRooms.length" style="margin-top:8px">
-            <div class="small muted">Inaktív rendelők (a múltbeli adatokban megmaradnak):</div>
+            <div class="small muted">Inaktív rendelők <InfoTip>A múltbeli adatokban megmaradnak.</InfoTip></div>
             <div v-for="r in inactiveRooms" :key="r.id" class="row small" style="padding:2px 0;opacity:.7" data-test="rendelo-inaktiv"><span>{{ r.name }}</span><span class="badge b-gray">inaktív</span><button class="btn sm" type="button" @click="reactivateRoom(r.id)">Újraaktiválás</button></div>
           </div>
         </div>
         <div>
           <label class="f">Várótermek (szám vagy név)</label>
           <div v-for="(w, i) in staff.waiting" :key="w.id" class="row" style="padding:2px 0"><input v-model.lazy="w.name" class="inp" style="max-width:240px"><button class="btn sm danger" type="button" @click="removeWaiting(i)">Törlés</button></div>
-          <button class="btn sm" @click="addWaiting">+ Váróterem</button>
-          <div class="small muted" style="margin-top:4px">Csak megnevezés és megjelenítés; a páciens váróteremhez rendelése, a behívás és a tévéképernyős megjelenítés későbbi modul.</div>
+          <button class="btn sm" @click="addWaiting">+ Váróterem</button> <InfoTip>Csak megnevezés és megjelenítés; a páciens váróteremhez rendelése, a behívás és a tévéképernyős megjelenítés későbbi modul.</InfoTip>
         </div>
       </div>
     </template>
@@ -224,7 +222,7 @@ const roomDocs = (roomId: string) => db.value.doctors.filter(d => d.active !== f
 
     <!-- recepció -->
     <template v-else>
-      <div class="hint small">Ki mikor ül a recepciós pultnál (műszak kezdete, vége). Ismétlődő heti sablon és napi eltérés. A recepciós nem azonos az asszisztenssel, de egy személy mindkét szerepben szerepelhet.</div>
+      <InfoTip>Ki mikor ül a recepciós pultnál (műszak kezdete, vége). Ismétlődő heti sablon és napi eltérés. A recepciós nem azonos az asszisztenssel, de egy személy mindkét szerepben szerepelhet.</InfoTip>
       <div v-for="(r, i) in staff.receptionists" :key="r.id" :style="`border-left:6px solid ${pastel(i + 3)};padding-left:10px;margin-bottom:14px`">
         <div class="row"><input v-model.lazy="r.name" class="inp" style="max-width:220px;font-weight:700"><label class="switch" :class="{ on: r.active }" @click.prevent="r.active = !r.active"><i />{{ r.active ? 'aktív' : 'inaktív' }}</label><div class="spacer" /><button class="btn sm" @click="delPerson('receptionists', r.id)">×</button></div>
         <div class="small" style="margin:4px 0"><b>Heti sablon:</b> {{ weekText(receptionTpl(db, r.id)) }}</div>
@@ -246,9 +244,8 @@ const roomDocs = (roomId: string) => db.value.doctors.filter(d => d.active !== f
     <!-- napi eltérés szerkesztése -->
     <div v-if="ovr" class="backdrop" style="z-index:120" @mousedown.self="ovr = null">
       <div class="modal" style="width:440px">
-        <div class="mh"><h2>{{ ovr.kind === 'doctor' ? docName(ovr.personId) : staff.receptionists.find(x => x.id === ovr!.personId)?.name }} – {{ fmtShort(ovr.date) }} ({{ DAYS[dow(ovr.date) - 1] }})</h2></div>
+        <div class="mh"><h2>{{ ovr.kind === 'doctor' ? docName(ovr.personId) : staff.receptionists.find(x => x.id === ovr!.personId)?.name }} – {{ fmtShort(ovr.date) }} ({{ DAYS[dow(ovr.date) - 1] }}) <InfoTip>Az eltérés erre a napra a sablon helyett érvényes.</InfoTip></h2></div>
         <div class="mb">
-          <p class="small muted" style="margin-top:0">Az eltérés erre a napra a sablon helyett érvényes.</p>
           <div v-for="(p, i) in ovr.periods" :key="i" class="row" style="gap:4px;padding:2px 0">
             <select v-model="p[0]" class="inp auto"><option v-for="t in GRID" :key="t" :value="t">{{ t }}</option></select>–<select v-model="p[1]" class="inp auto"><option v-for="t in GRID" :key="t" :value="t">{{ t }}</option></select>
             <button class="btn sm" @click="ovr.periods.splice(i, 1)">×</button>

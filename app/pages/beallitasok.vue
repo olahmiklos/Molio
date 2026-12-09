@@ -105,7 +105,7 @@ async function resetDemo() {
           <div class="field"><label class="f">Név</label><input v-model.lazy="st.clinic" class="inp" @change="saved"></div>
           <div class="field"><label class="f">Cím</label><input v-model.lazy="st.address" class="inp" @change="saved"></div>
           <div class="field"><label class="f">Telefon</label><input v-model.lazy="st.phone" class="inp" @change="saved"></div>
-          <div class="field"><label class="f">Naptár első sávja <span class="n">(a rendelési időt a beosztás adja)</span></label><select v-model.number="st.startHour" class="inp" @change="saved"><option v-for="h in hours" :key="h" :value="h">{{ h }}:00</option></select></div>
+          <div class="field"><label class="f">Naptár első sávja <InfoTip>A rendelési időt a beosztás adja.</InfoTip></label><select v-model.number="st.startHour" class="inp" @change="saved"><option v-for="h in hours" :key="h" :value="h">{{ h }}:00</option></select></div>
           <div class="field"><label class="f">Naptár utolsó sávja</label><select v-model.number="st.endHour" class="inp" @change="saved"><option v-for="h in hours" :key="h" :value="h">{{ h }}:00</option></select></div>
           <div class="field"><label class="f">Előrejelzési ablak</label><input class="inp" value="60 nap (2 hónap)" disabled></div>
           <div class="field"><label class="f">Tejfogazat javaslata ennyi éves kor alatt</label><input v-model.number="st.primaryAgeLimit" class="inp" type="number" min="1" max="18" @change="saved"></div>
@@ -209,9 +209,9 @@ async function resetDemo() {
             <div class="field"><label class="f">Kontroll-meghívó (recall)</label><select v-model.number="t.recallMonths" class="inp" @change="saved"><option :value="0">nincs</option><option v-for="m in [3, 4, 6, 9, 12, 18, 24]" :key="m" :value="m">{{ m }} hónap múlva</option></select></div>
             <div class="field"><label class="f">Beleegyező nyilatkozat sablonja</label><select v-model="t.consent" class="inp" @change="saved"><option :value="undefined">általános</option><option v-for="(c, k) in CONSENT_TPL" :key="k" :value="k">{{ c.title.replace('Beleegyező nyilatkozat – ', '') }}</option></select></div>
             <div class="field"><label class="f">Szín a fogtérképen</label><input v-model.lazy="t.color" class="inp" type="color" style="padding:4px;height:40px" @change="saved"></div>
-            <div class="field" style="grid-column:1 / -1" data-test="elvart-adatok"><label class="f">Elvárt adatok a kezelési összefoglalóban <span class="n">(ha hiányzik, az összefoglaló alján „Hiányzik:” sor jelzi; a mentést nem akadályozza)</span></label>
+            <div class="field" style="grid-column:1 / -1" data-test="elvart-adatok"><label class="f">Elvárt adatok a kezelési összefoglalóban <InfoTip>Ha hiányzik, az összefoglaló alján „Hiányzik:” sor jelzi; a mentést nem akadályozza.</InfoTip></label>
               <div class="row" style="gap:6px;flex-wrap:wrap"><label v-for="f in REQ_FIELDS" :key="f" class="switch" :class="{ on: (t.required || []).includes(f) }" @click.prevent="toggleReq(t, f)"><i />{{ REQ_LABEL[f] }}</label></div></div>
-            <div class="field" style="grid-column:1 / -1"><label class="f">Kulcsszavak a diktáláshoz <span class="n">(vesszővel; * = minden ragozott alak)</span></label><input class="inp" :value="t.kw.join(', ')" @change="setKw(t, ($event.target as HTMLInputElement).value)"></div>
+            <div class="field" style="grid-column:1 / -1"><label class="f">Kulcsszavak a diktáláshoz <InfoTip>Vesszővel elválasztva; a * minden ragozott alakra illik.</InfoTip></label><input class="inp" :value="t.kw.join(', ')" @change="setKw(t, ($event.target as HTMLInputElement).value)"></div>
           </div>
           <div class="scroll-x">
             <table class="t">
