@@ -129,6 +129,9 @@ interface Session {
   lifeOk?: Record<string, string>
   /** B-050: az érvénytelen fogszámú tétel választott foga (érvénytelen fogszám → választott fog) */
   looseTooth?: Record<string, number>
+  /** B-054: a diktálásból (a szövegből) kijelölt fogak és kezeléstípusok – a szövegből kikerülve a kezelésből is kikerülnek */
+  dictTeeth?: number[]
+  dictTypes?: string[]
 }
 
 /** v2.10 3. pont 8.: egy összefoglaló-AI hívás a Fejlesztői részletekhez */
@@ -473,20 +476,34 @@ export const useTreatmentStore = defineStore('treatment', () => {
       itemParse.value = { ...itemParse.value, done: itemParse.value.done.map(p => (p.tooth === null && p.invalid !== undefined && la[p.invalid] ? { tooth: la[p.invalid]!, typeId: p.typeId } : p)) }
       Object.values(la).forEach(n => { if (!parsed.value.teeth.includes(n)) parsed.value.teeth.push(n) })
     }
-    parsed.value.teeth.forEach(t => { if (!x.rmTeeth.includes(t) && !x.teeth.includes(t)) x.teeth.push(t) })
-    parsed.value.types.forEach(t => { if (!x.rmTypes.includes(t) && !x.types.includes(t)) x.types.push(t) })
+    // B-054: a diktálásból (nem kézzel / tervből) kijelölt fogak és kezelések a szöveg aktuális állapotát követik –
+    // ami kikerült a szövegből, kikerül a kezelésből is; a kézi (fogtérkép, tétel hozzáadása) és a tervezett fogak / tételek megmaradnak
+    const pT = new Set(parsed.value.teeth), pTy = new Set(parsed.value.types)
+    const manualT = (t: number) => !!x.assign[t]?.length || x.planItems.some(p => p.tooth === t)
+    const manualTy = (id: string) => Object.values(x.assign).some(a => a.includes(id)) || x.planItems.some(p => p.typeId === id)
+    const goneT = (x.dictTeeth || []).filter(t => !pT.has(t) && !manualT(t))
+    const goneTy = (x.dictTypes || []).filter(id => !pTy.has(id) && !manualTy(id))
+    if (goneT.length) x.teeth = x.teeth.filter(t => !goneT.includes(t))
+    if (goneTy.length) x.types = x.types.filter(id => !goneTy.includes(id))
+    const dT = (x.dictTeeth || []).filter(t => pT.has(t) && x.teeth.includes(t)), dTy = (x.dictTypes || []).filter(id => pTy.has(id) && x.types.includes(id))
+    parsed.value.teeth.forEach(t => { if (!x.rmTeeth.includes(t) && !x.teeth.includes(t)) { x.teeth.push(t); dT.push(t) } })
+    parsed.value.types.forEach(t => { if (!x.rmTypes.includes(t) && !x.types.includes(t)) { x.types.push(t); dTy.push(t) } })
+    x.dictTeeth = [...new Set(dT)]; x.dictTypes = [...new Set(dTy)]
     if (parsed.value.teeth.length) x.focusTooth = parsed.value.teeth[parsed.value.teeth.length - 1]!
+    else if (x.focusTooth !== null && !x.teeth.includes(x.focusTooth)) x.focusTooth = x.teeth[0] ?? null
     autoRules()
   }
   /** kézi felülbírálat: a levett fogat vagy kezelést újraértelmezéskor nem jelöli vissza */
   function toggleTooth(n: number) {
     const x = s.value; if (!x) return
+    x.dictTeeth = (x.dictTeeth || []).filter(t => t !== n)
     if (x.teeth.includes(n)) { if (parsed.value.teeth.includes(n)) logCorrection('fog', `levett fog: ${n}`, `${n}`); x.teeth = x.teeth.filter(t => t !== n); if (!x.rmTeeth.includes(n)) x.rmTeeth.push(n); if (x.focusTooth === n) x.focusTooth = x.teeth[0] ?? null }
     else { x.teeth.push(n); x.rmTeeth = x.rmTeeth.filter(t => t !== n); x.focusTooth = n }
   }
   function focus(n: number) { if (s.value) s.value.focusTooth = n }
   function toggleType(id: string) {
     const x = s.value; if (!x) return
+    x.dictTypes = (x.dictTypes || []).filter(t => t !== id)
     if (x.types.includes(id)) { x.types = x.types.filter(t => t !== id); if (!x.rmTypes.includes(id)) x.rmTypes.push(id) }
     else { x.types.push(id); x.rmTypes = x.rmTypes.filter(t => t !== id) }
   }
@@ -563,6 +580,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /** kezelés közben hozzáadott tétel (a kartonba „hozzáadva” jelöléssel kerül) */
   function addItem(tooth: number | null, typeId: string) {
     const x = s.value; if (!x) return
+    // B-054: a kézzel hozzáadott tétel foga és típusa kézi – a diktálás szövegétől függetlenül megmarad
+    if (tooth) x.dictTeeth = (x.dictTeeth || []).filter(t => t !== tooth)
+    x.dictTypes = (x.dictTypes || []).filter(t => t !== typeId)
     if (tooth && !x.teeth.includes(tooth)) { x.teeth.push(tooth); x.rmTeeth = x.rmTeeth.filter(t => t !== tooth) }
     if (!x.types.includes(typeId)) { x.types.push(typeId); x.rmTypes = x.rmTypes.filter(t => t !== typeId) }
     x.rmPairs = x.rmPairs.filter(k => k !== pairKey(tooth, typeId))
@@ -1051,6 +1071,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /** a fogtérképpel ellenőrzött / ⚠ választással javított fogszám cseréje (kézi felvitelre is) */
   function swapTooth(n: number, m: number) {
     const x = s.value; if (!x || n === m) return
+    // B-054: a diktált fog cseréje után a választott fog is a diktálásból jön (a szöveggel együtt mozog)
+    if ((x.dictTeeth || []).includes(n) && !x.teeth.includes(m)) x.dictTeeth = [...x.dictTeeth!.filter(t => t !== n), m]
     x.teeth = x.teeth.filter(t => t !== n); if (!x.rmTeeth.includes(n)) x.rmTeeth.push(n)
     if (!x.teeth.includes(m)) x.teeth.push(m)
     x.rmTeeth = x.rmTeeth.filter(t => t !== m)
