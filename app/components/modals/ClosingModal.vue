@@ -5,29 +5,31 @@
 import { useUiStore } from '~/stores/ui'
 import ModalShell from '~/components/ModalShell.vue'
 import { closingPick, type ClosingPick, type ClosingRow } from '~/utils/v212'
-const props = defineProps<{ rows: ClosingRow[]; preview: string; onClose: (p: ClosingPick) => void }>()
+const props = defineProps<{ rows: ClosingRow[]; preview: string; previewFor?: (p: ClosingPick) => string; onClose: (p: ClosingPick) => void }>()
 const ui = useUiStore()
 const checked = reactive<Record<string, boolean>>(Object.fromEntries(props.rows.map(r => [r.id, r.checked])))
 const showPrev = ref(false)
 const goBtn = ref<HTMLButtonElement | null>(null)
 onMounted(() => goBtn.value?.focus())
-function toggle(r: ClosingRow) { if (!r.locked && !(r.kind === 'stock' && r.text === '–')) checked[r.id] = !checked[r.id] }
+function toggle(r: ClosingRow) { if (!r.locked && !r.kept && !(r.kind === 'stock' && r.text === '–')) checked[r.id] = !checked[r.id] }
+// B-056: az előnézet a pipák szerint – a „Következő időpontja” a ténylegesen lefoglalt / megtartott időpont
+const prevText = computed(() => (props.previewFor ? props.previewFor(closingPick(props.rows, checked)) : props.preview))
 function close() { const p = closingPick(props.rows, checked); ui.close(); props.onClose(p) }
 </script>
 
 <template>
   <ModalShell title="Lezárás" class="closing">
     <ul class="cl-rows" data-test="zaro-osszesito">
-      <li v-for="r in rows" :key="r.id" class="cl-row" :class="{ off: !r.locked && !checked[r.id] }" :data-test="'zaro-' + r.kind">
+      <li v-for="r in rows" :key="r.id" class="cl-row" :class="{ off: !r.locked && !r.kept && !checked[r.id], kept: r.kept }" :data-test="'zaro-' + r.kind">
         <label class="cl-lab">
-          <input type="checkbox" class="cl-chk" :checked="r.locked || checked[r.id]" :disabled="r.locked || (r.kind === 'stock' && r.text === '–')" @change="toggle(r)">
+          <input type="checkbox" class="cl-chk" :checked="r.locked || (!r.kept && checked[r.id])" :disabled="r.locked || r.kept || (r.kind === 'stock' && r.text === '–')" @change="toggle(r)">
           <span class="cl-ico" aria-hidden="true">{{ r.icon }}</span>
           <span class="cl-txt">{{ r.text }}<span v-if="r.held" class="cl-held" data-test="zaro-jelzett" title="jelzett mennyiség – elfogadásig nem vonódik le"> · ⚠ {{ r.held }}</span></span>
         </label>
         <button v-if="r.kind === 'info' && preview" class="btn sm" type="button" data-test="zaro-elonezet" @click="showPrev = !showPrev">{{ showPrev ? 'Elrejtés' : 'Előnézet' }}</button>
       </li>
     </ul>
-    <pre v-if="showPrev" class="cl-prev" data-test="zaro-elonezet-szoveg">{{ preview }}</pre>
+    <pre v-if="showPrev" class="cl-prev" data-test="zaro-elonezet-szoveg">{{ prevText }}</pre>
     <template #foot>
       <button class="btn" type="button" @click="ui.close()">Vissza</button>
       <div class="spacer" />
@@ -45,6 +47,7 @@ function close() { const p = closingPick(props.rows, checked); ui.close(); props
 .cl-ico { font-size: 18px; width: 24px; text-align: center; flex: none }
 .cl-txt { flex: 1; min-width: 0 }
 .cl-held { color: #8a5a00 }
+.cl-row.kept .cl-txt { color: var(--slate) }
 .cl-prev { white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.5; background: #f6f8fa; border-radius: 8px; padding: 10px 12px; margin: 10px 0 0; max-height: 40vh; overflow: auto }
 @media (max-width: 700px) { .cl-lab { min-height: 52px } .cl-chk { width: 26px; height: 26px } }
 </style>

@@ -246,7 +246,7 @@ function approve(choice?: 'done' | 'notdone') {
     const pre = tx.precheck(choice)
     if (pre) { handlePre(pre); return }
     const c = tx.closing()
-    if (c) { ui.open(ClosingModal, { rows: c.rows, preview: c.preview, onClose: (pick: ClosingPick) => finish(choice, pick) }); return }
+    if (c) { ui.open(ClosingModal, { rows: c.rows, preview: c.preview, previewFor: c.previewFor, onClose: (pick: ClosingPick) => finish(choice, pick) }); return }
   }
   finish(choice)
 }
@@ -268,7 +268,7 @@ function finish(choice?: 'done' | 'notdone', pick?: ClosingPick) {
     return
   }
   if ('ask' in res) { ui.open(PlannedSaveModal, { q: res.ask, onPick: (c: 'done' | 'one' | 'notdone') => { if (c === 'one') { open.type = true; nextTick(() => document.querySelector('[data-test="terv-kartyak"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) } else approve(c) } }); return }
-  ui.toast((res.stockSkipped ? 'Kezelés lezárva' : 'Kezelés lezárva, anyagok levonva') + (res.statusChanged ? `, ${res.statusChanged} fogállapot rögzítve` : '') + (res.suggested ? `, ${res.suggested} javaslat a teendők között` : '') + (res.booked ? `, ${res.booked} időpont lefoglalva` : '') + (res.infoQueued ? ', a tájékoztató az orvos jóváhagyására vár a Teendők között' : '') + (res.infoSent?.length ? `, tájékoztató elküldve (${res.infoSent.join(', ')}; demó: szimulált)` : '') + (res.stockSkipped ? ', készletlevonás kihagyva (a kartonon jelölve)' : ''))
+  ui.toast((res.stockSkipped ? 'Kezelés lezárva' : 'Kezelés lezárva, anyagok levonva') + (res.statusChanged ? `, ${res.statusChanged} fogállapot rögzítve` : '') + (res.suggested ? `, ${res.suggested} javaslat a teendők között` : '') + (res.booked ? `, ${res.booked} időpont lefoglalva` : '') + (res.kept ? `, ${res.kept} meglévő időpont megtartva` : '') + (res.infoQueued ? ', a tájékoztató az orvos jóváhagyására vár a Teendők között' : '') + (res.infoSent?.length ? `, tájékoztató elküldve (${res.infoSent.join(', ')}; demó: szimulált)` : '') + (res.stockSkipped ? ', készletlevonás kihagyva (a kartonon jelölve)' : ''))
   // v2.4 15. pont: frissítési javaslat / rövidítés ajánlása (halvány, egy koppintással elfogadható)
   const mn = res.macroNotes?.[0]
   if (mn) setTimeout(() => ui.toast(mn.text, mn.kind === 'recommend'

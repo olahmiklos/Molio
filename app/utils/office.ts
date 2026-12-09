@@ -91,7 +91,11 @@ export const LAY: Record<string, { name: string; what: string; care: string[] }>
 }
 
 /** v2.10 3. pont 6.: a szabad közlések laikus mondatai – a tanács az otthoni teendők közé, a lefolyás / megjegyzés külön sorba */
-export interface LayExtra { advice?: string[]; notes?: string[] }
+export interface LayExtra {
+  advice?: string[]; notes?: string[]
+  /** B-056: a lezárással most lefoglalandó időpont(ok) – a „Következő időpontja” a meglévőkkel együtt, egy forrásból számolva */
+  book?: { date: string; time: string }[]
+}
 export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' | 'doctorId' | 'date' | 'typeIds' | 'teeth'> & { surfaces?: TreatmentRecord['surfaces'] }, extra: LayExtra = {}) {
   const p = db.patients.find(x => x.id === rec.patientId)
   const lines: string[] = [`Kedves ${p?.name || 'Páciensünk'}!`, '', `Összefoglaló a ${fmtLong(rec.date)} kezeléséről:`]
@@ -108,7 +112,8 @@ export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' 
   ;(extra.advice || []).forEach(c => { if (c.trim() && !care.includes(c.trim())) care.push(c.trim()) })
   if (care.length) { lines.push('', 'Otthoni teendők:'); care.forEach(c => lines.push('• ' + c)) }
   if (extra.notes?.length) lines.push('', `Megjegyzés a kezelésről: ${extra.notes.join(' ')}`)
-  const next = db.appointments.filter(a => a.patientId === rec.patientId && a.date > rec.date && a.status !== 'noshow').sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0]
+  const next = [...db.appointments.filter(a => a.patientId === rec.patientId && a.date > rec.date && a.status !== 'noshow').map(a => ({ date: a.date, start: a.start })),
+    ...(extra.book || []).filter(b => b.date > rec.date).map(b => ({ date: b.date, start: b.time }))].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0]
   if (next) lines.push('', `Következő időpontja: ${fmtDate(next.date)} ${next.start}.`)
   else {
     const rc = nextRecall(db, rec.patientId)

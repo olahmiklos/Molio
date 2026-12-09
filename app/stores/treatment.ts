@@ -16,7 +16,7 @@ import { guessDocType } from '~/utils/defaults'
 import { useRepository } from '~/repositories'
 import { consumeStock, previewLots, returnStock } from '~/utils/stock'
 import { patientInfoDraft, usableBatches } from '~/utils/office'
-import { draftExpiry, liveDrafts } from '~/utils/v22'
+import { draftExpiry, liveDrafts, patientFuture } from '~/utils/v22'
 import { preprocess, type DictFlag, type PipeResult } from '~/utils/dict/pipeline'
 import { resolveToothQs, toothConflicts, toothQuestions, type ToothConflict, type ToothQuestion } from '~/utils/v28'
 import { buildVocab } from '~/utils/dict/vocab'
@@ -38,7 +38,7 @@ import { clauseWithKw, clauseWithTooth, clauseWithWord, matchRules, type InterpR
 import { useUiStore } from './ui'
 import { useAppointmentStore } from './appointment'
 import { conflictHits, correctedLine, corrections, dedupeStmts, dedupeTexts, DEMO_CONFLICTS, historyLines, lineConflicts, sumPrefsOf, type ConflictHit, type Correction, type LayCand } from '~/utils/v211c'
-import { closingRows, infoChannels, type ClosingPick, type ClosingRow } from '~/utils/v212'
+import { closingRows, infoChannels, keptAppt, type ClosingPick, type ClosingRow } from '~/utils/v212'
 import { usePerioStore } from './perio'
 import { mentionLine, perioMentions } from '~/utils/perio'
 import { acceptPkgUpdate, applyChoice, assembleItems, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
@@ -1195,7 +1195,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     return null
   }
   /** v2.12 1. pont: a laikus változat jelöltjei és szövege (a mentéskor a kartonra, a záró összesítőben előnézetként) */
-  function layFor(rec: Parameters<typeof patientInfoDraft>[1]) {
+  function layFor(rec: Parameters<typeof patientInfoDraft>[1], book: { date: string; time: string }[] = []) {
     const x = s.value!
     const devTxt = summaryLines.value.filter(l => l.id.startsWith('dev:')).map(l => l.text)
     // v2.11c 1. pont 6.: minden szabad mondat (és eltérés-mondat) jelöltként a kiküldési előnézetbe kerül – ott vehető ki / tehető be, javítható
@@ -1204,11 +1204,17 @@ export const useTreatmentStore = defineStore('treatment', () => {
       ...devTxt.map((t, i) => ({ id: 'dev:' + i, cat: 'elteres' as const, text: t, flag: [], on: !!x.sumLayDev })),
     ]
     const lf = cands.filter(c => c.on)
-    const lay = patientInfoDraft(db.value, rec, { advice: lf.filter(l => l.cat === 'tanacs').map(l => l.text), notes: lf.filter(l => l.cat !== 'tanacs').map(l => l.text) })
+    const lay = patientInfoDraft(db.value, rec, { advice: lf.filter(l => l.cat === 'tanacs').map(l => l.text), notes: lf.filter(l => l.cat !== 'tanacs').map(l => l.text), book })
     return { cands, lay }
   }
-  /** v2.12 1. pont: a záró összesítő sorai (karton, készlet, következő időpont, recall, tájékoztató) és a tájékoztató előnézete */
-  function closing(): { rows: ClosingRow[]; preview: string } | null {
+  /** B-056: a diktált következő teendőt már lefedő meglévő jövőbeli időpont (a kifejezetten elfogadott javaslat-időpontnál nincs) */
+  function keptFor(g: SugDraft) {
+    const x = s.value; if (!x || g.book || !g.due) return null
+    return keptAppt(patientFuture(db.value, x.patientId, x.appointmentId).filter(a => a.date >= x.date), g.typeId, g.due)
+  }
+  /** v2.12 1. pont: a záró összesítő sorai (karton, készlet, következő időpont, recall, tájékoztató) és a tájékoztató előnézete
+   * B-056: previewFor – a tájékoztató előnézete a pipák szerint (a ténylegesen lefoglalt / megtartott időponttal) */
+  function closing(): { rows: ClosingRow[]; preview: string; previewFor: (p: ClosingPick) => string } | null {
     const x = s.value; if (!x) return null
     const lifeHold = holdFlagged(deductible(rows.value), lifeNotes.value, x.lifeOk || {})
     const item = (id: string) => db.value.items.find(i => i.id === id)
@@ -1218,8 +1224,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const teeth = [...new Set(done.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b)
     const surf: SurfaceMap = {}; teeth.forEach(n => { if (surfaces.value[n]?.length) surf[n] = [...surfaces.value[n]!] })
     const pat = patient.value
-    const next = suggestList.value.filter(g => isNextStep(g) && g.due).map(g => ({ g, slot: g.book || sugSlot(g) })).filter(v => !!v.slot)
-      .map(v => ({ key: v.g.key, date: v.slot!.date, time: v.slot!.time, typeName: tname(v.g.typeId), due: v.g.due }))
+    const next = suggestList.value.filter(g => isNextStep(g) && g.due).map(g => ({ g, kept: keptFor(g) })).map(v => ({ ...v, slot: v.kept ? null : v.g.book || sugSlot(v.g) })).filter(v => !!v.slot || !!v.kept)
+      .map(v => ({ key: v.g.key, date: v.slot?.date || '', time: v.slot?.time || '', typeName: tname(v.g.typeId), due: v.g.due, kept: v.kept ? { date: v.kept.date, time: v.kept.start } : null }))
     const rowsOut = closingRows({
       done: done.map(i => ({ tooth: i.tooth, surfaces: i.tooth ? surf[i.tooth] || i.surfaces : [], typeName: tname(i.typeId), typeId: i.typeId })),
       summary: summaryLines.value.length > 0,
@@ -1231,8 +1237,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
       infoChannels: infoChannels(pat),
       editing: !!x.recordId,
     })
-    const preview = x.recordId ? '' : layFor({ patientId: x.patientId, doctorId: x.doctorId, date: x.date, typeIds, teeth, surfaces: surf }).lay
-    return { rows: rowsOut, preview }
+    const rec = { patientId: x.patientId, doctorId: x.doctorId, date: x.date, typeIds, teeth, surfaces: surf }
+    const previewFor = (p: ClosingPick) => (x.recordId ? '' : layFor(rec, next.filter(n => !n.kept && n.date && p.book[n.key]).map(n => ({ date: n.date, time: n.time }))).lay)
+    const preview = previewFor({ stock: true, book: Object.fromEntries(next.map(n => [n.key, !n.kept])), recall: {}, info: true })
+    return { rows: rowsOut, preview, previewFor }
   }
 
   /** jóváhagyás: a kartonba kerül, az anyagok levonódnak a raktárból; visszaadja a készlet-figyelmeztetéseket és a státuszjavaslatot
@@ -1304,7 +1312,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const summary = sl.length ? { text: summaryText(sl), aiLines: sl.filter(l => l.id.startsWith('dev:') || l.id.startsWith('free:')).length, layDev: !!x.sumLayDev } : undefined
       const rec = { id: recId, patientId: x.patientId, appointmentId: x.appointmentId, date: x.date, time: x.time, ...common, materials: used, eeszt: { status: 'pending' as const }, summary }
       // 6. alpont: a laikus változatba a tanács alapból, a lefolyás / megjegyzés / egyéb csak a kapcsolóval vagy egyenként engedve
-      const { cands, lay } = layFor(rec)
+      // B-056: a tájékoztató a lezárással ténylegesen lefoglalt / megtartott időpontot írja következőnek
+      const { cands, lay } = layFor(rec, suggestList.value.filter(g => g.book).map(g => g.book!))
       const full = { ...rec, patientInfo: { text: lay, status: 'draft' as const, ...(cands.length ? { lay: { cands, gen: lay } } : {}) } }
       db.value.records.push(full)
       const saved = db.value.records[db.value.records.length - 1]!
@@ -1338,7 +1347,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
       if (t?.statusAfter) teeth.forEach(n => { statusOffer[n] = [...new Set([...(statusOffer[n] || []), t.statusAfter!])] })
     })
     // javasolt további kezelések: asszisztensi teendőlista (12. pont); a most elvégzett tételek lezárják a korábbi javaslatot
-    let booked = 0
+    let booked = 0, kept = 0
     suggestList.value.forEach(g => {
       const n = sugs.add({ patientId: x.patientId, recordId: recId, doctorId: x.doctorId, tooth: g.tooth, typeId: g.typeId, surfaces: g.surfaces, note: g.note, urgency: g.urgency, due: g.due, remindAt: null, callback: false })
       // v2.11c 10. pont 3.: az összefoglalóból elfogadott időpont – lefoglalás a javasolt kezelésre (a program csak elfogadás után foglal)
@@ -1347,6 +1356,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
         const pat = patient.value
         const a = useAppointmentStore().create({ patientId: x.patientId, doctorId: x.doctorId, date: g.book.date, start: g.book.time, dur: t?.dur || 30, buffer: t?.buffer || 0, typeIds: [g.typeId], note: 'Következő teendő – a kezelési összefoglalóból elfogadva', remind: { sms: !!pat?.remind?.sms, email: !!pat?.remind?.email }, items: [{ tooth: g.tooth, typeId: g.typeId, surfaces: [...g.surfaces], suggestionId: n.id }] })
         sugs.book([n.id], a.id, x.doctorId); booked++
+      } else if (!g.book && n && n.status !== 'booked' && !x.recordId && isNextStep(g)) {
+        // B-056: a meglévő jövőbeli időpont lefedi a következő teendőt – nincs új foglalás, a javaslat ahhoz kötődik
+        const k = keptFor(g)
+        if (k) { sugs.book([n.id], k.id, x.doctorId); kept++ }
       }
     })
     sugs.completeFor(x.patientId, x.appointmentId, done.map(i => ({ tooth: i.tooth, typeId: i.typeId })))
@@ -1396,7 +1409,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const pid = x.patientId
     s.value = null
     resetParse()
-    return { warns, statusOffer, patientId: pid, recordId: recId, hasInfo: !x.recordId && !infoQueued && !infoSent.length, infoQueued, infoSent, stockSkipped: skipped.length, statusChanged: chg.length, suggested: nSug, booked, macroNotes }
+    return { warns, statusOffer, patientId: pid, recordId: recId, hasInfo: !x.recordId && !infoQueued && !infoSent.length, infoQueued, infoSent, stockSkipped: skipped.length, statusChanged: chg.length, suggested: nSug, booked, kept, macroNotes }
   }
 
   /* ---------- fogazati státusz felvétele diktálással (2.2.6) ---------- */

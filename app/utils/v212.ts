@@ -2,7 +2,7 @@
 // Tiszta, tesztelhető függvények: a záró összesítő sorainak összeállítása (karton, készletlevonás, következő időpont,
 // recall, páciens-tájékoztató), soronként egy ikon + egy rövid adat; ami nem releváns, az a sor nem jelenik meg.
 // Számla nem része (a demó nem készít számlát); a tájékoztató kiküldése a demóban csak szemléltetés (valós SMS / e-mail nincs).
-import { addMonths, MON_S, fromYmd } from './dates'
+import { addDays, addMonths, MON_S, fromYmd } from './dates'
 import { surfaceStr } from './teeth'
 import { shortType } from './v211c'
 import type { Surface } from './types'
@@ -21,6 +21,8 @@ export interface ClosingRow {
   locked?: boolean
   /** a jelzett, el nem fogadott mennyiség (v2.11 5. pont) – külön jelölve, nem vonódik le */
   held?: string
+  /** B-056: a páciensnek már van megfelelő jövőbeli időpontja – azt tartjuk meg, új foglalás nem történik (nem pipálható) */
+  kept?: boolean
 }
 export interface ClosingInput {
   /** az elvégzett tételek */
@@ -32,7 +34,7 @@ export interface ClosingInput {
   /** a jelzett (el nem fogadott) mennyiség – nem vonódik le */
   held?: { name: string; qty: number; unit: string }[]
   /** a diktált következő teendő(k) időpont-javaslata – csak ha a diktálásban elhangzott az időtáv */
-  next: { key: string; date: string; time: string; typeName: string; due: string | null }[]
+  next: { key: string; date: string; time: string; typeName: string; due: string | null; kept?: { date: string; time: string } | null }[]
   /** a ma elvégzett, kontrollos kezeléstípusok (recallMonths) */
   recall: { typeId: string; typeName: string; months: number }[]
   /** a kezelés napja (a recall esedékességéhez) */
@@ -73,7 +75,10 @@ export function closingRows(i: ClosingInput): ClosingRow[] {
   if (mats.length || held.length) {
     out.push({ id: 'stock', kind: 'stock', icon: '📦', text: mats.length ? mats.map(matText).join(', ') : '–', checked: mats.length > 0, ...(held.length ? { held: held.map(matText).join(', ') } : {}) })
   }
-  i.next.filter(n => n.due && n.date && n.time).forEach(n => out.push({ id: 'next:' + n.key, kind: 'next', icon: '📅', text: `${shortDate(n.date)} ${n.time} · ${closingType(n.typeName)}`, checked: true }))
+  // B-056: a meglévő (azonos típusú / a diktált időtávhoz közeli) jövőbeli időpont – „már foglalt”, új foglalás nincs
+  i.next.filter(n => n.kept || (n.due && n.date && n.time)).forEach(n => out.push(n.kept
+    ? { id: 'next:' + n.key, kind: 'next', icon: '📅', text: `${shortDate(n.kept.date)} ${n.kept.time} · már foglalt`, checked: false, kept: true }
+    : { id: 'next:' + n.key, kind: 'next', icon: '📅', text: `${shortDate(n.date)} ${n.time} · ${closingType(n.typeName)}`, checked: true }))
   const seen = new Set<string>()
   i.recall.filter(r => r.months > 0).forEach(r => {
     if (seen.has(r.typeId)) return; seen.add(r.typeId)
@@ -86,7 +91,7 @@ export function closingRows(i: ClosingInput): ClosingRow[] {
 /** a lezárás választásai a pipákból: mit kell lefuttatni */
 export interface ClosingPick { stock: boolean; book: Record<string, boolean>; recall: Record<string, boolean>; info: boolean }
 export function closingPick(rows: ClosingRow[], checked: Record<string, boolean>): ClosingPick {
-  const on = (r: ClosingRow) => (r.locked ? true : checked[r.id] ?? r.checked)
+  const on = (r: ClosingRow) => (r.locked ? true : r.kept ? false : checked[r.id] ?? r.checked)
   const p: ClosingPick = { stock: true, book: {}, recall: {}, info: false }
   rows.forEach(r => {
     if (r.kind === 'stock') p.stock = on(r)
@@ -95,6 +100,16 @@ export function closingPick(rows: ClosingRow[], checked: Record<string, boolean>
     else if (r.kind === 'info') p.info = on(r)
   })
   return p
+}
+/**
+ * B-056: a páciens meglévő jövőbeli időpontja, amely a diktált következő teendőt már lefedi:
+ * azonos kezeléstípus legfeljebb a határnap + 7 napig, vagy bármely időpont a határnap ±7 napján belül. A legkorábbi számít.
+ */
+export const KEEP_DAYS = 7
+export function keptAppt<A extends { date: string; start: string; typeIds: string[] }>(appts: A[], typeId: string, due: string | null): A | null {
+  if (!due) return null
+  const lo = addDays(due, -KEEP_DAYS), hi = addDays(due, KEEP_DAYS)
+  return appts.filter(a => a.date <= hi && (a.typeIds.includes(typeId) || a.date >= lo)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0] || null
 }
 /** a tájékoztató csatornái a páciens elérhetősége és értesítési beállítása szerint (SMS, ha van telefon; e-mail, ha van cím és kéri) */
 export function infoChannels(p?: { phone?: string; email?: string; remind?: { sms?: boolean; email?: boolean } } | null): string[] {
