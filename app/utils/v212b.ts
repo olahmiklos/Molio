@@ -42,8 +42,10 @@ export function ensureV212b(db: DB): DB {
 export function needsAction(r: { level: 'red' | 'yellow' | 'green'; low?: boolean; neg?: boolean; ordState?: string; expiring?: boolean }): boolean {
   return r.level !== 'green' || !!r.low || !!r.neg || r.ordState === 'short' || r.ordState === 'late' || !!r.expiring
 }
-/** a sterilizálás alapnézete (H1): a mai nap és az utolsó 7 nap; a régebbiek „Továbbiak” mögött */
-export function recentCycles<T extends { date: string }>(list: T[], t0 = today(), days = 7): { recent: T[]; older: T[] } {
-  const from = addDays(t0, -days)
-  return { recent: list.filter(c => c.date >= from), older: list.filter(c => c.date < from) }
+/** a sterilizálás alapnézete (H1): a mai nap és az utolsó 7 nap; a régebbiek „Továbbiak” mögött.
+ * B-060: a 30 napon belüli sikertelen (teendőt igénylő) ciklus mindig az alapnézetben marad (kiemelve), akkor is, ha 7 napnál régebbi. */
+export function recentCycles<T extends { date: string; ok?: boolean }>(list: T[], t0 = today(), days = 7, failDays = 30): { recent: T[]; older: T[] } {
+  const from = addDays(t0, -days), fromFail = addDays(t0, -failDays)
+  const inRecent = (c: T) => c.date >= from || (c.ok === false && c.date >= fromFail)
+  return { recent: list.filter(inRecent), older: list.filter(c => !inRecent(c)) }
 }
