@@ -100,7 +100,9 @@ export const usePatientStore = defineStore('patient', () => {
     if (p.healthWarning) L.push({ kind: 'warn', text: p.healthWarning })
     const last = recs[0]
     if (last) {
-      L.push({ kind: 'last', strong: fmtDate(last.date), text: `${typeNames(db.value, last.typeIds) || 'kezelés'}${last.teeth.length ? ` (${teethStr(last.teeth, last.surfaces)})` : ''}, ${doctorName(db.value, last.doctorId)} – „${firstSentence(last.text)}”` })
+      // B-061: diktált szöveg nélkül a gondolatjel és az idézet nem jelenik meg
+      const quote = firstSentence(last.text)
+      L.push({ kind: 'last', strong: fmtDate(last.date), text: `${typeNames(db.value, last.typeIds) || 'kezelés'}${last.teeth.length ? ` (${teethStr(last.teeth, last.surfaces)})` : ''}, ${doctorName(db.value, last.doctorId)}${quote ? ` – „${quote}”` : ''}` })
       const todo = extractTodo(last.text); if (todo) L.push({ kind: 'todo', text: todo })
     }
     const teeth = [...new Set(recs.flatMap(r => r.teeth))].sort((x, y) => x - y)
