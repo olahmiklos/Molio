@@ -1,14 +1,14 @@
 // A program verziója és a specifikáció, amely alapján készült
 declare const __MOLIO_BUILD__: { commit: string; branch: string; builtAt: string } | undefined
 
-export const APP_VERSION = '2.11.0-c'
-/** a verziójelzés alapja: demó v2.11c (a v2.11 gyűjtő utolsó részkiadása) */
-export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.11c'
-/** a kiadás rövid jelölése (v2.11c: a v2.11 gyűjtő 1., 10., 12., 13., 14. pontja – ezzel a gyűjtő minden pontja megvalósult; előtte v2.11b: 6., 8., 9., 11. pont + B-044; v2.11a: 2., 3., 4., 5., 7. pont; v2.10, v2.9) */
-export const RELEASE_SHORT = 'v2.11c'
+export const APP_VERSION = '2.12.0-a'
+/** a verziójelzés alapja: demó v2.12a (a v2.12 gyűjtő első részkiadása) */
+export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.12a'
+/** a kiadás rövid jelölése (v2.12a: a v2.12 gyűjtő 1. pontja – záró összesítő a Mentéskor; előtte v2.11c: a v2.11 gyűjtő 1., 10., 12., 13., 14. pontja – ezzel a gyűjtő minden pontja megvalósult; előtte v2.11b: 6., 8., 9., 11. pont + B-044; v2.11a: 2., 3., 4., 5., 7. pont; v2.10, v2.9) */
+export const RELEASE_SHORT = 'v2.12a'
 /** a módosítási gyűjtő, amely alapján a részkiadás készült */
-export const COLLECTOR = 'v2.11'
-/** részkiadásnál a gyűjtő megvalósított pontjai (üres = a teljes gyűjtő; a v2.11c-vel a v2.11 gyűjtő mind a 14 pontja kész) */
+export const COLLECTOR = 'v2.12'
+/** részkiadásnál a gyűjtő megvalósított pontjai (üres = a teljes gyűjtő; a v2.11c-vel a v2.11 gyűjtő mind a 14 pontja kész; a v2.12a a v2.12 gyűjtő 1. pontja – a felirat a feladat szerint pontlista nélkül) */
 export const COLLECTOR_POINTS = ''
 export const SPEC = {
   title: 'Molio_fogorvosi_szoftver_specifikacio_v2.6',
@@ -41,9 +41,9 @@ export const BUILD_DATE_HU = HU_DATE(buildInfo().builtAt)
 export const BUILD_TIME_HU = `${HU_DATE(buildInfo().builtAt)} ${HU_TIME(buildInfo().builtAt)}`
 /** B-053: a felületi „Demó vX.Y” jelölés – minden felirat ebből (és a RELEASE_SHORT-ból) készül, kézzel írt verziószám nincs */
 export const DEMO_LABEL = `Demó ${RELEASE_SHORT}`
-/** a felületi verziójelzés: „Demó v2.11c – a v2.11 módosítási gyűjtő alapján készült” (a build dátumával együtt jelenik meg) */
+/** a felületi verziójelzés: „Demó v2.12a – a v2.12 módosítási gyűjtő alapján készült” (a build dátumával együtt jelenik meg) */
 export const VERSION_LINE = `${DEMO_LABEL} – a ${COLLECTOR} módosítási gyűjtő${COLLECTOR_POINTS ? ` (${COLLECTOR_POINTS})` : ''} alapján készült`
-/** rövid jelvény a láblécben és a bejelentkezési képernyőn: „Demó v2.11c · gyűjtő 2.11 · 2026-12-09” */
+/** rövid jelvény a láblécben és a bejelentkezési képernyőn: „Demó v2.12a · gyűjtő 2.12 · 2026-12-09” */
 export const VERSION_BADGE = `${DEMO_LABEL} · gyűjtő ${COLLECTOR.replace(/^v/, '')} · ${BUILD_DATE}`
 /** B-032: az exportok (labor CSV, próbanapló) verziójelölése – ugyanabból a forrásból, mint a lábléc: „demó v2.9 · gyűjtő v2.9” (a commit külön oszlopban) */
 export const EXPORT_VERSION = `demó ${RELEASE_SHORT} · gyűjtő ${COLLECTOR}`

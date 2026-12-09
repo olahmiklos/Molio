@@ -1,0 +1,50 @@
+<script setup lang="ts">
+// v2.12 1. pont: a kezelés lezárása egy mozdulattal – záró összesítő a Mentéskor.
+// Soronként egy ikon + egy rövid adat és egy pipa (alapból bepipálva); „Lezárás”: minden bepipált lépés lefut.
+// Számla nem része. A tájékoztató kiküldése a demóban csak szemléltetés (valós SMS / e-mail nincs).
+import { useUiStore } from '~/stores/ui'
+import ModalShell from '~/components/ModalShell.vue'
+import { closingPick, type ClosingPick, type ClosingRow } from '~/utils/v212'
+const props = defineProps<{ rows: ClosingRow[]; preview: string; onClose: (p: ClosingPick) => void }>()
+const ui = useUiStore()
+const checked = reactive<Record<string, boolean>>(Object.fromEntries(props.rows.map(r => [r.id, r.checked])))
+const showPrev = ref(false)
+const goBtn = ref<HTMLButtonElement | null>(null)
+onMounted(() => goBtn.value?.focus())
+function toggle(r: ClosingRow) { if (!r.locked && !(r.kind === 'stock' && r.text === '–')) checked[r.id] = !checked[r.id] }
+function close() { const p = closingPick(props.rows, checked); ui.close(); props.onClose(p) }
+</script>
+
+<template>
+  <ModalShell title="Lezárás" class="closing">
+    <ul class="cl-rows" data-test="zaro-osszesito">
+      <li v-for="r in rows" :key="r.id" class="cl-row" :class="{ off: !r.locked && !checked[r.id] }" :data-test="'zaro-' + r.kind">
+        <label class="cl-lab">
+          <input type="checkbox" class="cl-chk" :checked="r.locked || checked[r.id]" :disabled="r.locked || (r.kind === 'stock' && r.text === '–')" @change="toggle(r)">
+          <span class="cl-ico" aria-hidden="true">{{ r.icon }}</span>
+          <span class="cl-txt">{{ r.text }}<span v-if="r.held" class="cl-held" data-test="zaro-jelzett" title="jelzett mennyiség – elfogadásig nem vonódik le"> · ⚠ {{ r.held }}</span></span>
+        </label>
+        <button v-if="r.kind === 'info' && preview" class="btn sm" type="button" data-test="zaro-elonezet" @click="showPrev = !showPrev">{{ showPrev ? 'Elrejtés' : 'Előnézet' }}</button>
+      </li>
+    </ul>
+    <pre v-if="showPrev" class="cl-prev" data-test="zaro-elonezet-szoveg">{{ preview }}</pre>
+    <template #foot>
+      <button class="btn" type="button" @click="ui.close()">Vissza</button>
+      <div class="spacer" />
+      <button ref="goBtn" class="btn go" type="button" data-test="lezaras" @click="close">Lezárás</button>
+    </template>
+  </ModalShell>
+</template>
+
+<style scoped>
+.cl-rows { list-style: none; margin: 0; padding: 0 }
+.cl-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #eef1f3; padding: 2px 0 }
+.cl-row.off .cl-txt { color: var(--slate); text-decoration: line-through }
+.cl-lab { display: flex; align-items: center; gap: 10px; flex: 1; min-height: 44px; cursor: pointer }
+.cl-chk { width: 22px; height: 22px; flex: none }
+.cl-ico { font-size: 18px; width: 24px; text-align: center; flex: none }
+.cl-txt { flex: 1; min-width: 0 }
+.cl-held { color: #8a5a00 }
+.cl-prev { white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.5; background: #f6f8fa; border-radius: 8px; padding: 10px 12px; margin: 10px 0 0; max-height: 40vh; overflow: auto }
+@media (max-width: 700px) { .cl-lab { min-height: 52px } .cl-chk { width: 26px; height: 26px } }
+</style>

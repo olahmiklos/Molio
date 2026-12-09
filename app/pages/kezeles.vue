@@ -26,6 +26,8 @@ import { DEV_TOOLS } from '~/utils/meta'
 import NoSaidModal from '~/components/modals/NoSaidModal.vue'
 import MacroModal from '~/components/modals/MacroModal.vue'
 import PlannedSaveModal from '~/components/modals/PlannedSaveModal.vue'
+import ClosingModal from '~/components/modals/ClosingModal.vue'
+import type { ClosingPick } from '~/utils/v212'
 import { spokenToothAnswer } from '~/utils/v28'
 import { spokenAmbAnswer } from '~/utils/v211'
 import { SERVER_FALLBACK_NOTE, SERVER_NO_TEXT_MSG } from '~/utils/v29b'
@@ -202,9 +204,28 @@ const planCards = computed(() => tx.items.filter(i => i.origin === 'planned'))
 const otherItems = computed(() => tx.items.filter(i => i.origin !== 'planned'))
 const PSTATE: Record<string, [string, string]> = { planned: ['b-blue', 'tervezett – megerősítésre vár'], done: ['b-green', '✓ elvégezve'], notdone: ['b-gray', 'nem történt meg'], postponed: ['b-gray', 'elhalasztva'] }
 function swapPlanTooth(from: number, to: string) { if (to && Number(to) !== from) tx.swapTooth(from, Number(to)) }
+/** v2.12 1. pont: a Mentés a záró összesítőt nyitja meg (az ellenőrzések után); a „Lezárás” futtatja a bepipált lépéseket.
+ * A lezárt kezelés utólagos szerkesztése a korábbi módon, összesítő nélkül mentődik. */
 function approve(choice?: 'done' | 'notdone') {
   voice.stop()
-  const res = tx.approve(choice)
+  if (s.value && !s.value.recordId) {
+    const pre = tx.precheck(choice)
+    if (pre) { handlePre(pre); return }
+    const c = tx.closing()
+    if (c) { ui.open(ClosingModal, { rows: c.rows, preview: c.preview, onClose: (pick: ClosingPick) => finish(choice, pick) }); return }
+  }
+  finish(choice)
+}
+function handlePre(res: NonNullable<ReturnType<typeof tx.precheck>>) {
+  if ('error' in res) {
+    ui.toast(res.error!)
+    if ('scroll' in res && res.scroll) { open.dict = true; nextTick(() => document.querySelector(`[data-test="${res.scroll}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })) }
+    return
+  }
+  ui.open(PlannedSaveModal, { q: res.ask, onPick: (c: 'done' | 'one' | 'notdone') => { if (c === 'one') { open.type = true; nextTick(() => document.querySelector('[data-test="terv-kartyak"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) } else approve(c) } })
+}
+function finish(choice?: 'done' | 'notdone', pick?: ClosingPick) {
+  const res = tx.approve(choice, pick)
   if (!res) return
   if ('error' in res) {
     ui.toast(res.error!)
@@ -213,7 +234,7 @@ function approve(choice?: 'done' | 'notdone') {
     return
   }
   if ('ask' in res) { ui.open(PlannedSaveModal, { q: res.ask, onPick: (c: 'done' | 'one' | 'notdone') => { if (c === 'one') { open.type = true; nextTick(() => document.querySelector('[data-test="terv-kartyak"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) } else approve(c) } }); return }
-  ui.toast('Kezelés mentve, anyagok levonva' + (res.statusChanged ? `, ${res.statusChanged} fogállapot rögzítve` : '') + (res.suggested ? `, ${res.suggested} javaslat a teendők között` : '') + (res.booked ? `, ${res.booked} időpont lefoglalva (az összefoglalóból elfogadva)` : '') + (res.infoQueued ? ', a tájékoztató az orvos jóváhagyására vár a Teendők között' : ''))
+  ui.toast((res.stockSkipped ? 'Kezelés lezárva' : 'Kezelés lezárva, anyagok levonva') + (res.statusChanged ? `, ${res.statusChanged} fogállapot rögzítve` : '') + (res.suggested ? `, ${res.suggested} javaslat a teendők között` : '') + (res.booked ? `, ${res.booked} időpont lefoglalva` : '') + (res.infoQueued ? ', a tájékoztató az orvos jóváhagyására vár a Teendők között' : '') + (res.infoSent?.length ? `, tájékoztató elküldve (${res.infoSent.join(', ')}; demó: szimulált)` : '') + (res.stockSkipped ? ', készletlevonás kihagyva (a kartonon jelölve)' : ''))
   // v2.4 15. pont: frissítési javaslat / rövidítés ajánlása (halvány, egy koppintással elfogadható)
   const mn = res.macroNotes?.[0]
   if (mn) setTimeout(() => ui.toast(mn.text, mn.kind === 'recommend'
@@ -647,10 +668,10 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         <button class="btn" @click="cancel">Mégse</button>
         <div class="spacer" />
         <span v-if="tx.toReview" class="badge b-yellow">⚠ {{ tx.toReview }} sor megerősítésre vár</span>
-        <span class="small muted hide-m">Mentéskor véglegesül: a kartonba kerül, és csak ekkor vonódik le az anyag a raktárból.</span>
+        <span class="small muted hide-m">{{ s.recordId ? 'Mentéskor véglegesül: a kartonba kerül, és csak ekkor vonódik le az anyag a raktárból.' : 'Mentéskor záró összesítő: karton, készlet, következő időpont, recall, tájékoztató – egy mozdulattal.' }}</span>
         <span class="small muted" :title="'Anyagköltség átlagáron: ' + fmtPrice(tx.cost)">anyag: {{ fmtFt(tx.cost) }}</span>
         <span class="fee">{{ fmtFt(tx.fee) }}</span>
-        <button class="btn go" @click="approve"><AppIcon name="check" :size="16" />Mentés és véglegesítés</button>
+        <button class="btn go" @click="approve()"><AppIcon name="check" :size="16" />Mentés és véglegesítés</button>
       </div>
     </template>
   </div>

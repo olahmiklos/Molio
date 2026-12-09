@@ -26,8 +26,8 @@ const facts = (s: string) => { const r = analyze(preprocess(s, { vocab, contentF
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 describe('verziójelzés', () => {
-  it('Demó v2.11c – a v2.11 gyűjtő (minden pontja) alapján', () => {
-    expect(VERSION_LINE).toBe('Demó v2.11c – a v2.11 módosítási gyűjtő alapján készült')
+  it('Demó v2.12a – a v2.12 gyűjtő alapján (a v2.11c utódja)', () => {
+    expect(VERSION_LINE).toBe('Demó v2.12a – a v2.12 módosítási gyűjtő alapján készült')
   })
 })
 
