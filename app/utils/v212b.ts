@@ -38,22 +38,12 @@ export function ensureV212b(db: DB): DB {
 }
 
 /* ---------- 3. pont: kevesebb szöveg a felületen ---------- */
-/** a raktári menüpont számjelvénye (A2): a rendelendő anyagok száma */
-export const stockBadge = (alerts: unknown[]) => alerts.length
-/** a raktár alapnézete (G2): csak a teendőt igénylő anyagok (rendelendő, késik, lejár) */
-export function needsAction(row: { st?: string; late?: boolean; expiring?: boolean; order?: boolean }): boolean {
-  return !!(row.order || row.late || row.expiring || (row.st && row.st !== 'ok'))
+/** a raktár alapnézete (G2): csak a teendőt igénylő anyagok – rendelendő (piros / sárga határidő, 10% alatt, készlet-eltérés), késik / kevés a rendelés, 30 napon belül lejáró tétel */
+export function needsAction(r: { level: 'red' | 'yellow' | 'green'; low?: boolean; neg?: boolean; ordState?: string; expiring?: boolean }): boolean {
+  return r.level !== 'green' || !!r.low || !!r.neg || r.ordState === 'short' || r.ordState === 'late' || !!r.expiring
 }
 /** a sterilizálás alapnézete (H1): a mai nap és az utolsó 7 nap; a régebbiek „Továbbiak” mögött */
 export function recentCycles<T extends { date: string }>(list: T[], t0 = today(), days = 7): { recent: T[]; older: T[] } {
   const from = addDays(t0, -days)
   return { recent: list.filter(c => c.date >= from), older: list.filter(c => c.date < from) }
-}
-/** a karton gyors összefoglalója (D2): 3 sor – legutóbbi kezelés, nyitott teendő, következő időpont */
-export function quickLines(o: { last?: { date: string; text: string } | null; todo?: string | null; next?: { date: string; text: string } | null }): { k: string; v: string }[] {
-  return [
-    { k: 'Legutóbb', v: o.last ? `${o.last.date} · ${o.last.text}` : '–' },
-    { k: 'Teendő', v: o.todo || '–' },
-    { k: 'Következő', v: o.next ? `${o.next.date} · ${o.next.text}` : '–' },
-  ]
 }

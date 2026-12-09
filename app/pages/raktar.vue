@@ -10,6 +10,7 @@ import { emptyFilters, filterChips, filterRows, stockRows } from '~/utils/stockF
 import { ORDER_ST } from '~/utils/stock'
 import type { SavedFilter, StockFilters } from '~/utils/types'
 import { uid } from '~/utils/dates'
+import { needsAction } from '~/utils/v212b'
 import { teethStr } from '~/utils/teeth'
 import ItemModal from '~/components/modals/ItemModal.vue'
 import ReceiptModal from '~/components/modals/ReceiptModal.vue'
@@ -41,6 +42,11 @@ const shown = computed(() => {
   const val = (r: (typeof rows)[number]) => key === 'name' ? r.it.name : key === 'stock' ? r.it.stock : key === 'price' ? r.it.price : key === 'weekly' ? r.weekly : key === 'lead' ? r.it.lead : key === 'runOut' ? (r.f.runOut || '9999') : (r.f.orderBy || '9999')
   return rows.slice().sort((a, b) => { const x = val(a), y = val(b); return dir * (typeof x === 'string' ? x.localeCompare(y as string, 'hu') : (x as number) - (y as number)) })
 })
+/* v2.12b 3. pont G2–G3: alapnézetben csak a teendőt igénylő anyagok; a teljes lista a „Minden anyag” kapcsoló mögött; a rendben lévő sor tömör */
+const allItems = ref(false)
+const expSoon = computed(() => new Set(inv.expiring.filter(r => r.days <= 30).map(r => r.item.id)))
+const need = (r: { it: { id: string }; f: { level: 'red' | 'yellow' | 'green'; low: boolean; neg: boolean }; oi: { state: string } }) => needsAction({ level: r.f.level, low: r.f.low, neg: r.f.neg, ordState: r.oi.state, expiring: expSoon.value.has(r.it.id) })
+const visible = computed(() => (allItems.value || filters.value.q.trim() || chips.value.length ? shown.value : shown.value.filter(need)))
 const chips = computed(() => filterChips(filters.value))
 function clearChip(k: string) {
   const f = filters.value, e = emptyFilters()
@@ -104,11 +110,11 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
 
     <!-- készlet -->
     <template v-if="tab === 'stock'">
-      <div class="hint">
+      <InfoTip>
         Előrejelzés a <b>{{ fmtDate(t0) }} – {{ fmtDate(addDays(t0, HORIZON)) }}</b> között lefoglalt kezelések alapján (60 nap). „Rendeld meg legkésőbb” = a várható elfogyás napja mínusz a beszerzési idő.
         Az egységár <b>gördülő súlyozott átlagár</b>: minden bevételezésnél újraszámolódik.
         <span class="dot red" />elmúlt vagy 3 napon belül <span class="dot yellow" />7 napon belül <span class="dot green" />ráér
-      </div>
+      </InfoTip>
       <div class="card thm th-anyag" style="padding:12px 14px">
         <div class="row">
           <input v-model="filters.q" class="inp" style="max-width:240px" placeholder="Anyag vagy csoport keresése…">
@@ -117,6 +123,8 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
           <button v-for="[k, l] in [['overdue', 'Lejárt határidő'], ['today', 'Ma'], ['week', 'Ezen a héten'], ['month', '30 napon belül']]" :key="k" class="chip" :class="{ on: filters.quick === k }" @click="filters.quick = filters.quick === k ? '' : (k as StockFilters['quick'])">{{ l }}</button>
           <label class="switch" :class="{ on: filters.notOrdered }" @click.prevent="filters.notOrdered = !filters.notOrdered"><i />még nincs megrendelve</label>
           <label class="switch" :class="{ on: filters.belowReserve }" @click.prevent="filters.belowReserve = !filters.belowReserve"><i />tartalék / 10% alatt</label>
+          <div class="spacer" />
+          <label class="switch" :class="{ on: allItems }" data-test="minden-anyag" @click.prevent="allItems = !allItems"><i />Minden anyag</label>
         </div>
         <div v-if="showFilters" class="grid3" style="margin-top:10px">
           <div class="field"><label class="f">Készlet (db) – tól / ig</label><div class="row" style="flex-wrap:nowrap"><input v-model.number="filters.stockMin" class="inp" type="number" placeholder="tól"><input v-model.number="filters.stockMax" class="inp" type="number" placeholder="ig"></div></div>
@@ -137,7 +145,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
           <input v-model="saveName" class="inp" style="max-width:180px" placeholder="Név az aktuális szűrőhöz" @keyup.enter="saveFilter"><button class="btn sm" @click="saveFilter">Szűrő mentése</button>
         </div>
       </div>
-      <div class="small muted" style="margin:0 0 6px">{{ shown.length }} / {{ allRows.length }} anyag látszik. A fejlécre kattintva rendezhetsz.</div>
+      <div class="small muted" style="margin:0 0 6px" title="A fejlécre kattintva rendezhetsz.">{{ visible.length }} / {{ allRows.length }}</div>
       <div class="card flush scroll-x fit thm th-anyag">
         <table class="t">
           <thead><tr>
@@ -146,39 +154,43 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
             <th class="sortable" @click="sortBy('orderBy')">Rendeld meg legkésőbb{{ arrow('orderBy') }}</th><th class="hide-m" />
           </tr></thead>
           <tbody>
-            <tr v-for="{ it, f, weekly, reserve, oi } in shown" :key="it.id" class="click" @click="ui.open(ItemModal, { id: it.id })">
-              <td><b>{{ it.name }}</b> <span v-if="it.implant" class="badge b-blue">implantátum</span><span v-else-if="it.lotTracked" class="badge b-gray">LOT</span><br><span class="muted small">{{ it.group }} · {{ it.supplier || 'nincs beszállító' }}</span></td>
+            <tr v-for="row in visible" :key="row.it.id" class="click" :data-test="need(row) ? 'raktar-teendo' : 'raktar-rendben'" @click="ui.open(ItemModal, { id: row.it.id })">
+              <template v-for="{ it, f, weekly, reserve, oi } in [row]" :key="it.id">
+              <td :title="`${it.group} · ${it.supplier || 'nincs beszállító'}`"><b>{{ it.name }}</b> <span v-if="it.implant" class="badge b-blue" title="implantátum">⚲</span><span v-else-if="it.lotTracked" class="badge b-gray">LOT</span><br v-if="need(row)"><span v-if="need(row)" class="muted small">{{ it.supplier || 'nincs beszállító' }}</span></td>
               <td class="nowrap">
                 <b>{{ it.stock }} {{ it.unit }}</b> <span class="muted small">/ {{ it.target }} ({{ Math.round(it.target ? it.stock / it.target * 100 : 0) }}%)</span>
                 <div class="bar"><i :class="{ low: f.low }" :style="`width:${Math.max(0, Math.min(100, it.target ? it.stock / it.target * 100 : 0))}%`" /></div>
                 <span v-if="f.neg" class="badge b-red">Készlet-eltérés, leltár indokolt</span><span v-else-if="f.low" class="badge b-red">10% alatt</span>
-                <div v-if="reserve" class="small muted">tartalék: {{ reserveLabel(it) }}</div>
+                <div v-if="reserve && need(row)" class="small muted">tartalék: {{ reserveLabel(it) }}</div>
               </td>
               <td class="hide-m nowrap">{{ fmtPrice(it.price) }}<div v-if="it.lastPrice && it.lastPrice !== it.price" class="small muted">utolsó: {{ fmtPrice(it.lastPrice) }}</div></td>
               <td class="hide-m">{{ weekly ? `${weekly.toLocaleString('hu-HU', { maximumFractionDigits: 1 })} ${it.unit} / hét` : '–' }}<div v-if="f.planned" class="small muted">{{ f.planned }} {{ it.unit }} / 60 nap</div></td>
-              <td class="nowrap">{{ f.runOut ? fmtDate(f.runOut) : '60 napon belül nem' }}</td>
+              <td class="nowrap">{{ f.runOut ? fmtDate(f.runOut) : '–' }}</td>
               <td class="hide-m">{{ it.lead }} nap</td>
-              <td class="nowrap"><span class="dot" :class="f.level" /><template v-if="f.orderBy"><b>{{ fmtDate(f.orderBy) }}</b> <span v-if="f.orderBy < t0" class="badge b-red">határidő elmúlt</span></template><span v-else class="muted">ráér</span>
+              <td class="nowrap"><span class="dot" :class="f.level" /><template v-if="f.orderBy && need(row)"><b>{{ fmtDate(f.orderBy) }}</b> <span v-if="f.orderBy < t0" class="badge b-red">határidő elmúlt</span></template><span v-else-if="expSoon.has(it.id)" class="badge b-red" title="30 napon belül lejáró gyártási tétel">lejár</span>
                 <div v-if="oi.state !== 'none'" style="margin-top:3px"><span class="badge" :class="ordBadge[oi.state]![1]">{{ ordBadge[oi.state]![0] }}</span><div class="small muted">{{ oi.open }} {{ it.unit }} · várható: {{ oi.expected ? fmtDate(oi.expected) : '–' }}</div></div></td>
               <td class="hide-m nowrap" @click.stop>
-                <button v-if="oi.state === 'none' || oi.state === 'short' || oi.state === 'late'" class="btn sm" @click="ui.open(OrderModal, { supplier: it.supplier || 'Nincs beszállító', onlyItem: it.id })">Megrendelés leadva</button>
-                <button class="btn sm" style="margin-left:4px" @click="ui.open(ReceiptModal, { itemId: it.id })">Bevételezés</button>
+                <template v-if="need(row)">
+                  <button v-if="oi.state === 'none' || oi.state === 'short' || oi.state === 'late'" class="btn sm" @click="ui.open(OrderModal, { supplier: it.supplier || 'Nincs beszállító', onlyItem: it.id })">Megrendelve</button>
+                  <button class="btn sm" style="margin-left:4px" @click="ui.open(ReceiptModal, { itemId: it.id })">Bevételezés</button>
+                </template>
               </td>
+              </template>
             </tr>
-            <tr v-if="!shown.length"><td colspan="8" class="muted">Nincs a szűrőnek megfelelő anyag.</td></tr>
+            <tr v-if="!visible.length"><td colspan="8" class="muted">{{ allItems ? 'Nincs a szűrőnek megfelelő anyag.' : '✓ Nincs teendő' }}</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="muted small">Kattints egy anyagra a mozgásnaplóhoz, a gyártási tételekhez, a heti fogyás grafikonjához és a beállításaihoz. A készlet telephelyszinten vezetett.</p>
+      <InfoTip>Kattints egy anyagra a mozgásnaplóhoz, a gyártási tételekhez, a heti fogyás grafikonjához és a beállításaihoz. A készlet telephelyszinten vezetett.</InfoTip>
     </template>
 
     <!-- rendelési javaslat -->
     <template v-else-if="tab === 'order'">
-      <div class="ai-note">
+      <InfoTip>
         <b>A program csak javasol, nem rendel.</b> A javaslatot a lefoglalt kezelések várható fogyásából, a beszerzési időből és a célkészletből számolja
         (javasolt mennyiség = célkészlet − a beszállításig megmaradó készlet − a már megrendelt mennyiség). A rendelést mindig egy munkatárs adja le a beszállítónál;
         utána itt jelzi, hogy megrendelte, így a javaslat nem duplázódik.
-      </div>
+      </InfoTip>
       <div v-if="!bySupplier.length" class="card"><b>Most nincs rendelendő anyag.</b> <span class="muted">Minden tétel kitart a beszerzési időn túl.</span></div>
       <div v-for="[sup, list] in bySupplier" :key="sup" class="card thm th-anyag">
         <div class="row" style="margin-bottom:10px">
@@ -201,15 +213,15 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
           </table>
         </div>
       </div>
-      <p class="muted small">A leadott megrendelések a <a href="#" @click.prevent="tab = 'orders'">Megrendelések</a> fülön követhetők.</p>
+      <InfoTip>A leadott megrendelések a <a href="#" @click.prevent="tab = 'orders'">Megrendelések</a> fülön követhetők.</InfoTip>
     </template>
 
     <!-- megrendelések követése (11. pont) -->
     <template v-else-if="tab === 'orders'">
-      <div class="hint">
+      <InfoTip>
         A leadott rendelés a beszállítás idejéig kikerül a „rendelendő” listából. Ha a megrendelt mennyiség nem fedezi a várható fogyást, vagy a szállítás késik, a program újra jelez.
         Bevételezéskor a megrendelést kiválasztva a részleges beérkezés is nyomon követhető; teljes beérkezésnél a megrendelés automatikusan lezárul.
-      </div>
+      </InfoTip>
       <div class="row" style="margin-bottom:10px"><div class="seg"><button :class="{ on: orderTabSel === 'open' }" @click="orderTabSel = 'open'">Nyitott ({{ inv.openOrders.length }})</button><button :class="{ on: orderTabSel === 'all' }" @click="orderTabSel = 'all'">Összes (előzmény)</button></div></div>
       <div v-for="o in ordersShown" :key="o.id" class="card thm th-anyag">
         <div class="row">
@@ -234,7 +246,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
     <template v-else>
       <div class="card">
         <h2>Visszahívás és nyomon követés – keresés gyártási számra (LOT)</h2>
-        <p class="muted small" style="margin-top:0">Ha a gyártó egy tételt visszahív, írd be a gyártási számot: a program kilistázza, kinél és melyik foghoz használták fel. Implantátumnál a LOT a páciens kartonjában is szerepel.</p>
+        <InfoTip>Ha a gyártó egy tételt visszahív, írd be a gyártási számot: a program kilistázza, kinél és melyik foghoz használták fel. Implantátumnál a LOT a páciens kartonjában is szerepel.</InfoTip>
         <input v-model="lotQ" class="inp" style="max-width:360px" placeholder="pl. IM2408 vagy AR24-0610">
         <div class="row small" style="margin-top:6px"><span class="muted">Minta:</span><a href="#" @click.prevent="lotQ = 'IM2408-2210'">IM2408-2210</a><a href="#" @click.prevent="lotQ = 'IM2405'">IM2405</a><a href="#" @click.prevent="lotQ = 'KA2-2408'">KA2-2408</a></div>
         <div v-if="lotQ.trim().length >= 2" class="scroll-x" style="margin-top:10px">
@@ -264,7 +276,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
           </tbody>
         </table>
       </div>
-      <p class="muted small">A kiadás lejárat szerint történik: a kezeléskor a program mindig a legkorábban lejáró tételből von le. A 90 napon belül lejáró tételek látszanak; piros = 30 napon belül.</p>
+      <InfoTip>A kiadás lejárat szerint történik: a kezeléskor a program mindig a legkorábban lejáró tételből von le. A 90 napon belül lejáró tételek látszanak; piros = 30 napon belül.</InfoTip>
     </template>
   </div>
 </template>

@@ -6,7 +6,7 @@ import { useTreatmentStore } from '~/stores/treatment'
 import { useSuggestionStore } from '~/stores/suggestion'
 import { useAppointmentStore } from '~/stores/appointment'
 import { useRepository } from '~/repositories'
-import { BUILD_DATE_HU, SPEC, VERSION_BADGE, VERSION_LINE, buildInfo } from '~/utils/meta'
+import { DEMO_LABEL, DEV_TOOLS, VERSION_BADGE, buildInfo } from '~/utils/meta'
 import { logVisit } from '~/utils/visit'
 import { todoAlerts } from '~/utils/v24'
 import { checkForUpdate } from '~/utils/updates'
@@ -82,8 +82,17 @@ async function offerResume() {
 const alerts = computed(() => todoAlerts(data.db))
 const todoBadge = computed(() => alerts.value.total)
 const todoTitle = computed(() => alerts.value.parts.join(' · '))
+/** v2.12b 3. pont A2: a raktári figyelmeztetés helyett számjelvény a Raktár menüponton (rámutatásra az anyagnevek) */
+const stockBadge = computed(() => inv.alerts.length)
+const stockTitle = computed(() => `Megrendelendő: ${inv.alerts.map(i => i.name).join(', ')}`)
+/** v2.12b 3. pont A1: a demó-tájékoztató csak az első indításkor (eszközönként egyszer), utána kis „Demó” jelvény a logó mellett */
+const INTRO_KEY = 'molio-demo-intro'
+const introOpen = ref(false)
+const DEMO_TEXT = 'Bemutató verzió. Csak kitalált adatot rögzíts. A módosítások csak ezen az eszközön és ebben a böngészőben frissülnek és látszanak, más eszközön a demó a saját mintaadataival indul. A bemutató a látogatás idejét és az IP-címet naplózza.'
+function closeIntro() { introOpen.value = false; try { localStorage.setItem(INTRO_KEY, '1') } catch { /* privát mód */ } }
 
 onMounted(() => {
+  try { introOpen.value = !localStorage.getItem(INTRO_KEY) } catch { introOpen.value = true }
   void nextTick(offerResume)
   // v2.4 20. pont: látogatás naplózása (látogatásonként egyszer; a hiba nem zavar más funkciót)
   void logVisit()
@@ -109,27 +118,24 @@ onMounted(() => {
         <img src="/logo.svg" alt="">
         <div>
           <div class="nm">Mol<b>io</b></div>
-          <small>{{ data.db.company.name }} · demó</small>
+          <small>{{ data.db.company.name }}</small>
         </div>
       </NuxtLink>
+      <span class="demo-badge" :title="DEMO_TEXT" data-test="demo-jelveny" @click="introOpen = true">Demó</span>
       <nav class="nav">
         <NuxtLink v-for="n in nav" :key="n.to" :to="n.to" :class="{ on: n.match(route.path) }">
-          {{ n.label }}<span v-if="n.to === '/kezeles' && tx.active" class="flagdot" style="margin-left:6px;background:var(--pink)">●</span><span v-if="n.to === '/emlekeztetok' && todoBadge" class="flagdot" style="margin-left:6px" :title="todoTitle" data-test="teendo-jelveny">{{ todoBadge }}</span>
+          {{ n.label }}<span v-if="n.to === '/kezeles' && tx.active" class="flagdot" style="margin-left:6px;background:var(--pink)">●</span><span v-if="n.to === '/emlekeztetok' && todoBadge" class="flagdot" style="margin-left:6px" :title="todoTitle" data-test="teendo-jelveny">{{ todoBadge }}</span><span v-if="n.to === '/raktar' && stockBadge" class="flagdot" style="margin-left:6px" :title="stockTitle" data-test="raktar-jelveny">{{ stockBadge }}</span>
         </NuxtLink>
       </nav>
     </header>
-    <div class="demobar">
+    <!-- v2.12b 3. pont A1: a demó-sáv csak első indításkor; A2–A3: a raktári és a teendő-sáv helyett számjelvény a menüponton -->
+    <div v-if="introOpen" class="demobar" data-test="demo-sav">
       <b>Bemutató verzió.</b>
       <span>Csak kitalált adatot rögzíts. A módosítások csak <b>ezen az eszközön és ebben a böngészőben</b> frissülnek és látszanak, más eszközön a demó a saját mintaadataival indul.</span>
       <span data-test="latogatas-tajekoztato">A bemutató a látogatás idejét és az IP-címet naplózza.</span>
-      <span v-if="!ui.online" class="badge b-yellow">offline – a diktáláshoz internet kell, a szöveg gépelhető</span>
+      <button class="btn sm" type="button" data-test="demo-sav-ok" @click="closeIntro">OK</button>
     </div>
-    <NuxtLink v-if="inv.alerts.length" to="/raktar" class="alertbar th-anyag">
-      ⚠ {{ inv.alerts.length }} anyagot szükséges megrendelni: {{ inv.alerts.map(i => i.name).join(', ') }} – megnyitás a Raktárban →
-    </NuxtLink>
-    <NuxtLink v-if="sugs.count" to="/emlekeztetok?tab=todo" class="alertbar" style="background:#fff3e0;color:#9a4b00">
-      📋 {{ sugs.count }} javasolt kezeléshez időpontot kell egyeztetni{{ sugs.overdueCount ? ` (${sugs.overdueCount} határidőn túl)` : '' }} – megnyitás a Teendők között →
-    </NuxtLink>
+    <div v-if="!ui.online" class="demobar"><span class="badge b-yellow">offline – a diktáláshoz internet kell, a szöveg gépelhető</span></div>
     <NuxtLink v-if="ap.signals.length" to="/emlekeztetok" class="alertbar" style="background:#fdecea;color:#a1241a">
       ✉ {{ ap.signals.length }} páciens lemondást jelzett az emlékeztetőre (NEM válasz) – az asszisztens döntése szükséges →
     </NuxtLink>
@@ -141,24 +147,20 @@ onMounted(() => {
     <main class="main">
       <slot />
     </main>
+    <!-- v2.12b 3. pont A4: a verzió-, spec- és commit-szöveg a Névjegyben; a láblécben csak „Molio · Cooldent Kft.” (teszt ágon a verziójelvény és a Main-nézet előnézete) -->
     <footer class="foot">
       <div>
-        <div class="fb">Mol<b>io</b> · {{ data.db.company.name }}</div>
-        <div style="margin-top:6px">{{ st.address }}</div>
+        <NuxtLink to="/nevjegy" class="fb" style="color:inherit;text-decoration:none" title="Névjegy">Mol<b>io</b> · {{ data.db.company.name }}</NuxtLink>
       </div>
-      <div>
-        <div class="small" style="opacity:.7">Bejelentkezés:</div>
-        <div class="ph">{{ st.phone }}</div>
-      </div>
-      <div class="small" style="opacity:.75;max-width:420px;line-height:1.5">
-        <b>{{ VERSION_LINE }}</b> · build: {{ BUILD_DATE_HU }} <span v-if="buildInfo().env !== 'DEMÓ'" class="badge b-yellow">{{ buildInfo().env }}</span> – bemutató program kitalált adatokkal. <span style="opacity:.8">{{ VERSION_BADGE }}</span><br>
-        Specifikáció: {{ SPEC.title }}. <NuxtLink to="/nevjegy">Névjegy</NuxtLink> · <NuxtLink to="/sugo">Felhasználói kézikönyv (PDF)</NuxtLink>
+      <div v-if="DEV_TOOLS" class="small" style="opacity:.8;display:flex;gap:8px;align-items:center;flex-wrap:wrap" data-test="teszt-verziojelveny">
+        <span class="badge b-yellow" :title="VERSION_BADGE">{{ buildInfo().env }} · {{ DEMO_LABEL }}</span>
+        <label class="switch" :class="{ on: ui.mainPreview }" data-test="main-nezet-elonezet-lablec" @click.prevent="ui.mainPreview = !ui.mainPreview"><i />Main-nézet előnézete</label>
       </div>
       <div class="dots"><i style="background:#ec2f7b" /><i style="background:#f5891f" /><i style="background:#13b0a5" /><i style="background:#3fa463" /><i style="background:#8b4fe0" /><i style="background:#2a8ccc" /></div>
     </footer>
     <nav class="tabbar">
       <NuxtLink v-for="n in nav" :key="n.to" :to="n.to" :class="{ on: n.match(route.path) }">
-        <span class="ic"><AppIcon :name="n.icon" :size="22" /><i v-if="n.to === '/emlekeztetok' && todoBadge" class="tb-badge">{{ todoBadge }}</i></span>{{ n.short }}
+        <span class="ic"><AppIcon :name="n.icon" :size="22" /><i v-if="n.to === '/emlekeztetok' && todoBadge" class="tb-badge">{{ todoBadge }}</i><i v-if="n.to === '/raktar' && stockBadge" class="tb-badge">{{ stockBadge }}</i></span>{{ n.short }}
       </NuxtLink>
     </nav>
 

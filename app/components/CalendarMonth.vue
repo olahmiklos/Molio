@@ -50,10 +50,11 @@ const pname = (a: Appointment) => db.value.patients.find(p => p.id === a.patient
         <div v-if="c.list.length > 4" class="small muted">+{{ c.list.length - 4 }} további</div>
       </div>
     </div>
-    <p class="muted small" style="line-height:1.8">
+    <!-- v2.12b 3. pont B1: a súgó és a jelmagyarázat egy ⓘ jel mögött -->
+    <div class="cal-info"><InfoTip>
       A százalék a nap foglaltsága a két orvos összes sávjához képest, a ráhagyással együtt
       (<span class="mc-p low">0–49%</span> <span class="mc-p mid">50–79%</span> <span class="mc-p full">80% felett: betelt</span>).
       <span class="leg buf-leg">Ráhagyás</span> a sáv csíkozott része; a névnél a ▫ jelzi a ráhagyást. Egy napra kattintva megnyílik a napi nézet.
-    </p>
+    </InfoTip></div>
   </div>
 </template>

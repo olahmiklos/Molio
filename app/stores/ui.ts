@@ -1,6 +1,7 @@
 // Felületi állapot: értesítések (toast), modális ablakok, kapcsolat, frissítés
 import { defineStore } from 'pinia'
 import { markRaw, type Component } from 'vue'
+import { DEV_TOOLS } from '~/utils/meta'
 
 interface ModalEntry { id: number; component: Component; props: Record<string, unknown>; wide?: boolean }
 interface ConfirmState { msg: string; yes: string; no: string; danger?: boolean; resolve: (v: boolean) => void }
@@ -17,6 +18,8 @@ export const useUiStore = defineStore('ui', () => {
   let seq = 0
   /** v2.11c 1. pont 7.: teszt ágon a Fejlesztői részletekben – a Kezelés képernyő a main ági egyszerű felületet mutatja */
   const mainPreview = ref(false)
+  /** v2.12b 3. pont 6.: a teszt ági fejlesztői szövegek (Fejlesztői részletek, labor, minta diktálás, demó-magyarázat) – a main ágon és a „Main-nézet előnézetében” nincsenek */
+  const devView = computed(() => DEV_TOOLS && !mainPreview.value)
 
   function toast(msg: string, action?: { label: string; fn: () => void }) {
     toastMsg.value = msg; toastAction.value = action || null
@@ -35,5 +38,5 @@ export const useUiStore = defineStore('ui', () => {
   function setUpdate(fn: () => void) { updateFn = fn; updateAvailable.value = true }
   function applyUpdate() { updateAvailable.value = false; updateFn?.() }
 
-  return { toastMsg, toastAction, modals, confirmState, online, updateAvailable, mainPreview, toast, open, close, closeAll, confirm, answer, setUpdate, applyUpdate }
+  return { toastMsg, toastAction, modals, confirmState, online, updateAvailable, mainPreview, devView, toast, open, close, closeAll, confirm, answer, setUpdate, applyUpdate }
 })

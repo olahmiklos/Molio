@@ -122,3 +122,88 @@ describe('v2.12b 2. pont – összefoglaló-sor és összevetés', () => {
     expect(perioCompare(a, b)[16]).toBe('worse')
   })
 })
+
+/* ---------- demóadatok, beállítás, a felület bekötése ---------- */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { seed } from '../app/utils/seed'
+import { ensureV212b, missingTeeth, needsAction, perioOf, perioOn, recentCycles } from '../app/utils/v212b'
+const src = (f: string) => readFileSync(join(__dirname, f), 'utf8')
+
+describe('v2.12b 2. pont – demóadatok és beállítás', () => {
+  const db = ensureV212b(seed())
+  it('legalább egy páciensnél korábbi parodontális státusz is van (az összevetéshez); a hiányzó fog kimarad', () => {
+    const km = db.patients.find(p => p.name === 'Kovács Mária')!
+    const list = perioOf(db, km.id)
+    expect(list).toHaveLength(2); expect(list[0]!.date < list[1]!.date).toBe(true)
+    expect(missingTeeth(km)).toEqual(expect.arrayContaining([17, 18, 25, 28]))
+    expect(list[1]!.teeth[18]).toBeUndefined()
+    const c = perioCompare(list[0]!.teeth, list[1]!.teeth)
+    expect(Object.values(c)).toContain('worse')
+    expect(perioOf(db, db.patients.find(p => p.name === 'Horváth Júlia')!.id)).toHaveLength(1)
+  })
+  it('a mód alapból be van kapcsolva, kikapcsolható; az ismételt pótlás nem duplikál', () => {
+    expect(perioOn(db)).toBe(true)
+    db.settings.perioEnabled = false; expect(perioOn(db)).toBe(false)
+    const n = db.perio!.length; ensureV212b(db); expect(db.perio!.length).toBe(n); expect(db.settings.perioEnabled).toBe(false)
+  })
+  it('a Kezelés képernyő: „Paro-státusz” gomb, „parodontális státusz” parancs, diagram, mentéskor a kartonra', () => {
+    const k = src('../app/pages/kezeles.vue')
+    expect(k).toContain('data-test="paro-gomb"'); expect(k).toMatch(/perioCommandAt\(tail\)/); expect(k).toContain('<PerioChart')
+    expect(k).toMatch(/v-if="s\.mode === 'treat' && perioOn\(db\)/)
+    const t = src('../app/stores/treatment.ts')
+    expect(t).toMatch(/pe\.commit\(\{ recordId: recId/); expect(t).toMatch(/perioMentions\(x\.text\)\.map\(mentionLine\)/)
+    expect(src('../app/pages/paciensek/[id].vue')).toContain('data-test="karton-paro"')
+    expect(src('../app/pages/beallitasok.vue')).toContain('data-test="paro-beallitas"')
+  })
+})
+
+describe('v2.12b 3. pont – kevesebb szöveg a felületen', () => {
+  it('G2: a raktár alapnézete csak a teendőt igénylő anyagokat mutatja', () => {
+    expect(needsAction({ level: 'green' })).toBe(false)
+    expect(needsAction({ level: 'yellow' })).toBe(true)
+    expect(needsAction({ level: 'green', low: true })).toBe(true)
+    expect(needsAction({ level: 'green', ordState: 'late' })).toBe(true)
+    expect(needsAction({ level: 'green', ordState: 'ordered' })).toBe(false)
+    expect(needsAction({ level: 'green', expiring: true })).toBe(true)
+  })
+  it('H1: a sterilizálás alapnézete a mai nap és az utolsó 7 nap; a régebbi a „Továbbiak” mögött', () => {
+    const r = recentCycles([{ date: '2026-12-09' }, { date: '2026-12-02' }, { date: '2026-12-01' }], '2026-12-09')
+    expect(r.recent.map(x => x.date)).toEqual(['2026-12-09', '2026-12-02']); expect(r.older.map(x => x.date)).toEqual(['2026-12-01'])
+  })
+  it('A1–A4: demó-sáv csak első indításkor, „Demó” jelvény; raktári és teendő-sáv helyett számjelvény; a lábléc rövid', () => {
+    const l = src('../app/layouts/default.vue')
+    expect(l).toContain('data-test="demo-jelveny"'); expect(l).toMatch(/v-if="introOpen" class="demobar"/)
+    expect(l).toContain('data-test="raktar-jelveny"'); expect(l).not.toContain('anyagot szükséges megrendelni'); expect(l).not.toContain('javasolt kezeléshez időpontot kell egyeztetni')
+    expect(l).not.toContain('{{ VERSION_LINE }}'); expect(l).not.toContain('SPEC.title'); expect(l).toContain('Main-nézet előnézete')
+  })
+  it('B, C: naptár-súgó ⓘ, a „tájékoztató vár” sáv és a „RÁHAGYÁS” felirat kikerült; a páciens-címke ikon', () => {
+    expect(src('../app/components/CalendarView.vue')).not.toMatch(/>Ráhagyás · \{\{ a\.buffer \}\}'</)
+    expect(src('../app/components/CalendarView.vue')).toContain('<InfoTip>')
+    expect(src('../app/pages/index.vue')).not.toContain('data-test="fooldal-tajekoztato"')
+    expect(src('../app/pages/paciensek/index.vue')).toContain('data-test="ikon-tejfog"')
+  })
+  it('D: a figyelmeztetés egyszer; 3 soros gyors összefoglaló; ikongombok; az anyagok összecsukva; ikonsor', () => {
+    const k = src('../app/pages/paciensek/[id].vue')
+    expect(k).not.toContain('automatikusan összeállítva'); expect(k).toContain('<PatientSummary :patient-id="p.id" brief />')
+    expect(k).not.toContain('<div>Egészségügyi</div>'); expect(k).not.toContain('<div>Következő időpont</div>')
+    expect(k).toContain('>Indítás</button>'); expect(k).not.toContain('becsült díj:'); expect(k).toContain('class="rec-more"'); expect(k).toContain('data-test="allapot-ikonsor"')
+    expect(src('../app/components/ChartPanel.vue')).not.toContain('class="xlegend"')
+  })
+  it('E: a Kezelés képernyő – egyszeri figyelmeztetés, teszt-ági demó-szöveg, „+” mögötti űrlapok, ikonsor, nincs Betegösszefoglaló', () => {
+    const k = src('../app/pages/kezeles.vue')
+    expect(src('../app/components/TaskBar.vue')).not.toContain('p.healthWarning }}')
+    expect(k).toMatch(/v-if="ui\.devView" class="ai-note"/); expect(k).toMatch(/<select v-if="ui\.devView" class="inp auto" @change="insertSample/)
+    expect(k).not.toContain('A teljes szöveg kezelési jegyzetként is megmarad'); expect(k).not.toContain('Kattints a fogra, vagy diktáld')
+    expect(k).toContain('data-test="tetel-plusz"'); expect(k).toContain('data-test="anyag-plusz"'); expect(k).toContain('data-test="ikonsor"')
+    expect(k).not.toContain('<PatientSummary'); expect(k).not.toContain('Mentéskor véglegesül')
+    expect(k).not.toContain('Csomag szerint</th>')
+  })
+  it('F, G, H, I: ⓘ súgó, típus-ikon, szűrés gomb mögött, „Minden anyag”, „Továbbiak”', () => {
+    const t = src('../app/pages/emlekeztetok.vue')
+    expect(t).toContain('data-test="szures-gomb"'); expect(t).toContain('data-test="teendo-ikon"'); expect(t).toContain('data-test="telefon"'); expect(t).not.toContain('<div class="hint">')
+    expect(src('../app/pages/raktar.vue')).toContain('data-test="minden-anyag"')
+    expect(src('../app/pages/sterilizalas.vue')).toContain('data-test="tovabbiak"')
+    expect(src('../app/pages/beallitasok.vue')).not.toMatch(/<p class="(small )?muted"/)
+  })
+})

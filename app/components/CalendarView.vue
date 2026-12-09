@@ -104,16 +104,17 @@ function book(o: Record<string, string>) { ui.open(BookingModal, o) }
               <span>{{ a.start }}–{{ fromMin(toMin(a.start) + a.dur) }} · {{ typeNames(db, a.typeIds) }}</span>
             </div>
             <div v-if="clip(a).buf > 0" class="buf" :style="`grid-row:${slotRow(a.start) + 1 + clip(a).dur / 30} / span ${clip(a).buf / 30};grid-column:${ci + 2}${laneStyle(a)}`"
-              :title="`Ráhagyás ${a.buffer} perc – kattints a módosításhoz`" @click.stop="openAppt(a)">Ráhagyás · {{ a.buffer }}'</div>
+              :title="`Ráhagyás ${a.buffer} perc – kattints a módosításhoz`" @click.stop="openAppt(a)" />
           </template>
         </template>
       </div>
-      <p class="muted small" style="line-height:1.8">
+      <!-- v2.12b 3. pont B1: a súgó és a jelmagyarázat egy ⓘ jel mögött -->
+    <div class="cal-info"><InfoTip>
         Kattints egy üres sávra időpont foglalásához, vagy egy időpontra a részletekhez és a kezelés indításához.
         30 perces sávok; a csíkozott sáv az orvos beosztásán kívül esik (nem foglalható).<br>
         <span v-for="(dc, i) in docs" :key="dc.id" class="leg" :style="`background:${i === 0 ? 'var(--green)' : 'var(--pink)'};margin-right:6px`">{{ dc.name }}</span>
         <span class="leg buf-leg">Ráhagyás</span> = tartalék az elhúzódó kezelésre, foglaltnak számít. <span class="leg conf-leg">‼ Ütközés</span> = piros keretes időpont, a másikkal átfedésben van (egymás mellett látszanak; szaggatott keret: csak a ráhagyás fedi át) · ✉ = a páciens lemondást jelzett.
-      </p>
+      </InfoTip></div>
     </template>
 
     <!-- heti nézet -->
@@ -141,17 +142,18 @@ function book(o: Record<string, string>) { ui.open(BookingModal, o) }
                   :style="`grid-row:${slotRow(a.start) + 2} / span ${clip(a).dur / 30};grid-column:${2 + i * docs.length + j}${laneStyle(a)}${docStyle(a)}`" :title="`${pname(a)} – ${typeNames(db, a.typeIds)}${isConf(a) ? ' · ' + confTitle(a) : ''}`" @click.stop="openAppt(a)">
                   <b>{{ mark(a) }}{{ pname(a) }}</b><span v-if="a.dur > 30">{{ typeNames(db, a.typeIds) }}</span>
                 </div>
-                <div v-if="clip(a).buf > 0" class="buf" :style="`grid-row:${slotRow(a.start) + 2 + clip(a).dur / 30} / span ${clip(a).buf / 30};grid-column:${2 + i * docs.length + j}${laneStyle(a)}`" @click.stop="openAppt(a)">Ráhagyás</div>
+                <div v-if="clip(a).buf > 0" class="buf" :style="`grid-row:${slotRow(a.start) + 2 + clip(a).dur / 30} / span ${clip(a).buf / 30};grid-column:${2 + i * docs.length + j}${laneStyle(a)}`" :title="`Ráhagyás ${a.buffer} perc`" @click.stop="openAppt(a)" />
               </template>
             </template>
           </template>
         </div>
       </div>
-      <p class="muted small" style="line-height:1.8">
+      <!-- v2.12b 3. pont B1: a súgó és a jelmagyarázat egy ⓘ jel mögött -->
+    <div class="cal-info"><InfoTip>
         A heti nézetben egy napra kattintva megnyílik a napi nézet.
         <span v-for="(dc, i) in docs" :key="dc.id" class="leg" :style="`background:${i === 0 ? 'var(--green)' : 'var(--pink)'};margin-right:6px`">{{ dc.name }}</span>
         <span class="leg buf-leg">Ráhagyás</span> · ✓ = a kezelés már rögzítve, ⚠ = magas meg nem jelenési kockázat.
-      </p>
+      </InfoTip></div>
     </template>
 
     <CalendarMonth v-else :date="d" @open-day="ap.openDay" @open-appt="openAppt" />

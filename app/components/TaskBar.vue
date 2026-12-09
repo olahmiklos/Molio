@@ -42,7 +42,7 @@ function toggleNot(m: { tooth: number | null; typeId: string; state: string }) {
         </span>
       </template>
       <span v-else class="small" data-test="nincs-terv">Nincs előre tervezett kezelés – a diktálással rögzítheti a mai kezelést</span>
-      <span v-if="p?.healthWarning" class="tb-warn" title="Kiemelt figyelmeztetés a páciens kartonjáról">⚕ {{ p.healthWarning }}</span>
+      <!-- v2.12b 3. pont E1: az egészségügyi figyelmeztetés egyszer, a fejlécben látszik -->
       <span v-if="hasPlan && marks.length > 1" class="small muted">{{ doneN }}/{{ marks.length }} kész</span>
       <button class="btn sm ghost" type="button" :aria-expanded="open" @click="open = !open">{{ open ? 'Részletek ▴' : 'Részletek ▾' }}</button>
     </div>

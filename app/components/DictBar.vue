@@ -38,7 +38,7 @@ const aiOn = computed({ get: () => dict.s.prefs.ai && !dict.aiInfo.exhausted, se
       <button v-if="DEV_TOOLS && voice.canRetry" class="btn sm" :disabled="voice.processing" @click="voice.retry()">Újrapróbálás pontos felismeréssel</button></div>
     <div v-if="!ui.online" class="warn small" style="margin:6px 0" data-test="offline">Nincs hálózati kapcsolat – a diktálás most nem érhető el. A kezelést kézzel is rögzítheti.</div>
     <div class="row dict-opts">
-      <span v-if="DEV_TOOLS" class="small muted">Felismerő: <b>{{ dict.eff.recognizer === 'whisper' ? 'Pontos (Whisper – szerver)' : 'Alap (böngésző)' }}</b> · szakszó-szöveg: {{ dict.eff.promptStyle }} · átalakítás: {{ dict.eff.resample }}</span>
+      <span v-if="ui.devView" class="small muted">Felismerő: <b>{{ dict.eff.recognizer === 'whisper' ? 'Pontos (Whisper – szerver)' : 'Alap (böngésző)' }}</b> · szakszó-szöveg: {{ dict.eff.promptStyle }} · átalakítás: {{ dict.eff.resample }}</span>
       <span class="spacer" />
       <label class="switch" :class="{ on: aiOn, off: dict.aiInfo.exhausted }" :title="aiTitle" data-test="ai-kapcsolo" @mouseenter="showTip = true; void voice.probe()" @mouseleave="showTip = false" @click.prevent="!dict.aiInfo.exhausted && (aiOn = !aiOn)"><i />AI-értelmezés</label>
       <button class="btn sm ghost" type="button" aria-label="AI-értelmezés – tájékoztató" @click="showTip = !showTip">ⓘ</button>

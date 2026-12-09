@@ -45,6 +45,9 @@ const sugFilter = ref<'open' | 'all'>('open')
 const sugList = computed(() => (sugFilter.value === 'open' ? sugs.open : db.value.suggestions.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))))
 const signals = computed(() => ap.signals)
 /* egységes Teendők (spec v2.2, 8. pont): raktári teendők nélkül */
+/* v2.12b 3. pont F2–F3: típus-ikon a soronként ismétlődő mondat helyett; a szűrők egy gomb mögött */
+const TASK_ICON: Record<TaskKind, string> = { schedule: '📅', inform: '✉', recall: '🔁', cancel: '✖', reply: '💬', late: '⏰', conflict: '‼', offsched: '⛔', approve: '✍' }
+const filterOpen = ref(false)
 const fKind = ref<'' | TaskKind>((Object.keys(TASK_KINDS) as string[]).includes(String(route.query.kind)) ? String(route.query.kind) as TaskKind : ''), fDoc = ref(''), fUrg = ref('')
 watch(() => route.query.kind, v => { if ((Object.keys(TASK_KINDS) as string[]).includes(String(v))) { fKind.value = String(v) as TaskKind; tab.value = 'tasks' } })
 /* v2.4 10. pont: a jóváhagyásra váró tájékoztatók is teendők (az orvosnak) */
@@ -111,22 +114,26 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
       <div class="seg"><button :class="{ on: tab === 'tasks' }" @click="tab = 'tasks'">Minden teendő ({{ taskCount }})</button><button :class="{ on: tab === 'appt' }" @click="tab = 'appt'">Emlékeztetők és kockázat<template v-if="signals.length"> ({{ signals.length }} lemondás)</template></button><button :class="{ on: tab === 'recall' }" @click="tab = 'recall'">Kontroll-felülvizsgálatok ({{ openRecalls }})</button><button :class="{ on: tab === 'todo' }" @click="tab = 'todo'">Javasolt kezelések ({{ sugs.count }})</button><button :class="{ on: tab === 'info' }" data-test="tajekoztatok-ful" @click="tab = 'info'">Jóváhagyásra váró tájékoztatók ({{ infoCount }})</button></div>
     </div>
     <template v-if="tab === 'tasks'">
-      <div class="hint">Egységes teendőlista: időpont-ütközések, beosztáson kívüli időpontok, egyeztetendő időpontok (javasolt kezelések), kiküldendő tájékoztatók, az orvos jóváhagyására váró tájékoztatók, esedékes kontrollok, lemondást jelzett időpontok és a páciensek üzenetei. A raktári teendők (megrendelés, szállítás) a Raktár menüben maradnak.</div>
+      <InfoTip>Egységes teendőlista: időpont-ütközések, beosztáson kívüli időpontok, egyeztetendő időpontok (javasolt kezelések), kiküldendő tájékoztatók, az orvos jóváhagyására váró tájékoztatók, esedékes kontrollok, lemondást jelzett időpontok és a páciensek üzenetei. A raktári teendők (megrendelés, szállítás) a Raktár menüben maradnak.</InfoTip>
+      <!-- v2.12b 3. pont F3: a szűrők egy „Szűrés” gomb mögött; a fülek maradnak -->
       <div class="row" style="margin-bottom:10px">
+        <button class="btn sm" :class="{ pri: fKind || fDoc || fUrg }" type="button" data-test="szures-gomb" @click="filterOpen = !filterOpen">Szűrés<template v-if="fKind || fDoc || fUrg"> ({{ tasks.length }})</template></button>
+        <template v-if="filterOpen">
         <select v-model="fKind" class="inp auto"><option value="">minden típus</option><option v-for="(v, k) in TASK_KINDS" :key="k" :value="k">{{ v.label }}</option></select>
         <select v-model="fDoc" class="inp auto"><option value="">minden orvos</option><option v-for="d in db.doctors" :key="d.id" :value="d.id">{{ d.name }}</option></select>
         <select v-model="fUrg" class="inp auto"><option value="">minden sürgősség</option><option value="urgent">sürgős</option><option value="recommended">javasolt</option><option value="later">ráér</option></select>
-        <span class="muted small">{{ tasks.length }} / {{ taskCount }} teendő</span>
+        </template>
       </div>
       <div class="card flush scroll-x fit thm th-osszef">
         <table class="t">
           <thead><tr><th>Teendő</th><th>Páciens</th><th class="hide-m">Orvos</th><th class="hide-m">Határidő</th><th>Állapot</th><th /></tr></thead>
           <tbody>
             <tr v-for="t in tasks" :key="t.key" class="click" @click="detail(t)">
-              <td><span class="badge" :class="TASK_KINDS[t.kind].cls">{{ TASK_KINDS[t.kind].label }}</span><div style="margin-top:3px"><b>{{ t.title }}</b></div><div class="small muted">{{ t.detail }}</div></td>
-              <td><b>{{ pat(t.patientId)?.name }}</b><div class="small muted">{{ pat(t.patientId)?.phone }}</div></td>
+              <!-- v2.12b 3. pont F2: típus-ikon + egy rövid adat (a részlet rámutatásra); F4: telefonszám rámutatásra / kattintásra (hívás) -->
+              <td :title="TASK_KINDS[t.kind].label + (t.detail ? ' – ' + t.detail : '')"><span class="badge" :class="TASK_KINDS[t.kind].cls" data-test="teendo-ikon">{{ TASK_ICON[t.kind] }}</span> <b>{{ t.title }}</b></td>
+              <td><b>{{ pat(t.patientId)?.name }}</b><a v-if="pat(t.patientId)?.phone" class="tel" :href="'tel:' + pat(t.patientId)!.phone.replace(/\s/g, '')" :title="pat(t.patientId)!.phone" data-test="telefon" @click.stop>📞</a></td>
               <td class="hide-m small">{{ t.doctorId ? doctorName(db, t.doctorId) : '–' }}</td>
-              <td class="hide-m nowrap"><span :style="t.overdue ? 'color:var(--red);font-weight:700' : ''">{{ t.due ? fmtDate(t.due) : '–' }}</span><div class="small muted">{{ URGENCY[t.urgency].label }}</div></td>
+              <td class="hide-m nowrap" :title="URGENCY[t.urgency].label"><span :style="t.overdue ? 'color:var(--red);font-weight:700' : ''">{{ t.due ? fmtDate(t.due) : '–' }}</span></td>
               <td class="small">{{ t.status }}</td>
               <td class="nowrap" @click.stop>
                 <button v-if="t.kind === 'reply'" class="btn sm" @click="done(t)">Kész</button>
@@ -150,7 +157,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
       </div>
     </template>
     <template v-else-if="tab === 'info'">
-      <div class="hint">A kezelés utáni tájékoztató e-mail csak az orvos jóváhagyása után megy ki, és csak ha a páciens e-mailes értesítést kér. Ha 7 napon belül nincs jóváhagyás, az Archívumba kerül („nem került kiküldésre”) – onnan visszahozható. Tömeges jóváhagyás nincs, hogy az orvos valóban elolvassa, mi megy ki. <span class="small">(Demó: a küldés szimulált, valódi e-mail nem megy ki.)</span></div>
+      <InfoTip>A kezelés utáni tájékoztató e-mail csak az orvos jóváhagyása után megy ki, és csak ha a páciens e-mailes értesítést kér. Ha 7 napon belül nincs jóváhagyás, az Archívumba kerül („nem került kiküldésre”) – onnan visszahozható. Tömeges jóváhagyás nincs, hogy az orvos valóban elolvassa, mi megy ki. <span class="small">(Demó: a küldés szimulált, valódi e-mail nem megy ki.)</span></InfoTip>
       <div class="row" style="margin-bottom:10px">
         <label class="small muted">Nézet:</label>
         <select v-model="actor" class="inp auto" data-test="orvos-szuro"><option v-for="d in db.doctors" :key="d.id" :value="d.id">{{ d.name }} (orvos)</option><option value="">Asszisztens – csak az állapot</option></select>
@@ -181,17 +188,17 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
             </template>
             <button v-else-if="infoState(r) === 'expired' || infoState(r) === 'declined'" class="btn" :disabled="!isDoctor" data-test="visszahozas" @click="bringBack(r.id)">Visszahozás jóváhagyásra</button>
             <button class="btn" @click="openVisit(r)">Megnyitás</button>
-            <span v-if="!isDoctor" class="small muted">Asszisztens nézet: az állapot látszik, a jóváhagyás az orvosé.</span>
+            <InfoTip v-if="!isDoctor">Asszisztens nézet: az állapot látszik, a jóváhagyás az orvosé.</InfoTip>
           </div>
         </div>
       </div>
       <p v-if="!infoList.length" class="muted">{{ infoView === 'pending' ? 'Nincs jóváhagyásra váró tájékoztató.' : 'Az archívum üres.' }}</p>
     </template>
     <template v-else-if="tab === 'recall'">
-      <div class="hint">
+      <InfoTip>
         A program figyeli, kinél esedékes a rendszeres felülvizsgálat: <b>állapotfelmérés és fogkő-eltávolítás is 6 havonta</b> (alapértelmezett, később felülvizsgálandó; kezeléstípusonként a Beállítások / Kezelési csomagok lapon állítható).
         A lista két dátumot mutat: a <b>legutóbbi kezelés</b> és a <b>felülvizsgálat esedékessége</b> napját. Az üzenet sablonja a Beállításokban szerkeszthető. A küldés a demóban szimulált.
-      </div>
+      </InfoTip>
       <div class="row" style="margin-bottom:10px"><label class="switch" :class="{ on: showBooked }" @click.prevent="showBooked = !showBooked"><i />a már foglalt időpontúak is</label><label class="switch" :class="{ on: showHidden }" @click.prevent="showHidden = !showHidden"><i />a „nem szükséges / később” jelöltek is</label></div>
       <div class="card flush scroll-x fit thm th-osszef">
         <table class="t">
@@ -200,7 +207,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
             <tr v-for="r in recalls" :key="r.patient.id + r.typeId">
               <td class="nowrap"><b>{{ fmtDate(r.last) }}</b><div class="small muted">{{ agoText(r.last) }}</div></td>
               <td class="nowrap"><b>{{ fmtDate(r.due) }}</b><div class="small muted">{{ r.days < 0 ? `${-r.days} napja lejárt` : r.days === 0 ? 'ma' : `${r.days} nap múlva` }}</div></td>
-              <td><NuxtLink :to="`/paciensek/${r.patient.id}`"><b>{{ r.patient.name }}</b></NuxtLink><div class="small muted">{{ r.patient.phone || '–' }}{{ r.patient.email ? ' · ' + r.patient.email : '' }}</div></td>
+              <td><NuxtLink :to="`/paciensek/${r.patient.id}`"><b>{{ r.patient.name }}</b></NuxtLink><a v-if="r.patient.phone" class="tel" :href="'tel:' + r.patient.phone.replace(/\s/g, '')" :title="r.patient.phone + (r.patient.email ? ' · ' + r.patient.email : '')">📞</a></td>
               <td class="small hide-m">{{ r.typeName }}</td>
               <td>
                 <span v-if="r.booked" class="badge b-green">időpontja van: {{ fmtDate(r.booked) }}</span>
@@ -227,11 +234,11 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
       </div>
     </template>
     <template v-else-if="tab === 'todo'">
-      <div class="hint">
+      <InfoTip>
         A kezelés közben „szükséges”, „javasolt”, „kell” jelzéssel diktált, de még be nem ütemezett kezelések gyűjtőlistája az asszisztensnek: időpontot kell egyeztetni.
         Egy javaslat addig nyitott, amíg nincs hozzá időpont; ha {{ 14 }} napig (sürgősnél 3 napig) nincs megkeresés, újra jelez. Az „elvetve” állapotot csak az orvos állíthatja be.
         <span class="small">(Alapértelmezett szabályok, később felülvizsgálandók.)</span>
-      </div>
+      </InfoTip>
       <div v-if="signals.length" class="warn" style="margin-bottom:10px">
         <b>Lemondást jelzett időpontok ({{ signals.length }}):</b> a „NEM” válasz csak jelzés, az időpont nem mondódik le automatikusan.
         <div v-for="a in signals" :key="a.id" class="row" style="padding:4px 0"><span>{{ pat(a.patientId)?.name }} · {{ fmtShort(a.date) }} {{ a.start }} · „{{ a.cancelSignal!.text }}”</span><div class="spacer" /><button class="btn sm" @click="ui.open(AppointmentModal, { id: a.id })">Megnyitás</button></div>
@@ -243,7 +250,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
           <thead><tr><th>Páciens</th><th>Kezelés</th><th>Sürgősség</th><th class="hide-m">Határidő</th><th>Állapot</th><th class="hide-m">Becsült díj</th><th /></tr></thead>
           <tbody>
             <tr v-for="g in sugList" :key="g.id" class="click" @click="ui.open(SuggestionModal, { id: g.id })">
-              <td><b>{{ pat(g.patientId)?.name }}</b><div class="small muted">{{ pat(g.patientId)?.phone }}</div></td>
+              <td><b>{{ pat(g.patientId)?.name }}</b><a v-if="pat(g.patientId)?.phone" class="tel" :href="'tel:' + pat(g.patientId)!.phone.replace(/\s/g, '')" :title="pat(g.patientId)!.phone" @click.stop>📞</a></td>
               <td>{{ tname(g.typeId) }}<div class="small muted">{{ g.tooth ? g.tooth + '-es fog' : '' }}{{ g.note ? ' · ' + g.note : '' }}</div></td>
               <td><span class="badge" :class="URGENCY[g.urgency].cls">{{ URGENCY[g.urgency].label }}</span></td>
               <td class="hide-m nowrap"><span :style="isOverdue(g) ? 'color:var(--red);font-weight:700' : ''">{{ g.due ? fmtDate(g.due) : '–' }}</span><div class="small muted">{{ sinceDays(g) }} napja javasolva</div></td>
@@ -264,18 +271,18 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
       <div class="kpi"><div class="kv-v" style="color:var(--red)">{{ high.length }}</div><div class="kv-l">magas kockázatú időpont</div></div>
       <div class="kpi"><div class="kv-v" style="color:var(--pink)">{{ fmtFt(atRisk) }}</div><div class="kv-l">bevételi kitettség (díj × kockázat)</div></div>
     </div>
-    <div class="hint">
+    <InfoTip>
       A program minden időpontra megbecsüli, mekkora eséllyel marad el: a páciens korábbi kimaradásai, 24 órán belüli lemondásai és késései, a foglalás előtti idő,
       valamint az emlékeztető alapján. Az emlékeztető csak akkor kér választ, ha a páciens <b>nem</b> tud jönni (válasz: NEM); „megerősítve” állapot nincs. A <b>magas kockázatú</b> pácienseket érdemes telefonon is megkeresni.
       <span class="small">(Demó: szabályalapú becslés; az üzenetek nem mennek ki ténylegesen, csak az előnézet és a szimulált küldés látszik.)</span>
-    </div>
+    </InfoTip>
     <div class="card flush scroll-x fit thm th-osszef">
       <table class="t">
         <thead><tr><th>Időpont</th><th>Páciens</th><th class="hide-m">Kezelés</th><th class="hide-m">Díj</th><th>Értesítés</th><th>Állapot</th><th>Meg nem jelenés</th><th /></tr></thead>
         <tbody>
           <tr v-for="{ a, rk, ri, price } in list" :key="a.id" class="click" @click="ui.open(AppointmentModal, { id: a.id })">
             <td class="nowrap"><b>{{ fmtShort(a.date) }} {{ DAYS[dow(a.date) - 1]!.slice(0, 3) }}.</b> {{ a.start }}<div class="small muted">{{ doctorName(db, a.doctorId) }}</div></td>
-            <td><b>{{ pat(a.patientId)?.name }}</b><div class="small muted">{{ pat(a.patientId)?.phone }}</div></td>
+            <td><b>{{ pat(a.patientId)?.name }}</b><a v-if="pat(a.patientId)?.phone" class="tel" :href="'tel:' + pat(a.patientId)!.phone.replace(/\s/g, '')" :title="pat(a.patientId)!.phone" @click.stop>📞</a></td>
             <td class="small hide-m">{{ typeNames(db, a.typeIds) }}</td>
             <td class="nowrap hide-m">{{ fmtFt(price) }}</td>
             <td class="small"><template v-if="ri.ch.length">{{ ri.ch.join(' + ') }}<div class="muted">{{ fmtDT(ri.send!) }}{{ ri.second ? ' + 2 órával előtte' : '' }}</div></template><span v-else class="muted">nem kér</span></td>
@@ -292,3 +299,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
     </template>
   </div>
 </template>
+
+<style scoped>
+.tel { margin-left: 6px; text-decoration: none; cursor: pointer }
+</style>
