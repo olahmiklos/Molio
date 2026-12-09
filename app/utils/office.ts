@@ -95,9 +95,19 @@ export interface LayExtra {
   advice?: string[]; notes?: string[]
   /** B-056: a lezárással most lefoglalandó időpont(ok) – a „Következő időpontja” a meglévőkkel együtt, egy forrásból számolva */
   book?: { date: string; time: string }[]
+  /** B-058: volt-e érzéstelenítés (diktálva, tételként vagy anyagként); ha nincs megadva, a tételekből és az anyagokból számolva */
+  anesthesia?: boolean
 }
-export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' | 'doctorId' | 'date' | 'typeIds' | 'teeth'> & { surfaces?: TreatmentRecord['surfaces'] }, extra: LayExtra = {}) {
+/** B-058: az érzéstelenítésről szóló otthoni tanács – csak érzéstelenítés mellett kerül a tájékoztatóba */
+export const ANESTH_CARE_RE = /^Az érzéstelenítés/
+/** B-058: érzéstelenítés tétel (pl. vezetéses érzéstelenítés) vagy érzéstelenítő ampulla (artikain, lidokain, mepivakain) a kezelésben */
+export function hasAnesthesia(db: DB, typeIds: string[], matIds: string[]): boolean {
+  if (typeIds.some(id => /rzéstelenítés/i.test(typeById(db, id)?.name || ''))) return true
+  return matIds.some(id => { const it = db.items.find(i => i.id === id); return !!it && ((it.group === 'Érzéstelenítők' && it.unit === 'ampulla') || /artikain|lidokain|mepivakain/i.test(it.name)) })
+}
+export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' | 'doctorId' | 'date' | 'typeIds' | 'teeth'> & { surfaces?: TreatmentRecord['surfaces']; materials?: { item: string }[] }, extra: LayExtra = {}) {
   const p = db.patients.find(x => x.id === rec.patientId)
+  const anesth = extra.anesthesia ?? hasAnesthesia(db, rec.typeIds, (rec.materials || []).map(m => m.item))
   const lines: string[] = [`Kedves ${p?.name || 'Páciensünk'}!`, '', `Összefoglaló a ${fmtLong(rec.date)} kezeléséről:`]
   const care: string[] = []
   rec.typeIds.forEach(id => {
@@ -106,7 +116,7 @@ export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' 
     // v2.10: a tömés felszínei közérthetően („tömés a fog rágófelszínén és két oldalán”)
     const sf = id === 'tomes' && rec.surfaces ? [...new Set(Object.values(rec.surfaces).flatMap(v => [...(v || [])]))] : []
     const where = sf.length ? laySurfaces(sf as string[]) : ''
-    if (l) { lines.push(`• ${l.name}${teeth && id !== 'fogko' && id !== 'kontroll' ? ' – ' + teeth : ''}${where ? ' (' + where + ')' : ''}: ${l.what}`); l.care.forEach(c => { if (!care.includes(c)) care.push(c) }) }
+    if (l) { lines.push(`• ${l.name}${teeth && id !== 'fogko' && id !== 'kontroll' ? ' – ' + teeth : ''}${where ? ' (' + where + ')' : ''}: ${l.what}`); l.care.forEach(c => { if (!care.includes(c) && (anesth || !ANESTH_CARE_RE.test(c))) care.push(c) }) }
     else if (t) lines.push(`• ${t.name}${teeth ? ' – ' + teeth : ''}.`)
   })
   ;(extra.advice || []).forEach(c => { if (c.trim() && !care.includes(c.trim())) care.push(c.trim()) })

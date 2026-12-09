@@ -15,7 +15,7 @@ import { allTeeth, SURFACE_ORDER, toothLabel, validTooth } from '~/utils/teeth'
 import { guessDocType } from '~/utils/defaults'
 import { useRepository } from '~/repositories'
 import { consumeStock, previewLots, returnStock } from '~/utils/stock'
-import { patientInfoDraft, usableBatches } from '~/utils/office'
+import { hasAnesthesia, patientInfoDraft, usableBatches } from '~/utils/office'
 import { draftExpiry, liveDrafts, patientFuture } from '~/utils/v22'
 import { preprocess, type DictFlag, type PipeResult } from '~/utils/dict/pipeline'
 import { resolveToothQs, toothConflicts, toothQuestions, type ToothConflict, type ToothQuestion } from '~/utils/v28'
@@ -1204,7 +1204,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
       ...devTxt.map((t, i) => ({ id: 'dev:' + i, cat: 'elteres' as const, text: t, flag: [], on: !!x.sumLayDev })),
     ]
     const lf = cands.filter(c => c.on)
-    const lay = patientInfoDraft(db.value, rec, { advice: lf.filter(l => l.cat === 'tanacs').map(l => l.text), notes: lf.filter(l => l.cat !== 'tanacs').map(l => l.text), book })
+    const lay = patientInfoDraft(db.value, rec, { advice: lf.filter(l => l.cat === 'tanacs').map(l => l.text), notes: lf.filter(l => l.cat !== 'tanacs').map(l => l.text), book,
+      // B-058: az érzéstelenítésről szóló tanács csak diktált érzéstelenítés, érzéstelenítés tétel vagy érzéstelenítő anyag mellett
+      anesthesia: anesthLines.value.length > 0 || hasAnesthesia(db.value, rec.typeIds, rows.value.filter(r => r.checked && r.qty > 0).map(r => r.id)) })
     return { cands, lay }
   }
   /** B-056: a diktált következő teendőt már lefedő meglévő jövőbeli időpont (a kifejezetten elfogadott javaslat-időpontnál nincs) */
