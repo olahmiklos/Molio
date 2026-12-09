@@ -39,10 +39,12 @@ const ISO_DAY = (iso: string) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'E
 export const BUILD_DATE = ISO_DAY(buildInfo().builtAt)
 export const BUILD_DATE_HU = HU_DATE(buildInfo().builtAt)
 export const BUILD_TIME_HU = `${HU_DATE(buildInfo().builtAt)} ${HU_TIME(buildInfo().builtAt)}`
-/** a felületi verziójelzés: „Demó v2.5 – a specifikáció v2.5 alapján készült” (a build dátumával együtt jelenik meg) */
-export const VERSION_LINE = `Demó ${RELEASE_SHORT} – a ${COLLECTOR} módosítási gyűjtő${COLLECTOR_POINTS ? ` (${COLLECTOR_POINTS})` : ''} alapján készült`
-/** rövid jelvény a láblécben és a bejelentkezési képernyőn: „v2.5 · spec 2.5 · 2026-11-26” */
-export const VERSION_BADGE = `Demó ${RELEASE_SHORT} · gyűjtő ${COLLECTOR.replace(/^v/, '')} · ${BUILD_DATE}`
+/** B-053: a felületi „Demó vX.Y” jelölés – minden felirat ebből (és a RELEASE_SHORT-ból) készül, kézzel írt verziószám nincs */
+export const DEMO_LABEL = `Demó ${RELEASE_SHORT}`
+/** a felületi verziójelzés: „Demó v2.11c – a v2.11 módosítási gyűjtő alapján készült” (a build dátumával együtt jelenik meg) */
+export const VERSION_LINE = `${DEMO_LABEL} – a ${COLLECTOR} módosítási gyűjtő${COLLECTOR_POINTS ? ` (${COLLECTOR_POINTS})` : ''} alapján készült`
+/** rövid jelvény a láblécben és a bejelentkezési képernyőn: „Demó v2.11c · gyűjtő 2.11 · 2026-12-09” */
+export const VERSION_BADGE = `${DEMO_LABEL} · gyűjtő ${COLLECTOR.replace(/^v/, '')} · ${BUILD_DATE}`
 /** B-032: az exportok (labor CSV, próbanapló) verziójelölése – ugyanabból a forrásból, mint a lábléc: „demó v2.9 · gyűjtő v2.9” (a commit külön oszlopban) */
 export const EXPORT_VERSION = `demó ${RELEASE_SHORT} · gyűjtő ${COLLECTOR}`
 /** a verzióadatok másolható, szöveges formában (hibabejelentéshez) */

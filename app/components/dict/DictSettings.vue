@@ -7,7 +7,7 @@ import { useDataStore } from '~/stores/data'
 import { useDictStore } from '~/stores/dict'
 import { useVoiceStore } from '~/stores/voice'
 import { useUiStore } from '~/stores/ui'
-import { DEV_TOOLS, EXPORT_VERSION } from '~/utils/meta'
+import { DEMO_LABEL, DEV_TOOLS, EXPORT_VERSION } from '~/utils/meta'
 import { learnCandidates, stageOf, STAGE_LABEL, REQ_LABEL, type ReqField } from '~/utils/v211b'
 import { PROMPT_STYLES } from '~/utils/dict/prompt'
 import { isBroken, type Macro } from '~/utils/dict/macro'
@@ -64,7 +64,7 @@ async function exportLearned() {
         </div>
         <div v-if="dict.s.aiStats.runs" class="small"><b>AI hozzáadott értéke:</b> {{ dict.s.aiStats.runs }} diktálás, {{ dict.s.aiStats.diffs }} eltérés; az AI-nak {{ dict.s.aiStats.aiRight }}×, a szabálynak {{ dict.s.aiStats.ruleRight }}× volt igaza.</div>
       </template>
-      <div class="hint" data-test="demo-felirat">Demó v2.5 – bemutató verzió: a diktálás pontos felismerése a Cloudflare Workers AI Whisper-modelljével működik (a böngésző felismerője a háttérben fut, és ha a Whisper nem ad használható szöveget, magától erre vált); az AI-értelmezés itt és a diktálás ablakban kapcsolható. API-kulcsot nem kell megadni. A hangfelvétel nem tárolódik.</div>
+      <div class="hint" data-test="demo-felirat">{{ DEMO_LABEL }} – bemutató verzió: a diktálás pontos felismerése a Cloudflare Workers AI Whisper-modelljével működik (a böngésző felismerője a háttérben fut, és ha a Whisper nem ad használható szöveget, magától erre vált); az AI-értelmezés itt és a diktálás ablakban kapcsolható. API-kulcsot nem kell megadni. A hangfelvétel nem tárolódik.</div>
     </div>
 
     <div class="card" data-test="roviditeseim">

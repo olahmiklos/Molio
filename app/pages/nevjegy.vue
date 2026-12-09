@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Névjegy: a program verziója és a specifikáció, amely alapján készült
-import { APP_LABEL, SPEC } from '~/utils/meta'
+import { APP_LABEL, RELEASE_SHORT, SPEC } from '~/utils/meta'
 const ua = ref('')
 const speech = ref(false)
 onMounted(() => { ua.value = navigator.userAgent; speech.value = !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) })
@@ -25,7 +25,7 @@ onMounted(() => { ua.value = navigator.userAgent; speech.value = !!((window as a
       </div>
     </div>
     <div class="card">
-      <h2>A demó hatóköre (demó v2.6, specifikáció v2.6)</h2>
+      <h2>A demó hatóköre (demó {{ RELEASE_SHORT }}, specifikáció {{ SPEC.version }})</h2>
       <ul style="line-height:1.8;margin:0;padding-left:20px">
         <li><b>Recepció:</b> betegnyilvántartás, két fogorvos naptára (napi, heti, havi nézet), ráhagyási sávok, emlékeztetők előnézete és szimulált küldése, meg nem jelenési kockázat.</li>
         <li><b>Kezelés:</b> diktálás, fogszám (FDI, „tizenhatos”, „jobb felső hatos”, tejfogak), fogfelszínek és bővítés kezelés közben, anyagjavaslat, díj a felszínek szerint, ívelt röntgenszerű fogtérkép, fogazati státusz diktálással, csatolmányok, PDF ügyfélkarton.</li>
