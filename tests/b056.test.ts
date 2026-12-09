@@ -16,6 +16,7 @@ async function setup(existing: { days: number; start: string; typeIds: string[] 
   const data = useDataStore(); await data.load()
   const p = data.db.patients.find(x => x.name === 'Horváth Júlia')!
   data.db.appointments = data.db.appointments.filter(a => !(a.patientId === p.id && a.date >= today()))
+  data.db.informs = data.db.informs.filter(i => i.patientId !== p.id); data.db.suggestions = data.db.suggestions.filter(s => s.patientId !== p.id)
   if (existing) data.db.appointments.push({ id: 'ex1', patientId: p.id, doctorId: data.db.doctors[0]!.id, roomId: data.db.appointments[0]!.roomId, date: addDays(today(), existing.days), start: existing.start, dur: 30, buffer: 0, typeIds: existing.typeIds, note: '', remind: { sms: true, email: false }, created: today() } as never)
   const t = useTreatmentStore()
   t.startNew(p.id); t.setText(TEXT, 0); t.applyParse()

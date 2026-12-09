@@ -1271,6 +1271,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const tn = typeNames(db.value, typeIds)
     let infoQueued = false
     let infoSent: string[] = []
+    let infoText = ''
     // v2.4 8. pont: a „Nem történt meg” jelölés a kezelés rögzítését nem módosítja; a megjegyzés a következő alkalom „következő lépése”
     const notDone = Object.entries(x.notDone).map(([k, note]) => { const [t, typeId] = k.split(':'); return { tooth: Number(t) || null, typeId: typeId!, note } })
     const common = { reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => i.state === 'done' || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: keptText(x), fee: fee.value, sterBatch: x.sterBatch }
@@ -1325,7 +1326,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
         const now = new Date().toISOString(), by = db.value.doctors.find(d => d.id === x.doctorId)?.name || ''
         Object.assign(saved.patientInfo, { status: 'sent', approvedBy: by, approvedAt: today(), sentAt: today(), channels: ch })
         saved.patientInfo.log = [...(saved.patientInfo.log || []), { at: now, by, what: `a záró összesítőben jóváhagyva és elküldve (${ch.join(', ')}; demó: szimulált küldés)` }]
-        infoSent = ch
+        infoSent = ch; infoText = saved.patientInfo.text
       } else {
         // v2.4 10. pont: jóváhagyási feladat csak akkor keletkezik, ha a páciens e-mailes értesítést kér
         infoQueued = queueInfo(db.value, saved)
@@ -1348,6 +1349,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     })
     // javasolt további kezelések: asszisztensi teendőlista (12. pont); a most elvégzett tételek lezárják a korábbi javaslatot
     let booked = 0, kept = 0
+    const closeAppts: string[] = []
     suggestList.value.forEach(g => {
       const n = sugs.add({ patientId: x.patientId, recordId: recId, doctorId: x.doctorId, tooth: g.tooth, typeId: g.typeId, surfaces: g.surfaces, note: g.note, urgency: g.urgency, due: g.due, remindAt: null, callback: false })
       // v2.11c 10. pont 3.: az összefoglalóból elfogadott időpont – lefoglalás a javasolt kezelésre (a program csak elfogadás után foglal)
@@ -1355,13 +1357,16 @@ export const useTreatmentStore = defineStore('treatment', () => {
         const t = db.value.types.find(v => v.id === g.typeId)
         const pat = patient.value
         const a = useAppointmentStore().create({ patientId: x.patientId, doctorId: x.doctorId, date: g.book.date, start: g.book.time, dur: t?.dur || 30, buffer: t?.buffer || 0, typeIds: [g.typeId], note: 'Következő teendő – a kezelési összefoglalóból elfogadva', remind: { sms: !!pat?.remind?.sms, email: !!pat?.remind?.email }, items: [{ tooth: g.tooth, typeId: g.typeId, surfaces: [...g.surfaces], suggestionId: n.id }] })
-        sugs.book([n.id], a.id, x.doctorId); booked++
+        sugs.book([n.id], a.id, x.doctorId); booked++; closeAppts.push(a.id)
       } else if (!g.book && n && n.status !== 'booked' && !x.recordId && isNextStep(g)) {
         // B-056: a meglévő jövőbeli időpont lefedi a következő teendőt – nincs új foglalás, a javaslat ahhoz kötődik
         const k = keptFor(g)
-        if (k) { sugs.book([n.id], k.id, x.doctorId); kept++ }
+        if (k) { sugs.book([n.id], k.id, x.doctorId); kept++; closeAppts.push(k.id) }
       }
     })
+    // B-057: a záró összesítőben bepipált (elküldött) tájékoztató a lezárással foglalt / megtartott időpontról is szól –
+    // az időpont-tájékoztató elküldöttnek számít (demó: szimulált), nem marad utána „Tájékoztató küldése” teendő
+    if (infoSent.length && closeAppts.length) db.value.informs.push({ id: uid(), patientId: x.patientId, appointmentIds: [...new Set(closeAppts)], at: new Date().toISOString(), kind: 'sent', channel: infoSent.join(' + '), text: infoText })
     sugs.completeFor(x.patientId, x.appointmentId, done.map(i => ({ tooth: i.tooth, typeId: i.typeId })))
     // diktált fogállapot-változás: rögzítés a státuszba, a kezelés napjával (4. pont)
     const chg = statusChanges.value
