@@ -27,7 +27,7 @@ const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 describe('verziójelzés', () => {
   it('Demó v2.12c – a v2.12 gyűjtő alapján (a v2.11c utódja)', () => {
-    expect(VERSION_LINE).toBe('Demó v2.12 – a specifikáció v2.12 alapján készült')
+    expect(VERSION_LINE).toBe('Demó v2.13 – a v2.13 módosítási gyűjtő alapján készült')
   })
 })
 

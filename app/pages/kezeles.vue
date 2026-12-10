@@ -11,6 +11,8 @@ import type { Surface } from '~/utils/types'
 import { recordForAppt, typeNames } from '~/utils/logic'
 import { URGENCY } from '~/utils/suggest'
 import { DEMO_LABEL, DICTATION_LIMIT_S } from '~/utils/meta'
+import { matchType, NO_TYPE_MSG, takeAiNotice } from '~/utils/v213'
+import AiNoticeModal from '~/components/modals/AiNoticeModal.vue'
 import { selectTeeth } from '~/utils/teeth'
 import { surfaceStr, teethStr, toothLabel } from '~/utils/teeth'
 import { ATT_ACCEPT, DOC_TYPES, STATUS_STYLE } from '~/utils/defaults'
@@ -114,7 +116,9 @@ const open = reactive({ perio: true, dict: true, type: true, stc: true, sug: tru
 /* v2.6 8. pont: az összefoglaló szerkesztése; megnyitáskor az AI megfogalmazza az eltérés-mondatokat (ha az AI-értelmezés be van kapcsolva) */
 const sumEditing = ref(''), sumDraft = ref('')
 // v2.10 3. pont: az eltérések mellett a szabad szövegű közlések is az AI-hoz mennek (ha be van kapcsolva); a még el nem küldött mondatoknál újra
-function onSumToggle(o: boolean) { open.ksum = o; if (o && s.value && tx.sumNeedsAi && s.value.sumAi?.state !== 'run') void tx.runSumAi() }
+/** v2.13 3. pont: az első AI-összefoglalónál egyszeri tájékoztató (helyben tárolva, többé nem jelenik meg) */
+const aiNoticeNow = () => takeAiNotice(typeof localStorage !== 'undefined' ? localStorage : null, new Date().toISOString())
+function onSumToggle(o: boolean) { open.ksum = o; if (o && s.value && tx.sumNeedsAi && s.value.sumAi?.state !== 'run') { if (aiNoticeNow()) ui.open(AiNoticeModal); void tx.runSumAi() } }
 const MARK_LABEL: Record<string, string> = { ai: '✦ AI-javaslat', raw: 'nem feldolgozott diktálás', doubt: 'Megjegyzés-jelölt', event: '⚠ rendkívüli esemény', corr: '✦ pontosítva (későbbi diktálás)' }
 /* v2.11c 1. pont: a main ágon (és a teszt ágon a „Main-nézet előnézete” kapcsolóval) egyszerű felület – kész szöveg szakaszcímekkel, jelölt mondatnál csak ✦ és ✕ */
 const simpleSum = computed(() => !ui.devView)
@@ -158,6 +162,8 @@ async function toggleMic() {
   if (voice.processing) return
   // v2.4 18. pont: hálózat nélkül a diktálás nem érhető el
   if (!ui.online) { ui.toast('Nincs hálózati kapcsolat – a diktálás most nem érhető el. A kezelést kézzel is rögzítheti.'); return }
+  // v2.13 3. pont: az első diktálás előtt egyszeri AI-tájékoztató; az „Értem” után a diktálás indul
+  if (aiNoticeNow()) { ui.open(AiNoticeModal, { onOk: () => { void toggleMic() } }); return }
   // az első diktálásnál (és időnként, amíg nincs betanítás) felajánljuk a betanítást; kihagyható
   if (s.value?.mode !== 'status' && !perioMode.value && dict.shouldOffer() && await ui.confirm('Javasoljuk a <b>diktálás betanítását</b> (kb. 2 perc): megmutatja, hol téveszt a felismerő ezen az eszközön, és személyes javításokat készít. Kihagyható, és a Beállításokban bármikor elindítható.', 'Betanítás indítása', false, 'Most kihagyom')) { navigateTo('/beallitasok?tab=train'); return }
   const ctx = { prompt: () => tx.promptText(), onDone: dictDone }
@@ -195,12 +201,13 @@ const tname = (id: string) => db.value.types.find(x => x.id === id)?.name || id
 const addTooth = ref<number | ''>(''), addType = ref('')
 /* v2.12c 7. pont 2.: a művelet gépeléssel szűrhető (datalist); a név → azonosító (pontos név, vagy egyetlen részleges egyezés) */
 const addTypeQ = ref(''), fpTypeQ = ref('')
-function typeOfQ(q: string) {
-  const n = q.trim().toLowerCase(); if (!n) return ''
-  const exact = db.value.types.find(t => t.name.toLowerCase() === n); if (exact) return exact.id
-  const part = db.value.types.filter(t => t.name.toLowerCase().includes(n))
-  return part.length === 1 ? part[0]!.id : ''
-}
+/** v2.13 8. pont (B-068): ugyanaz az illesztés, mint a diktálásnál – kódtábla neve + kulcsszavak + szinonimák + hasonlóság */
+const matchQ = (q: string) => matchType(q, db.value.types, db.value.settings.synonyms)
+const typeOfQ = (q: string) => matchQ(q).id
+/** a mező elhagyásakor / Enter-nél: egyértelmű találatnál a hivatalos névre vált */
+const settle = (q: string) => { const m = matchQ(q); return m.state === 'one' ? m.candidates[0]!.name : q }
+const typeOpts = (q: string) => { const m = matchQ(q); return m.candidates.length && m.state !== 'exact' ? m.candidates : db.value.types }
+const typeNote = (q: string) => (matchQ(q).state === 'none' ? NO_TYPE_MSG : '')
 watch(addTypeQ, q => { addType.value = typeOfQ(q) })
 /** 7. pont 3.: törlés megerősítő ablak nélkül – rövid értesítés „Visszavonás” lehetőséggel */
 function delItem(key: string) { if (tx.removeItem(key)) ui.toast(`Törölve: ${tx.lastRemoved?.label || 'tétel'}`, { label: 'Visszavonás', fn: () => { tx.undoRemove() } }) }
@@ -507,7 +514,9 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
               <div v-if="!fpItems.length" class="small muted" style="padding:6px 0">Ehhez a foghoz még nincs tétel.</div>
               <div class="add-row">
                 <template v-if="fpOpen">
-                  <input v-model="fpTypeQ" class="inp auto" list="muvelet-lista" placeholder="művelet…" data-test="fog-muvelet">
+                  <input v-model="fpTypeQ" class="inp auto" list="muvelet-lista-fp" placeholder="művelet…" data-test="fog-muvelet" @change="fpTypeQ = settle(fpTypeQ)" @keydown.enter="fpTypeQ = settle(fpTypeQ)">
+                  <span v-if="typeNote(fpTypeQ)" class="small muted" data-test="fog-muvelet-jelzes">{{ typeNote(fpTypeQ) }}</span>
+                  <datalist id="muvelet-lista-fp"><option v-for="t in typeOpts(fpTypeQ)" :key="t.id" :value="t.name" /></datalist>
                   <button class="btn sm pri" type="button" :disabled="!fpType" data-test="fog-hozzaadas" @click="fpAddItem">Hozzáadás</button>
                 </template>
                 <AddButton class="add-end" data-test="fog-hozzaad" @click="fpOpen = !fpOpen" />
@@ -573,13 +582,14 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
           <div class="add-row">
             <template v-if="addOpen">
               <select v-model="addTooth" class="inp auto" data-test="tetel-fog" @change="addTooth && tx.focus(Number(addTooth))"><option value="">fog…</option><option v-for="n in teethList" :key="n" :value="n">{{ n }}</option></select>
-              <input v-model="addTypeQ" class="inp auto" list="muvelet-lista" placeholder="művelet…" data-test="tetel-muvelet">
+              <input v-model="addTypeQ" class="inp auto" list="muvelet-lista" placeholder="művelet…" data-test="tetel-muvelet" @change="addTypeQ = settle(addTypeQ)" @keydown.enter="addTypeQ = settle(addTypeQ)">
+              <span v-if="typeNote(addTypeQ)" class="small muted" data-test="tetel-muvelet-jelzes">{{ typeNote(addTypeQ) }}</span>
               <button class="btn sm pri" type="button" :disabled="!addType" data-test="tetel-hozzaadas" @click="addItem">Hozzáadás</button>
               <button class="btn sm ghost" type="button" :disabled="!addType" title="Javasolt kezelésként (az asszisztens kapja meg)" @click="addTooth && (sugTooth = addTooth); sugType = addType; addSug(); addType = ''; addTypeQ = ''">Javaslat</button>
             </template>
             <!-- v2.12c 7. pont 1.: jól látható „+ Hozzáad” a tétellista sorának végén (a felszín a fogtérképen / a felszín-négyzeten) -->
             <AddButton class="add-end" title="Tétel hozzáadása kezelés közben" data-test="tetel-plusz" @click="toggleAdd" />
-            <datalist id="muvelet-lista"><option v-for="t in db.types" :key="t.id" :value="t.name" /></datalist>
+            <datalist id="muvelet-lista"><option v-for="t in typeOpts(addTypeQ)" :key="t.id" :value="t.name" /></datalist>
           </div>
         </div>
       </details>

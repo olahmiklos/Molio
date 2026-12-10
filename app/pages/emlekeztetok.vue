@@ -124,7 +124,9 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
         <select v-model="fUrg" class="inp auto"><option value="">minden sürgősség</option><option value="urgent">sürgős</option><option value="recommended">javasolt</option><option value="later">ráér</option></select>
         </template>
       </div>
-      <div class="card flush scroll-x fit thm th-osszef">
+      <!-- v2.13 (v2.12 8/4): üres állapotban tömör, középre igazított kártya, nem teljes szélességű sor -->
+      <div v-if="!tasks.length" class="card today-card" data-test="teendo-ures"><div class="small muted" style="text-align:center;margin:6px 0">Nincs teendő.</div></div>
+      <div v-else class="card flush scroll-x fit thm th-osszef">
         <table class="t">
           <thead><tr><th>Teendő</th><th>Páciens</th><th class="hide-m">Orvos</th><th class="hide-m">Határidő</th><th>Állapot</th><th /></tr></thead>
           <tbody>
@@ -151,7 +153,6 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
                 <button v-if="t.kind === 'schedule' || t.kind === 'late'" class="btn sm" style="margin-left:4px" title="Kézi, udvarias üzenet: egyeztessen időpontot" @click="coord(t.patientId)">Üzenet</button>
               </td>
             </tr>
-            <tr v-if="!tasks.length"><td colspan="6" class="muted">Nincs teendő.</td></tr>
           </tbody>
         </table>
       </div>
@@ -200,7 +201,9 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
         A lista két dátumot mutat: a <b>legutóbbi kezelés</b> és a <b>felülvizsgálat esedékessége</b> napját. Az üzenet sablonja a Beállításokban szerkeszthető. A küldés a demóban szimulált.
       </InfoTip>
       <div class="row" style="margin-bottom:10px"><label class="switch" :class="{ on: showBooked }" @click.prevent="showBooked = !showBooked"><i />a már foglalt időpontúak is</label><label class="switch" :class="{ on: showHidden }" @click.prevent="showHidden = !showHidden"><i />a „nem szükséges / később” jelöltek is</label></div>
-      <div class="card flush scroll-x fit thm th-osszef">
+      <!-- v2.13 (v2.12 8/4): üres állapotban tömör, középre igazított kártya, nem teljes szélességű sor -->
+      <div v-if="!recalls.length" class="card today-card" data-test="recall-ures"><div class="small muted" style="text-align:center;margin:6px 0">Nincs esedékes felülvizsgálat a következő 45 napban.</div></div>
+      <div v-else class="card flush scroll-x fit thm th-osszef">
         <table class="t">
           <thead><tr><th>Legutóbbi kezelés</th><th>Felülvizsgálat esedékes</th><th>Páciens</th><th class="hide-m">Kezelés</th><th>Állapot</th><th /></tr></thead>
           <tbody>
@@ -228,7 +231,6 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
                 </template>
               </td>
             </tr>
-            <tr v-if="!recalls.length"><td colspan="6" class="muted">Nincs esedékes felülvizsgálat a következő 45 napban.</td></tr>
           </tbody>
         </table>
       </div>
@@ -245,7 +247,9 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
       </div>
       <div class="row" style="margin-bottom:10px"><div class="seg"><button :class="{ on: sugFilter === 'open' }" @click="sugFilter = 'open'">Nyitott ({{ sugs.count }})</button><button :class="{ on: sugFilter === 'all' }" @click="sugFilter = 'all'">Összes</button></div>
         <span v-if="sugs.overdueCount" class="badge b-red">{{ sugs.overdueCount }} határidőn túl</span><span v-if="sugs.followUpCount" class="badge b-yellow">{{ sugs.followUpCount }} újra jelez</span></div>
-      <div class="card flush scroll-x fit thm th-osszef">
+      <!-- v2.13 (v2.12 8/4): üres állapotban tömör, középre igazított kártya, nem teljes szélességű sor -->
+      <div v-if="!sugList.length" class="card today-card" data-test="javaslat-ures"><div class="small muted" style="text-align:center;margin:6px 0">Nincs nyitott javasolt kezelés.</div></div>
+      <div v-else class="card flush scroll-x fit thm th-osszef">
         <table class="t">
           <thead><tr><th>Páciens</th><th>Kezelés</th><th>Sürgősség</th><th class="hide-m">Határidő</th><th>Állapot</th><th class="hide-m">Becsült díj</th><th /></tr></thead>
           <tbody>
@@ -258,7 +262,6 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
               <td class="hide-m nowrap">{{ fmtFt(sugFee(db, g)) }}</td>
               <td class="nowrap" @click.stop><button class="btn sm go" :disabled="g.status === 'booked' || g.status === 'done'" @click="ui.open(BookingModal, { suggestionIds: [g.id] })">Időpont</button></td>
             </tr>
-            <tr v-if="!sugList.length"><td colspan="7" class="muted">Nincs nyitott javasolt kezelés.</td></tr>
           </tbody>
         </table>
       </div>
@@ -276,7 +279,9 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
       valamint az emlékeztető alapján. Az emlékeztető csak akkor kér választ, ha a páciens <b>nem</b> tud jönni (válasz: NEM); „megerősítve” állapot nincs. A <b>magas kockázatú</b> pácienseket érdemes telefonon is megkeresni.
       <span class="small">(Demó: szabályalapú becslés; az üzenetek nem mennek ki ténylegesen, csak az előnézet és a szimulált küldés látszik.)</span>
     </InfoTip>
-    <div class="card flush scroll-x fit thm th-osszef">
+    <!-- v2.13 (v2.12 8/4): üres állapotban tömör, középre igazított kártya, nem teljes szélességű sor -->
+    <div v-if="!list.length" class="card today-card" data-test="idopont-ures"><div class="small muted" style="text-align:center;margin:6px 0">Nincs időpont a következő 7 napban.</div></div>
+    <div v-else class="card flush scroll-x fit thm th-osszef">
       <table class="t">
         <thead><tr><th>Időpont</th><th>Páciens</th><th class="hide-m">Kezelés</th><th class="hide-m">Díj</th><th>Értesítés</th><th>Állapot</th><th>Meg nem jelenés</th><th /></tr></thead>
         <tbody>
@@ -292,7 +297,6 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
               <button v-if="ri.ch.length" class="btn sm" @click="ui.open(MessageModal, { id: a.id })">Üzenet</button>
             </td>
           </tr>
-          <tr v-if="!list.length"><td colspan="8" class="muted">Nincs időpont a következő 7 napban.</td></tr>
         </tbody>
       </table>
     </div>

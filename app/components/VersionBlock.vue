@@ -49,7 +49,7 @@ async function copy() {
 <template>
   <div>
     <div class="kv">
-      <div>Verzió</div><div><b>{{ VERSION_LINE }}</b> <span v-if="b.env !== 'DEMÓ'" class="badge b-yellow">{{ b.env }}</span><span v-else class="badge b-green">DEMÓ</span><br><span class="muted">Molio {{ APP_VERSION }} · {{ SPEC.title }}</span></div>
+      <div>Verzió</div><div><b>{{ VERSION_LINE }}</b> <span v-if="b.env !== 'DEMÓ' && ui.devView" class="badge b-yellow" data-test="verzio-jelveny">{{ b.env }}</span><span v-else class="badge b-green" data-test="verzio-jelveny">DEMÓ</span><br><span class="muted">Molio {{ APP_VERSION }} · {{ SPEC.title }}</span></div>
       <div>Build</div><div>{{ BUILD_TIME_HU }}</div>
       <div>Felismerő</div><div>{{ recognizer }}</div>
       <div>AI-értelmezés</div><div>{{ aiLine }}</div>

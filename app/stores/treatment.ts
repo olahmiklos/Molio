@@ -550,8 +550,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     if (has) { rem(x.manualSurf); add(x.rmSurf) } else { add(x.manualSurf); rem(x.rmSurf) }
   }
   const needsSurface = computed(() => !!s.value?.types.some(id => db.value.types.find(t => t.id === id)?.needsSurface))
-  /** tömésnél kötelező a felszín: ahol nincs, ellenőrizendő */
-  const missingSurface = computed(() => (needsSurface.value && s.value ? s.value.teeth.filter(n => !surfaces.value[n]?.length && (!s.value!.planItems.some(p => p.tooth === n) || items.value.some(i => i.tooth === n && ['done', 'planned'].includes(i.state) && db.value.types.find(t => t.id === i.typeId)?.needsSurface))) : []))
+  /** B-065: a figyelmeztetés a fog aktuális tételeiből számolódik (a törölt tétel – és a Visszavonás – azonnal hat): csak az a fog érintett, amelyen van elvégzett / tervezett, felszínt igénylő tétel */
+  const missingSurface = computed(() => (needsSurface.value && s.value ? s.value.teeth.filter(n => !surfaces.value[n]?.length && items.value.some(i => i.tooth === n && ['done', 'planned'].includes(i.state) && db.value.types.find(t => t.id === i.typeId)?.needsSurface)) : []))
   /** a foglaláskor tervezett felszíneken túl kezelt felszínek („kezelés közben bővítve”) */
   const extendedTeeth = computed(() => {
     const p = s.value?.planned; if (!p) return [] as number[]
