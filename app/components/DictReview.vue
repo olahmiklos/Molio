@@ -5,10 +5,11 @@
 // alkalmazásakor jelölést kap és egy koppintással visszavonható. A nyers szöveg és a feldolgozás lépései csak a teszt ágon, a fejlesztői panelben.
 import { useTreatmentStore } from '~/stores/treatment'
 import { useDataStore } from '~/stores/data'
-import { DEV_TOOLS } from '~/utils/meta'
+import { useUiStore } from '~/stores/ui'
 import { selectTeeth } from '~/utils/teeth'
 const DevDiag = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DevDiag.vue')) : null
 const tx = useTreatmentStore()
+const ui = useUiStore()
 const data = useDataStore()
 const s = computed(() => tx.s!)
 const KIND: Record<string, string> = { similar: 'Szó-egyeztetés', ambig: 'Kétértelmű szó', repeat: 'Ismétlés', dense: 'Sűrű átirat', chart: 'Fogtérkép', prebooked: 'Előjegyzés', qty: 'Mennyiség', ai: 'AI-eltérés', life: 'Életszerűség', macro: 'Rövidítés', learn: 'Tanult javaslat' }
@@ -59,7 +60,7 @@ const suffix = (n: number) => (['es', 'es', 'es', 'as', 'es', 'ös', 'os', 'es',
       <div class="fr-h"><span class="badge b-yellow">Kétértelmű</span><b>„{{ q.phrase }}” – melyik?</b></div>
       <div class="small muted">Válasz nélkül mentéskor a legvalószínűbb ({{ q.cands[0]!.label }}) kerül be, átnézésre jelölve. Hangon is válaszolhatsz („az első”, „a második”).</div>
       <div class="row tq-acts">
-        <button v-for="c in q.cands" :key="c.id" class="btn" :class="{ go: c.id === q.winner }" type="button" data-test="ketertelmu-valasz" @click="tx.answerAmb(q.key, c.id)">{{ c.label }}<span v-if="DEV_TOOLS" class="small" style="opacity:.7"> · {{ Math.round(c.score * 100) / 100 }} pont</span></button>
+        <button v-for="c in q.cands" :key="c.id" class="btn" :class="{ go: c.id === q.winner }" type="button" data-test="ketertelmu-valasz" @click="tx.answerAmb(q.key, c.id)">{{ c.label }}<span v-if="ui.devView" class="small" style="opacity:.7"> · {{ Math.round(c.score * 100) / 100 }} pont</span></button>
       </div>
     </div>
     <div v-for="h in tx.ambMarked" :key="h.key" class="small row" style="gap:6px;margin:4px 0" data-test="ketertelmu-jelolt">
@@ -76,11 +77,11 @@ const suffix = (n: number) => (['es', 'es', 'es', 'as', 'es', 'ös', 'os', 'es',
       <button v-if="n.fix" class="btn sm go" type="button" data-test="eletszeruseg-javitas" @click="tx.acceptLife(n.key, 'fix')">{{ n.fix.qty !== undefined ? n.fix.label : 'Elfogadom: ' + n.fix.label }}</button>
       <button class="btn sm" type="button" data-test="eletszeruseg-rendben" @click="tx.acceptLife(n.key, 'ok')">{{ n.kind === 'mennyiseg' ? 'Marad, levonható' : 'Rendben' }}</button>
     </div>
-    <div v-if="ai.state === 'err' && DEV_TOOLS" class="hint small">AI-értelmezés: {{ ai.error }} – a szabályalapú eredmény érvényes.</div>
+    <div v-if="ai.state === 'err' && ui.devView" class="hint small">AI-értelmezés: {{ ai.error }} – a szabályalapú eredmény érvényes.</div>
     <!-- tanult javítás első alkalmazása (v2.4 6. pont, v2.5 4. pont 3.): jelölés „Korábbi javításod alapján” (a main ági egyszerű nézetben is)
          és egykoppintásos visszavonás; értelmezési szabálynál is (kifejezés → tétel / anyag / fogszám / mennyiség) -->
     <div v-for="l in learned" :key="l.rule.id" class="small row" style="gap:6px;margin:6px 0" data-test="tanult-javitas">
-      <span class="learned-mark">Korábbi javításod alapján</span> „{{ l.rule.from }}” → <b>{{ l.interp ? l.rule.to : '„' + l.rule.to + '”' }}</b><span v-if="DEV_TOOLS" class="muted"> · {{ l.interp ? 'értelmezési szabály' : 'szószabály' }}, {{ l.rule.cat || '–' }}, első alkalmazás</span>
+      <span class="learned-mark">Korábbi javításod alapján</span> „{{ l.rule.from }}” → <b>{{ l.interp ? l.rule.to : '„' + l.rule.to + '”' }}</b><span v-if="ui.devView" class="muted"> · {{ l.interp ? 'értelmezési szabály' : 'szószabály' }}, {{ l.rule.cat || '–' }}, első alkalmazás</span>
       <button class="btn sm" type="button" data-test="tanult-visszavonas" @click="tx.undoLearned(l.rule.id)">Visszavonás</button>
     </div>
     <!-- rövidítésből elhagyott sorok (v2.4 15. pont 4.): halványan, áthúzva megmaradnak, egy koppintással visszaállíthatók -->
@@ -117,7 +118,7 @@ const suffix = (n: number) => (['es', 'es', 'es', 'as', 'es', 'ös', 'os', 'es',
       </div>
     </div>
     <div v-if="tx.macroHits.length" class="small muted" style="margin-top:4px">Rövidítés: {{ tx.macroHits.map(h => '„' + h.name + '”' + (h.teeth.length ? ' (' + h.teeth.join(', ') + ')' : '')).join(', ') }} – a tételek normál sorként szerkeszthetők.</div>
-    <component :is="DevDiag" v-if="DevDiag" title="diktálás" :pipe="tx.pipe" :interp="interp" :extra="{ felismero: s.dict.recognizer, tartalek: s.dict.fallback, elterElonezettol: s.dict.differs, aiAllapot: ai.state, aiModell: ai.model, tervezett: s.planItems.map(p => (p.tooth ? p.tooth + ' ' : '') + typeName(p.typeId)) }" />
+    <component :is="DevDiag" v-if="DevDiag && ui.devView" title="diktálás" :pipe="tx.pipe" :interp="interp" :extra="{ felismero: s.dict.recognizer, tartalek: s.dict.fallback, elterElonezettol: s.dict.differs, aiAllapot: ai.state, aiModell: ai.model, tervezett: s.planItems.map(p => (p.tooth ? p.tooth + ' ' : '') + typeName(p.typeId)) }" />
   </div>
 </template>
 

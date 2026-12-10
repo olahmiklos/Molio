@@ -6,7 +6,6 @@
 import { useDictStore } from '~/stores/dict'
 import { useVoiceStore } from '~/stores/voice'
 import { useUiStore } from '~/stores/ui'
-import { DEV_TOOLS } from '~/utils/meta'
 const voice = useVoiceStore()
 const dict = useDictStore()
 const ui = useUiStore()
@@ -28,14 +27,14 @@ const aiOn = computed({ get: () => dict.s.prefs.ai && !dict.aiInfo.exhausted, se
       <span class="meter" aria-label="Hangerő"><i v-for="k in bars" :key="k" :class="{ on: k <= lit }" /></span>
       <span v-if="tip" class="lvtip">{{ voice.lvl === 'loud' ? '📢' : voice.lvl === 'none' ? '🚫' : '🔈' }} {{ tip }}</span>
     </div>
-    <div v-else-if="voice.processing" class="rec-bar proc"><span class="spin" aria-hidden="true" /><b>{{ DEV_TOOLS ? 'Szöveg felismerése…' : 'Diktálás sikeres – feldolgozom az eredményt…' }}</b></div>
-    <template v-if="DEV_TOOLS">
+    <div v-else-if="voice.processing" class="rec-bar proc"><span class="spin" aria-hidden="true" /><b>{{ ui.devView ? 'Szöveg felismerése…' : 'Diktálás sikeres – feldolgozom az eredményt…' }}</b></div>
+    <template v-if="ui.devView">
       <div v-if="(voice.recording || voice.processing) && voice.previewOn" class="live"><span class="small muted" style="font-style:normal;font-weight:700">Élő előnézet</span> {{ voice.live || '…' }}</div>
       <div v-if="voice.previewNote && (voice.recording || voice.processing)" class="small muted">{{ voice.previewNote }}</div>
     </template>
     <div v-if="!voice.recording && !voice.processing && voice.message" class="tx-live" data-test="diktalas-allapot">{{ voice.message }}</div>
     <div v-if="voice.fallbackNote" class="hint small row" style="margin:6px 0" data-test="tartalek">{{ voice.fallbackNote }}
-      <button v-if="DEV_TOOLS && voice.canRetry" class="btn sm" :disabled="voice.processing" @click="voice.retry()">Újrapróbálás pontos felismeréssel</button></div>
+      <button v-if="ui.devView && voice.canRetry" class="btn sm" :disabled="voice.processing" @click="voice.retry()">Újrapróbálás pontos felismeréssel</button></div>
     <div v-if="!ui.online" class="warn small" style="margin:6px 0" data-test="offline">Nincs hálózati kapcsolat – a diktálás most nem érhető el. A kezelést kézzel is rögzítheti.</div>
     <div class="row dict-opts">
       <span v-if="ui.devView" class="small muted">Felismerő: <b>{{ dict.eff.recognizer === 'whisper' ? 'Pontos (Whisper – szerver)' : 'Alap (böngésző)' }}</b> · szakszó-szöveg: {{ dict.eff.promptStyle }} · átalakítás: {{ dict.eff.resample }}</span>
@@ -44,7 +43,7 @@ const aiOn = computed({ get: () => dict.s.prefs.ai && !dict.aiInfo.exhausted, se
       <button class="btn sm ghost" type="button" aria-label="AI-értelmezés – tájékoztató" @click="showTip = !showTip">ⓘ</button>
     </div>
     <div v-if="dict.aiInfo.exhausted" class="small muted">Az AI-értelmezés most ki van kapcsolva – a keret elfogyott. A diktálás AI nélkül is működik.</div>
-    <div v-if="showTip" class="hint small" role="note">{{ dict.aiInfo.exhausted ? 'A mai AI-keret elfogyott – a diktálás AI nélkül működik.' : 'Az AI segít a mondatok értelmezésében; kikapcsolva is működik a diktálás.' }}<template v-if="DEV_TOOLS"><br>{{ aiTitle }}</template></div>
+    <div v-if="showTip" class="hint small" role="note">{{ dict.aiInfo.exhausted ? 'A mai AI-keret elfogyott – a diktálás AI nélkül működik.' : 'Az AI segít a mondatok értelmezésében; kikapcsolva is működik a diktálás.' }}<template v-if="ui.devView"><br>{{ aiTitle }}</template></div>
   </div>
 </template>
 

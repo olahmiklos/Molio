@@ -4,7 +4,8 @@ import { defineStore } from 'pinia'
 import { DEFAULT_COMPAT } from '~/utils/dict/review'
 import type { PersonalRule } from '~/utils/dict/pipeline'
 import type { ThresholdKey } from '~/utils/dict/similar'
-import { buildInfo, SPEC, DEV_TOOLS, BRANCH_TAG, RELEASE_SHORT } from '~/utils/meta'
+import { buildInfo, SPEC, BRANCH_TAG, RELEASE_SHORT } from '~/utils/meta'
+import { useUiStore } from '~/stores/ui'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import type { ResampleMode } from '~/utils/dict/audio'
 import type { Macro } from '~/utils/dict/macro'
@@ -110,7 +111,7 @@ export const useDictStore = defineStore('dict', () => {
     void flush(); void syncLearn(); void pullLearn()
   }
   /** a ténylegesen használt beállítás: a main ágon a rögzített (FIXED_PREFS), a teszt ágon a felhasználói / labor beállítás */
-  const eff = computed<DictPrefs>(() => (DEV_TOOLS ? s.prefs : { ...s.prefs, ...FIXED_PREFS }))
+  const eff = computed<DictPrefs>(() => (useUiStore().devView ? s.prefs : { ...s.prefs, ...FIXED_PREFS }))
   const trained = computed(() => s.training.length > 0)
   const lastTrain = computed(() => s.training[s.training.length - 1] || null)
   const activePersonal = computed(() => s.personal.filter(p => p.active))

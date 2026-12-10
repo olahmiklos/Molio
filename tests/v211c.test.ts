@@ -26,8 +26,8 @@ const facts = (s: string) => { const r = analyze(preprocess(s, { vocab, contentF
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 describe('verziójelzés', () => {
-  it('Demó v2.12b – a v2.12 gyűjtő alapján (a v2.11c utódja)', () => {
-    expect(VERSION_LINE).toBe('Demó v2.12b – a v2.12 módosítási gyűjtő alapján készült')
+  it('Demó v2.12c – a v2.12 gyűjtő alapján (a v2.11c utódja)', () => {
+    expect(VERSION_LINE).toBe('Demó v2.12c – a v2.12 módosítási gyűjtő alapján készült')
   })
 })
 
@@ -208,7 +208,7 @@ describe('1. pont: egyszerű kezelés a main ágon', () => {
     expect(simple).toContain('@click="startSumEdit(l)"')
   })
   it('az ághoz kötött megjelenítés: main = egyszerű; teszt = részletes + „Main-nézet előnézete” a Fejlesztői részletekben', () => {
-    expect(k).toContain('const simpleSum = computed(() => !DEV_TOOLS || ui.mainPreview)')
+    expect(k).toContain('const simpleSum = computed(() => !ui.devView)')
     expect(k).toContain('data-test="main-nezet-elonezet"')
     // a laikus blokk és a két kapcsoló csak a részletes nézetben
     expect(k).toContain('<template v-if="tx.layFree.length && !simpleSum">'); expect(k).toContain('<label v-if="!simpleSum" class="switch"')

@@ -20,7 +20,6 @@ import DictTrain from '~/components/dict/DictTrain.vue'
 import ClinicSchedule from '~/components/clinic/ClinicSchedule.vue'
 import SumSettings from '~/components/sum/SumSettings.vue'
 import ConflictList from '~/components/sum/ConflictList.vue'
-import { DEV_TOOLS } from '~/utils/meta'
 import { REQ_FIELDS, REQ_LABEL, type ReqField } from '~/utils/v211b'
 // v2.4 12. pont D: a Diktálás-labor csak a teszt / fejlesztői buildben létezik (a main buildből a kód kimarad)
 const DictLab = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DictLab.vue')) : null
@@ -33,8 +32,9 @@ const db = computed(() => data.db)
 const st = computed(() => db.value.settings)
 const route = useRoute()
 const TABS = ['clinic', 'notify', 'pkg', 'codes', 'dict', 'train', 'lab', 'master', 'integr'] as const
-const okTab = (v: unknown) => (TABS as readonly string[]).includes(String(v)) && (v !== 'lab' || DEV_TOOLS)
+const okTab = (v: unknown) => (TABS as readonly string[]).includes(String(v)) && (v !== 'lab' || ui.devView)
 const tab = ref<typeof TABS[number]>(okTab(route.query.tab) ? String(route.query.tab) as typeof TABS[number] : 'clinic')
+watch(() => ui.devView, on => { if (!on && tab.value === 'lab') tab.value = 'clinic' })
 watch(() => route.query.tab, v => { if (okTab(v)) tab.value = String(v) as typeof TABS[number] })
 const pkgSel = ref(db.value.types[0]?.id || '')
 const t = computed(() => db.value.types.find(x => x.id === pkgSel.value))
@@ -87,7 +87,7 @@ async function resetDemo() {
         <button :class="{ on: tab === 'codes' }" @click="tab = 'codes'">Kódtáblák és szinonimák</button>
  <button :class="{ on: tab === 'dict' }" @click="tab = 'dict'">Diktálás</button>
         <button :class="{ on: tab === 'train' }" @click="tab = 'train'">Diktálás betanítása</button>
-        <button v-if="DictLab" :class="{ on: tab === 'lab' }" data-test="labor-ful" @click="tab = 'lab'">Diktálás-labor</button>
+        <button v-if="DictLab && ui.devView" :class="{ on: tab === 'lab' }" data-test="labor-ful" @click="tab = 'lab'">Diktálás-labor</button>
         <button :class="{ on: tab === 'master' }" @click="tab = 'master'">Anyag-törzsadatok</button>
         <button :class="{ on: tab === 'integr' }" @click="tab = 'integr'">Kapcsolatok</button>
       </div>
@@ -156,7 +156,7 @@ async function resetDemo() {
         <div class="row"><div class="spacer" /><button class="btn sm" @click="resetTpl">Sablonok visszaállítása</button></div>
       </div>
       <div class="card">
-        <div class="row"><h2 style="margin:0">Kontroll-felülvizsgálati üzenetsablonok</h2><div class="spacer" /><button class="btn sm" @click="addRecallTpl">+ Új sablon</button><button class="btn sm" @click="resetRecallTpl">Alapértékek</button></div>
+        <div class="row"><h2 style="margin:0">Kontroll-felülvizsgálati üzenetsablonok</h2><div class="spacer" /><AddButton label="Új sablon" @click="addRecallTpl" /><button class="btn sm" @click="resetRecallTpl">Alapértékek</button></div>
         <InfoTip>Mezők: {név} {mennyi ideje} {kezelés dátuma} {kezelés} {felülvizsgálat} {telefon} {klinika}. A küldéskor sablon választható és a szöveg javítható. (Admin beállítás.)</InfoTip>
         <div v-for="tp in st.recallTemplates" :key="tp.id" class="field" style="border-top:1px solid #eef1f3;padding-top:8px">
           <div class="row"><input v-model.lazy="tp.name" class="inp" style="max-width:300px;font-weight:700" @change="saved"><div class="spacer" /><button class="btn sm danger" @click="delRecallTpl(tp.id)">Törlés</button></div>
@@ -178,7 +178,7 @@ async function resetDemo() {
       <DictSettings />
     </template>
     <template v-else-if="tab === 'train'"><DictTrain /></template>
-    <template v-else-if="tab === 'lab' && DictLab"><component :is="DictLab" /></template>
+    <template v-else-if="tab === 'lab' && DictLab && ui.devView"><component :is="DictLab" /></template>
 
     <!-- kezelési csomagok -->
     <template v-else-if="tab === 'pkg'">
@@ -187,7 +187,7 @@ async function resetDemo() {
           <h2 style="margin:0">Kezelési csomag</h2>
           <select v-model="pkgSel" class="inp auto" style="min-width:260px;font-weight:700"><option v-for="x in db.types" :key="x.id" :value="x.id">{{ x.name }}</option></select>
           <div class="spacer" />
-          <button class="btn" @click="addType">+ Új kezeléstípus</button>
+          <AddButton label="Új kezeléstípus" @click="addType" />
           <button v-if="t" class="btn danger" @click="delType(t.id)">Törlés</button>
         </div>
         <InfoTip><b>Alkalmanként</b>: egyszer kerül a javaslatba (pl. kesztyű). <b>Foganként</b>: a kezelt fogak számával szorzódik. <b>Felszínenként</b>: a kezelt felszínek számával szorzódik (pl. kompozit, bond).</InfoTip>
@@ -267,12 +267,12 @@ async function resetDemo() {
     <template v-else>
       <div class="row" style="margin-bottom:16px;align-items:stretch">
         <InfoTip>Anyagonként a beszállító, a beszerzési idő, az átlagár (bevételezéskor számolódik), a célkészlet és a diktáláshoz tartozó kulcsszavak. A mintában szereplő beszállítók kitaláltak, az árak becsült, tájékoztató értékek. <b>Teljes készletérték: {{ fmtFt(inv.stockValue) }}</b></InfoTip>
-        <button class="btn pri" @click="ui.open(NewItemModal, {})">+ Új anyag / csoport</button>
+        <AddButton label="Új anyag / csoport" @click="ui.open(NewItemModal, {})" />
       </div>
       <div v-for="g in inv.groups" :key="g" class="card thm th-anyag">
         <div class="row" style="margin-bottom:10px">
           <h2 style="margin:0">{{ g }}</h2><span class="badge b-gray">{{ db.items.filter(i => i.group === g).length }} típus</span>
-          <div class="spacer" /><button class="btn sm" @click="ui.open(NewItemModal, { group: g })">+ Új típus ebbe a csoportba</button>
+          <div class="spacer" /><AddButton label="Új típus ebbe a csoportba" @click="ui.open(NewItemModal, { group: g })" />
         </div>
         <div class="scroll-x">
           <table class="t">

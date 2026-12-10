@@ -22,7 +22,6 @@ import { useOfficeStore } from '~/stores/office'
 import { fmtDate, fmtPrice } from '~/utils/dates'
 import { useDictStore } from '~/stores/dict'
 import type { DictResult } from '~/stores/voice'
-import { DEV_TOOLS } from '~/utils/meta'
 import NoSaidModal from '~/components/modals/NoSaidModal.vue'
 import MacroModal from '~/components/modals/MacroModal.vue'
 import PlannedSaveModal from '~/components/modals/PlannedSaveModal.vue'
@@ -35,6 +34,8 @@ import { usePerioStore } from '~/stores/perio'
 import PerioChart from '~/components/PerioChart.vue'
 import { afterPerioCommand, perioCommandAt, perioStats, trendCounts } from '~/utils/perio'
 import { perioOn } from '~/utils/v212b'
+import { matsOfType, toothHistory } from '~/utils/v212c'
+import { liveDrafts } from '~/utils/v22'
 
 const data = useDataStore()
 const tx = useTreatmentStore()
@@ -117,7 +118,7 @@ const sumEditing = ref(''), sumDraft = ref('')
 function onSumToggle(o: boolean) { open.ksum = o; if (o && s.value && tx.sumNeedsAi && s.value.sumAi?.state !== 'run') void tx.runSumAi() }
 const MARK_LABEL: Record<string, string> = { ai: '✦ AI-javaslat', raw: 'nem feldolgozott diktálás', doubt: 'Megjegyzés-jelölt', event: '⚠ rendkívüli esemény', corr: '✦ pontosítva (későbbi diktálás)' }
 /* v2.11c 1. pont: a main ágon (és a teszt ágon a „Main-nézet előnézete” kapcsolóval) egyszerű felület – kész szöveg szakaszcímekkel, jelölt mondatnál csak ✦ és ✕ */
-const simpleSum = computed(() => !DEV_TOOLS || ui.mainPreview)
+const simpleSum = computed(() => !ui.devView)
 const sumSections = computed(() => {
   const out: { section: string; lines: typeof tx.summaryLines }[] = []
   tx.summaryLines.forEach(l => { const g = out.find(x => x.section === l.section); if (g) g.lines.push(l); else out.push({ section: l.section, lines: [l] }) })
@@ -200,6 +201,34 @@ function addSug() {
   if (!sugType.value) return
   tx.addSuggestion(sugTooth.value ? Number(sugTooth.value) : null, sugType.value); sugType.value = ''; sugTooth.value = ''
 }
+/* v2.12c 6. pont (a): Fog-panel – a fókuszban lévő fog mai tételei, „+ Hozzáad”, anyagok, előzmény (a store-függvényeket hívja: addItem / removeItem / setItemState) */
+const fpOpen = ref(false), fpType = ref('')
+const fpItems = computed(() => (focus.value ? tx.items.filter(i => i.tooth === focus.value) : []))
+const fpToggle = (i: { key: string; state: string; origin: string }) => tx.setItemState(i.key, i.state === 'done' ? (i.origin === 'planned' ? 'planned' : 'postponed') : 'done')
+function fpAddItem() {
+  if (!focus.value || !fpType.value) return
+  tx.addItem(focus.value, fpType.value); fpType.value = ''; fpOpen.value = false
+}
+/** a fog tételeinek kezelési csomagjából az anyagok röviden; ⚠-színnel, ha az anyagsor eltérést jelez (diktálás vs. csomag) */
+const fpMats = computed(() => {
+  const out: { id: string; name: string; qty: number; unit: string; diff: boolean }[] = []
+  fpItems.value.filter(i => i.state !== 'notdone').forEach(i => {
+    db.value.types.find(t => t.id === i.typeId)?.mats.forEach(m => {
+      const it = db.value.items.find(x => x.id === m.item); if (!it) return
+      const e = out.find(o => o.id === m.item)
+      if (e) e.qty += m.qty
+      else out.push({ id: m.item, name: it.name.split(' (')[0]!, qty: m.qty, unit: it.unit, diff: tx.rows.some(r => r.id === m.item && (r.st === 'diff' || r.st === 'dict')) })
+    })
+  })
+  return out
+})
+const fpHist = computed(() => (focus.value && p.value ? toothHistory(db.value.records, p.value.id, focus.value, s.value?.date) : []))
+/** 6. pont (b): a tétel sorára mutatva a hozzá tartozó anyagsorok kiemelődnek (és fordítva) */
+const hlKey = ref<string | null>(null), hlMat = ref<string | null>(null)
+const hlMats = computed(() => { const i = tx.items.find(x => x.key === hlKey.value); return new Set(i ? matsOfType(db.value.types, i.typeId) : hlMat.value ? [hlMat.value] : []) })
+const hlTypes = computed(() => new Set(hlMat.value ? db.value.types.filter(t => t.mats.some(m => m.item === hlMat.value)).map(t => t.id) : []))
+/** 8. pont: a Mai páciensek listában a megkezdett (piszkozatos) kezelés „Folytatás” jelöléssel */
+const hasDraft = (a: { id: string; patientId: string }) => liveDrafts(db.value).some(d => d.patientId === a.patientId && d.appointmentId === a.id)
 const ORIGIN = { planned: ['b-blue', 'tervezett'], added: ['b-yellow', 'kezelés közben hozzáadva'], manual: ['b-gray', 'rögzített'] } as const
 const dueIn = computed(() => (d: string | null) => (d ? fmtDate(d) : 'nincs határidő'))
 const slotOf = (g: Parameters<typeof tx.sugSlot>[0]) => tx.sugSlot(g)
@@ -292,16 +321,17 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
 <template>
   <div v-if="!s || !p">
     <div class="pagehead"><h1>Kezelés</h1></div>
-    <div class="card">
-      <h2>Nincs folyamatban lévő kezelés <InfoTip>A kezelést a naptárban egy időpontra kattintva, vagy a páciens kartonjáról az „Új kezelés” gombbal indíthatod.</InfoTip></h2>
+    <!-- v2.12c 8. pont: tömör, középre igazított „Mai páciensek” kártya; az egész sor kattintható -->
+    <div class="card today-card" data-test="mai-paciensek">
+      <h2>Mai páciensek <InfoTip>A kezelést a naptárban egy időpontra kattintva, vagy a páciens kartonjáról az „Új kezelés” gombbal is indíthatod.</InfoTip></h2>
       <template v-if="todays.length">
-        <h3>Mai időpontok</h3>
-        <div v-for="a in todays" :key="a.id" class="row" style="padding:10px 0;border-top:1px solid #eef1f3">
-          <b style="width:56px">{{ a.start }}</b><span style="min-width:160px"><b>{{ pname(a.patientId) }}</b></span><span class="muted">{{ typeNames(db, a.typeIds) }}</span>
-          <div class="spacer" /><button class="btn go sm" title="Kezelés indítása" @click="startAppt(a.id)">Indítás</button>
+        <div v-for="a in todays" :key="a.id" class="today-row" role="button" tabindex="0" data-test="mai-sor" @click="startAppt(a.id)" @keydown.enter="startAppt(a.id)">
+          <span class="t-time">{{ a.start }}</span><span class="t-name">{{ pname(a.patientId) }}</span><span class="t-type">{{ typeNames(db, a.typeIds) }}</span>
+          <button class="btn go sm" type="button" title="Kezelés indítása" data-test="inditas" @click.stop="startAppt(a.id)">{{ hasDraft(a) ? 'Folytatás' : 'Indítás' }}</button>
         </div>
       </template>
-      <div class="row" style="margin-top:12px"><NuxtLink to="/" class="btn">Naptár</NuxtLink><NuxtLink to="/paciensek" class="btn">Páciensek</NuxtLink></div>
+      <div v-else class="small muted" style="text-align:center;margin:10px 0" data-test="nincs-mai">Ma nincs időpont.</div>
+      <div class="row" style="margin-top:12px;justify-content:center"><NuxtLink to="/" class="btn">Naptár</NuxtLink><NuxtLink to="/paciensek" class="btn">Páciensek</NuxtLink></div>
     </div>
   </div>
 
@@ -340,7 +370,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
     <!-- v2.11c 12. pont 2.: gyógyszer – egészségügyi figyelmeztetés ütközés: piros jelzés (nem blokkol, nem kerül a páciensnek küldött változatba) -->
     <div v-for="h in (s.mode === 'treat' ? tx.conflicts : [])" :key="h.key" class="conf-red" data-test="utkozes">
       <b>⚠ Lehetséges ütközés:</b> {{ h.drug }} <span class="small">({{ h.group }})</span> ↔ egészségügyi figyelmeztetés: <b>„{{ h.warning }}”</b>
-      <span class="small conf-note">– csak jelzés{{ DEV_TOOLS ? ' (demó: szemléltető lista)' : '' }}, a döntés az orvosé; a mentést nem akadályozza.</span>
+      <span class="small conf-note">– csak jelzés{{ ui.devView ? ' (demó: szemléltető lista)' : '' }}, a döntés az orvosé; a mentést nem akadályozza.</span>
     </div>
 
     <!-- v2.12b 2. pont: parodontális státusz (külön diktálási mód; kézzel a diagramon is) -->
@@ -431,8 +461,28 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <template v-if="planned?.teeth.length"><span class="small muted">· tervezett:</span><span v-for="t in planned.teeth" :key="'p' + t" class="tchip plan">{{ teethStr([t], planned.surfaces) }}</span></template>
             <span v-if="tx.extendedTeeth.length" class="badge b-yellow" title="kezelés közben bővítve">＋ {{ tx.extendedTeeth.map(n => surfaceStr(n, tx.surfaces[n])).join(', ') }}</span>
           </div>
-          <div v-if="focus && s.teeth.includes(focus)" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
-            <SurfacePicker :n="focus" :value="tx.surfaces[focus] || []" :planned="planned?.surfaces[focus] as Surface[] | undefined" @toggle="tx.toggleSurface(focus!, $event)" />
+          <!-- v2.12c 6. pont (a): „Fog-panel” – balra a kisebb felszín-négyzet, jobbra a kijelölt fog mai tételei (a store-függvényeket hívja), alatta anyagok és előzmény -->
+          <div v-if="focus && s.teeth.includes(focus)" class="fogpanel" data-test="fog-panel">
+            <SurfacePicker compact :n="focus" :value="tx.surfaces[focus] || []" :planned="planned?.surfaces[focus] as Surface[] | undefined" @toggle="tx.toggleSurface(focus!, $event)" />
+            <div>
+              <div v-for="i in fpItems" :key="i.key" class="fp-row" data-test="fog-tetel" :style="i.state === 'postponed' ? 'opacity:.6' : ''">
+                <span class="fp-name">{{ tname(i.typeId) }}</span>
+                <span class="small muted">{{ surfaceStr(i.tooth!, i.surfaces).replace(String(i.tooth), '').trim() || '–' }}</span>
+                <span class="fp-fee small">{{ i.state === 'done' ? fmtFt(i.fee) : '–' }}</span>
+                <button class="fp-ok" :class="{ done: i.state === 'done' }" type="button" :title="i.state === 'done' ? 'Elvégezve – koppints a visszavonáshoz' : 'Elvégezve'" data-test="fog-kesz" @click="fpToggle(i)">✓</button>
+                <button class="btn sm ghost" type="button" title="Tétel törlése" data-test="fog-torol" @click="tx.removeItem(i.key)">🗑</button>
+              </div>
+              <div v-if="!fpItems.length" class="small muted" style="padding:6px 0">Ehhez a foghoz még nincs tétel.</div>
+              <div class="add-row">
+                <template v-if="fpOpen">
+                  <select v-model="fpType" class="inp auto" data-test="fog-muvelet"><option value="">művelet…</option><option v-for="t in db.types" :key="t.id" :value="t.id">{{ t.name }}</option></select>
+                  <button class="btn sm pri" type="button" :disabled="!fpType" data-test="fog-hozzaadas" @click="fpAddItem">Hozzáadás</button>
+                </template>
+                <AddButton class="add-end" data-test="fog-hozzaad" @click="fpOpen = !fpOpen" />
+              </div>
+              <div v-if="fpMats.length" class="fp-sub" data-test="fog-anyagok">📦 <span v-for="m in fpMats" :key="m.id" class="fp-mat" :class="{ diff: m.diff }" style="margin-right:10px">{{ m.name }} {{ m.qty }} {{ m.unit }}</span></div>
+              <div v-if="fpHist.length" class="fp-sub muted" data-test="fog-elozmeny" :title="fpHist.map(h => fmtDate(h.date) + ': ' + h.typeIds.map(tname).join(', ')).join('\n')">Legutóbb: {{ fpHist[0]!.typeIds.map(tname).join(', ') || 'kezelés' }} · {{ fmtDate(fpHist[0]!.date) }}</div>
+            </div>
           </div>
           <div v-for="(msg, n) in flags" :key="n" class="warn" style="margin:8px 0 0">{{ toothLabel(Number(n)) }}: {{ msg }}</div>
         </template>
@@ -444,13 +494,14 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         <button class="btn sm" @click="tx.confirmConflict(c.key)">Maradjon: {{ c.n }}-es fog</button>
       </div>
 
-      <!-- kezelési tételek -->
+      <!-- v2.12c 6. pont (b): Kezelési tételek és Felhasznált anyagok két oszlopban (széles képernyőn); keskenyen egymás alatt -->
+      <div class="tx-cols" data-test="tetel-anyag-oszlopok">
       <details class="grp th-tetel" :class="{ flag: !tx.items.length }" :open="open.type" @toggle="open.type = ($event.target as HTMLDetailsElement).open">
         <summary><span class="gi" style="background:var(--blue)"><AppIcon name="clipboard" :size="18" /></span><span class="gt">Kezelési tételek</span><span class="gs">{{ tx.items.length ? `${tx.items.length} tétel` : 'nincs kiválasztva' }} · {{ fmtFt(tx.fee) }}</span><span class="chev">▾</span></summary>
         <div class="gb">
           <!-- v2.8 4. pont: a felső művelet-gombsor kikerült (nem volt hatása); a tétel diktálással vagy a „Tétel hozzáadása kezelés közben” sorral kerül be, a kezelés típusa az időpontból / a tervezett tételekből jön -->
           <div v-if="planCards.length" class="plan-cards" data-test="terv-kartyak">
-            <div v-for="i in planCards" :key="i.key" class="plan-card" :class="'pc-' + i.state" data-test="terv-kartya">
+            <div v-for="i in planCards" :key="i.key" class="plan-card" :class="['pc-' + i.state, { mhl: hlTypes.has(i.typeId) }]" data-test="terv-kartya" @mouseenter="hlKey = i.key" @mouseleave="hlKey = null">
               <div class="pc-head">
                 <b>{{ i.tooth ? surfaceStr(i.tooth, i.surfaces) : '–' }}</b>
                 <span>{{ tname(i.typeId) }}</span>
@@ -472,7 +523,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <table class="t ss">
               <thead><tr><th>Fog</th><th>Művelet</th><th class="hide-m">Eredet</th><th>Állapot</th><th class="r">Díj</th><th /></tr></thead>
               <tbody>
-                <tr v-for="i in otherItems" :key="i.key" :class="{ off: i.state === 'postponed' }" :style="hl && hl === i.tooth ? 'background:#fff1f6' : ''" @mouseenter="hl = i.tooth" @mouseleave="hl = null">
+                <tr v-for="i in otherItems" :key="i.key" :class="{ off: i.state === 'postponed', mhl: hlTypes.has(i.typeId) }" :style="hl && hl === i.tooth ? 'background:#fff1f6' : ''" @mouseenter="hl = i.tooth; hlKey = i.key" @mouseleave="hl = null; hlKey = null">
                   <td><b>{{ i.tooth ? surfaceStr(i.tooth, i.surfaces) : '–' }}</b></td>
                   <td>{{ tname(i.typeId) }}</td>
                   <td class="hide-m"><span class="badge" :class="ORIGIN[i.origin][0]">{{ ORIGIN[i.origin][1] }}</span><span v-if="tx.macroOf(i.tooth, i.typeId)" class="badge b-gray" style="margin-left:4px">rövidítésből: {{ tx.macroOf(i.tooth, i.typeId) }}</span></td>
@@ -485,14 +536,14 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             </table>
           </div>
           <!-- v2.12b 3. pont E5: a „Tétel hozzáadása” űrlap egy „+” gomb mögött; a javaslat felvétele is innen (üresen a javaslatok szakasza rejtett) -->
-          <div class="row" style="margin-top:10px">
-            <button class="btn sm" type="button" title="Tétel hozzáadása kezelés közben" data-test="tetel-plusz" @click="addOpen = !addOpen">+</button>
+          <div class="add-row">
             <template v-if="addOpen">
               <select v-model="addTooth" class="inp auto"><option value="">fog…</option><option v-for="n in teethList" :key="n" :value="n">{{ n }}</option></select>
               <select v-model="addType" class="inp auto"><option value="">művelet…</option><option v-for="t in db.types" :key="t.id" :value="t.id">{{ t.name }}</option></select>
-              <button class="btn sm" @click="addItem">Hozzáadás</button>
+              <button class="btn sm pri" @click="addItem">Hozzáadás</button>
               <button class="btn sm ghost" title="Javasolt kezelésként (az asszisztens kapja meg)" @click="addTooth && (sugTooth = addTooth); sugType = addType; addSug(); addType = ''">Javaslat</button>
             </template>
+            <AddButton class="add-end" label="Tétel" title="Tétel hozzáadása kezelés közben" data-test="tetel-plusz" @click="addOpen = !addOpen" />
           </div>
         </div>
       </details>
@@ -509,7 +560,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <table class="t ss">
               <thead><tr><th style="width:30px" /><th>Anyag</th><th>Mennyiség</th><th /></tr></thead>
               <tbody>
-                <tr v-for="r in tx.rows" :key="r.id" :class="[`st-${r.st}`, { off: !r.checked }]">
+                <tr v-for="r in tx.rows" :key="r.id" :class="[`st-${r.st}`, { off: !r.checked, 'mat-hl': hlMats.has(r.id) }]" @mouseenter="hlMat = r.id" @mouseleave="hlMat = null">
                   <td><input type="checkbox" :checked="r.checked" @change="tx.setChecked(r.id, ($event.target as HTMLInputElement).checked)"></td>
                   <!-- v2.12b 3. pont E6: soronként csak anyag + mennyiség; LOT és lejárat rámutatásra (a lejárt LOT kiemelve) -->
                   <td><b :title="lotTip(r)">{{ db.items.find(i => i.id === r.id)?.name }}</b>
@@ -535,16 +586,18 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
               </tbody>
             </table>
           </div>
-          <div class="row" style="margin-top:8px">
-            <button class="btn sm" type="button" title="Anyag hozzáadása" data-test="anyag-plusz" @click="matOpen = !matOpen">+</button>
+          <div class="add-row">
+            <InfoTip>Sárga ⚠ = ellenőrizendő eltérés (a csomagtól vagy csak a diktálásban). Az anyag nevére mutatva: LOT és lejárat. Jóváhagyáskor a tételek levonódnak a raktárból.</InfoTip>
             <select v-if="matOpen" class="inp auto" @change="($event.target as HTMLSelectElement).value && tx.addMaterial(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''">
               <option value="">Anyag a raktárlistából…</option>
               <optgroup v-for="g in groups" :key="g" :label="g"><option v-for="i in db.items.filter(x => x.group === g && !present.has(x.id))" :key="i.id" :value="i.id">{{ i.name }} ({{ i.unit }})</option></optgroup>
             </select>
-            <InfoTip>Sárga ⚠ = ellenőrizendő eltérés (a csomagtól vagy csak a diktálásban). Az anyag nevére mutatva: LOT és lejárat. Jóváhagyáskor a tételek levonódnak a raktárból.</InfoTip>
+            <AddButton class="add-end" label="Anyag" title="Anyag hozzáadása" data-test="anyag-plusz" @click="matOpen = !matOpen" />
           </div>
         </div>
       </details>
+
+      </div>
 
       <!-- fogállapot-változás a diktálásból -->
       <details v-if="tx.statusChanges.length" class="grp flag" :open="open.stc" @toggle="open.stc = ($event.target as HTMLDetailsElement).open">
@@ -576,22 +629,22 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <!-- v2.11 2. pont (c): időpont-javaslat a megadott időtávra – a program nem foglal, a foglalás a Teendők között kattintásra történik -->
             <div v-if="tx.isNextStep(g) && (g.book || slotOf(g))" class="small muted" style="width:100%;padding-left:60px" data-test="idopont-javaslat"><template v-if="g.book">Időpont: {{ fmtDate(g.book.date) }} {{ g.book.time }} – elfogadva (az összefoglalóban), mentéskor lefoglalódik.</template><template v-else>Időpont-javaslat: {{ fmtDate(slotOf(g)!.date) }} {{ slotOf(g)!.time }} – az összefoglalóban elfogadható, vagy mentés után a Teendők között egy kattintással foglalható.</template></div>
           </div>
-          <div class="row" style="margin-top:10px">
-            <button class="btn sm" type="button" title="Javaslat felvétele" @click="sugOpen = !sugOpen">+</button>
+          <div class="add-row">
             <template v-if="sugOpen">
               <select v-model="sugTooth" class="inp auto"><option value="">fog…</option><option v-for="n in teethList" :key="n" :value="n">{{ n }}</option></select>
               <select v-model="sugType" class="inp auto"><option value="">javasolt művelet…</option><option v-for="t in db.types" :key="t.id" :value="t.id">{{ t.name }}</option></select>
-              <button class="btn sm" @click="addSug">Felvétel</button>
+              <button class="btn sm pri" @click="addSug">Felvétel</button>
             </template>
+            <AddButton class="add-end" label="Javaslat" title="Javaslat felvétele" data-test="javaslat-plusz" @click="sugOpen = !sugOpen" />
           </div>
         </div>
       </details>
 
       <!-- v2.12b 3. pont E8: sterilizált csomag, nyilatkozat, csatolmányok – rendben / üres állapotban egy ikonsor; csak a teendőt igénylő kiemelve -->
       <div class="row ic-row" data-test="ikonsor">
-        <button class="ic-chip" :class="{ warn: !s.sterBatch || !office.bdToday, on: open.ster }" type="button" :title="(s.sterBatch ? 'Sterilizált műszercsomag: ' + s.sterBatch : 'Sterilizált műszercsomag: nincs kiválasztva') + (office.bdToday ? '' : ' · ma még nincs Bowie–Dick-teszt')" data-test="ikon-ster" @click="open.ster = !open.ster">♨ {{ s.sterBatch && office.bdToday ? '✓' : '⚠' }}</button>
-        <button class="ic-chip" :class="{ warn: consentDue, on: open.consent }" type="button" :title="tx.consents.length ? `Beleegyező nyilatkozat: ${tx.consents.length} aláírva` : consentDue ? 'Beleegyező nyilatkozat: aláíratásra vár' : 'Beleegyező nyilatkozat'" data-test="ikon-nyilatkozat" @click="open.consent = !open.consent">✍ {{ tx.consents.length ? '✓' : consentDue ? '⚠' : '' }}</button>
-        <button class="ic-chip" :class="{ on: open.att }" type="button" :title="`Csatolmányok: ${tx.attachments.length} db`" data-test="ikon-csatolmany" @click="open.att = !open.att">📎 {{ tx.attachments.length || '' }}</button>
+        <button class="ic-chip" :class="{ warn: !s.sterBatch || !office.bdToday, on: open.ster }" type="button" :title="(s.sterBatch ? 'Sterilizált műszercsomag: ' + s.sterBatch : 'Sterilizált műszercsomag: nincs kiválasztva') + (office.bdToday ? '' : ' · ma még nincs Bowie–Dick-teszt')" data-test="ikon-ster" @click="open.ster = !open.ster">♨ Sterilizált műszercsomag <span class="ic-st">{{ s.sterBatch && office.bdToday ? '✓' : '⚠' }}</span></button>
+        <button class="ic-chip" :class="{ warn: consentDue, on: open.consent }" type="button" :title="tx.consents.length ? `Beleegyező nyilatkozat: ${tx.consents.length} aláírva` : consentDue ? 'Beleegyező nyilatkozat: aláíratásra vár' : 'Beleegyező nyilatkozat'" data-test="ikon-nyilatkozat" @click="open.consent = !open.consent">✍ Nyilatkozat <span v-if="tx.consents.length || consentDue" class="ic-st">{{ tx.consents.length ? '✓' : '⚠' }}</span></button>
+        <button class="ic-chip" :class="{ on: open.att }" type="button" :title="`Csatolmányok: ${tx.attachments.length} db`" data-test="ikon-csatolmany" @click="open.att = !open.att">📎 Csatolmány <span v-if="tx.attachments.length" class="ic-st">{{ tx.attachments.length }}</span></button>
       </div>
 
       <!-- műszercsomag (sterilizálás) -->
@@ -714,7 +767,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
               </div>
             </div>
           </template>
-          <component :is="SumDiag" v-if="SumDiag" title="kezelési összefoglaló" :extra="tx.sumDiag">
+          <component :is="SumDiag" v-if="SumDiag && ui.devView" title="kezelési összefoglaló" :extra="tx.sumDiag">
             <label class="switch" style="margin:4px 0 8px" :class="{ on: ui.mainPreview }" data-test="main-nezet-elonezet" @click.prevent="ui.mainPreview = !ui.mainPreview"><i />Main-nézet előnézete (a main ági egyszerű összefoglaló)</label>
           </component>
           <div v-if="s.sumAi?.state === 'run'" class="small muted">AI-megfogalmazás folyamatban…</div>
@@ -752,9 +805,6 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
 .sum-ed { flex: 1; min-width: 0; font-size: 14px }
 .sum-info { margin-left: 6px; color: var(--slate); cursor: help; font-size: 15px }
 .ic-row { gap: 8px; margin: 10px 0 }
-.ic-chip { border: 1px solid #e3e8ec; background: #fff; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 14px; cursor: pointer; color: var(--slate) }
-.ic-chip.on { border-color: var(--blue); }
-.ic-chip.warn { background: #fff3d6; border-color: #f5b31f; color: #8a5a00; font-weight: 700 }
 .conf-red { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #fde6ea; border-left: 6px solid #e8344e; color: #8f1325 }
 .conf-note { color: #8f1325; opacity: .85 }
 @media (max-width: 700px) { .sum-x { min-width: 44px; min-height: 40px } .sum-t { padding: 6px 4px } }

@@ -122,6 +122,8 @@ onMounted(() => {
         </div>
       </NuxtLink>
       <span class="demo-badge" :title="DEMO_TEXT" data-test="demo-jelveny" @click="introOpen = true">Demó</span>
+      <!-- v2.12c 9. pont: a „Main-nézet előnézetében” csak ez a jelvény marad a teszt ági elemekből; egy kattintással vissza -->
+      <button v-if="DEV_TOOLS && ui.mainPreview" class="mp-badge" type="button" title="Visszatérés a teszt ági nézethez" data-test="main-nezet-jelveny" @click="ui.mainPreview = false">Main-nézet ✕</button>
       <nav class="nav">
         <NuxtLink v-for="n in nav" :key="n.to" :to="n.to" :class="{ on: n.match(route.path) }">
           {{ n.label }}<span v-if="n.to === '/kezeles' && tx.active" class="flagdot" style="margin-left:6px;background:var(--pink)">●</span><span v-if="n.to === '/emlekeztetok' && todoBadge" class="flagdot" style="margin-left:6px" :title="todoTitle" data-test="teendo-jelveny">{{ todoBadge }}</span><span v-if="n.to === '/raktar' && stockBadge" class="flagdot" style="margin-left:6px" :title="stockTitle" data-test="raktar-jelveny">{{ stockBadge }}</span>
@@ -152,7 +154,7 @@ onMounted(() => {
       <div>
         <NuxtLink to="/nevjegy" class="fb" style="color:inherit;text-decoration:none" title="Névjegy">Mol<b>io</b> · {{ data.db.company.name }}</NuxtLink>
       </div>
-      <div v-if="DEV_TOOLS" class="small" style="opacity:.8;display:flex;gap:8px;align-items:center;flex-wrap:wrap" data-test="teszt-verziojelveny">
+      <div v-if="ui.devView" class="small" style="opacity:.8;display:flex;gap:8px;align-items:center;flex-wrap:wrap" data-test="teszt-verziojelveny">
         <span class="badge b-yellow" :title="VERSION_BADGE">{{ buildInfo().env }} · {{ DEMO_LABEL }}</span>
         <label class="switch" :class="{ on: ui.mainPreview }" data-test="main-nezet-elonezet-lablec" @click.prevent="ui.mainPreview = !ui.mainPreview"><i />Main-nézet előnézete</label>
       </div>

@@ -16,7 +16,6 @@ import { useVoiceStore, type DictResult } from '~/stores/voice'
 import { buildVocab } from '~/utils/dict/vocab'
 import { CATS, TRAIN_SECTIONS, facts, pct, sameWrong, score, wrongTerms, type Wrong } from '~/utils/dict/train'
 import { canonTokens, charAccuracy, rating, reliableSuggestion, sameWord, veryDifferent, wordAccuracy } from '~/utils/dict/quality'
-import { DEV_TOOLS } from '~/utils/meta'
 import { fmtDT, norm } from '~/utils/dates'
 const DevDiag = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DevDiag.vue')) : null
 
@@ -137,7 +136,7 @@ const ratingCls = (r: string) => (r === 'jó' ? 'b-green' : r === 'közepes' ? '
       <DictBar />
       <div v-for="(s, i) in TRAIN_SECTIONS" :key="s.id" class="train-sec" :class="{ done: parts[s.id] }">
         <div class="row"><b>{{ s.title }}</b><div class="spacer" />
-          <span v-if="DEV_TOOLS && parts[s.id] && !parts[s.id]!.noSpeech" class="badge b-gray" data-test="szakasz-szazalek">{{ parts[s.id]!.recognizer === 'whisper' ? 'Whisper' : 'böngésző' }}: {{ pctOf(s.id, parts[s.id]!.text) }}%<template v-if="parts[s.id]!.whisper && parts[s.id]!.recognizer !== 'whisper'"> – Whisper: {{ pctOf(s.id, parts[s.id]!.whisper) }}%</template><template v-if="parts[s.id]!.browserFinal || parts[s.id]!.live"> – böngésző: {{ pctOf(s.id, parts[s.id]!.browserFinal || parts[s.id]!.live) }}%</template></span>
+          <span v-if="ui.devView && parts[s.id] && !parts[s.id]!.noSpeech" class="badge b-gray" data-test="szakasz-szazalek">{{ parts[s.id]!.recognizer === 'whisper' ? 'Whisper' : 'böngésző' }}: {{ pctOf(s.id, parts[s.id]!.text) }}%<template v-if="parts[s.id]!.whisper && parts[s.id]!.recognizer !== 'whisper'"> – Whisper: {{ pctOf(s.id, parts[s.id]!.whisper) }}%</template><template v-if="parts[s.id]!.browserFinal || parts[s.id]!.live"> – böngésző: {{ pctOf(s.id, parts[s.id]!.browserFinal || parts[s.id]!.live) }}%</template></span>
           <button class="btn sm" :class="{ pri: !(voice.recording && active === s.id) && !parts[s.id] }" :disabled="voice.processing || (voice.recording && active !== s.id)" :data-rec="s.id" @click="rec(s.id)">{{ voice.recording && active === s.id ? 'Leállítás' : parts[s.id] ? 'Mondja el újra' : 'Felolvasom' }}</button></div>
         <div class="train-text">{{ s.text }}</div>
         <!-- szakaszonkénti visszajelzés (19. pont 4.) -->
@@ -157,10 +156,10 @@ const ratingCls = (r: string) => (r === 'jó' ? 'b-green' : r === 'közepes' ? '
           </div>
           <!-- v2.5 2. pont 3.: a „Tovább így is” nem szabályelfogadás -->
           <div v-if="verdict(parts[s.id]!) === 'some' && i < TRAIN_SECTIONS.length - 1" class="small muted" style="margin-top:4px" data-test="tovabb-tipp">Tipp: a „Tovább így is” csak továbblép; a szabályról a végén döntesz.</div>
-          <div v-if="DEV_TOOLS" class="small muted" style="margin-top:6px">Hallott ({{ parts[s.id]!.recognizer }}): {{ parts[s.id]!.text || '–' }}</div>
+          <div v-if="ui.devView" class="small muted" style="margin-top:6px">Hallott ({{ parts[s.id]!.recognizer }}): {{ parts[s.id]!.text || '–' }}</div>
         </div>
       </div>
-      <component :is="DevDiag" v-if="DevDiag && Object.keys(parts).length" title="betanítás" :extra="{ szakaszok: done.map(s => ({ szakasz: s.title, felolvasando: s.text, hallott: parts[s.id]!.text, whisper: parts[s.id]!.whisper, bongeszo: parts[s.id]!.browserFinal || parts[s.id]!.live, felismero: parts[s.id]!.recognizer, nemErtelmezheto: parts[s.id]!.noSpeech, pontossag: parts[s.id]!.noSpeech ? null : pctOf(s.id, parts[s.id]!.text) })), osszesen: { hasznalt: totals.main.pct, whisper: totals.whisper.pct, bongeszo: totals.browser.pct, kategoriak: totals.main.by } }" />
+      <component :is="DevDiag" v-if="DevDiag && ui.devView && Object.keys(parts).length" title="betanítás" :extra="{ szakaszok: done.map(s => ({ szakasz: s.title, felolvasando: s.text, hallott: parts[s.id]!.text, whisper: parts[s.id]!.whisper, bongeszo: parts[s.id]!.browserFinal || parts[s.id]!.live, felismero: parts[s.id]!.recognizer, nemErtelmezheto: parts[s.id]!.noSpeech, pontossag: parts[s.id]!.noSpeech ? null : pctOf(s.id, parts[s.id]!.text) })), osszesen: { hasznalt: totals.main.pct, whisper: totals.whisper.pct, bongeszo: totals.browser.pct, kategoriak: totals.main.by } }" />
     </div>
 
     <div v-if="done.length" class="card" data-test="eredmeny">
@@ -168,10 +167,10 @@ const ratingCls = (r: string) => (r === 'jó' ? 'b-green' : r === 'közepes' ? '
       <template v-if="valid.length">
         <div class="row" style="margin-bottom:8px">
           <span class="badge" :class="ratingCls(rating(totals.main.pct))" style="font-size:15px">Minősítés: {{ rating(totals.main.pct) }}</span>
-          <span v-if="change" class="small">Az előző betanításhoz képest: <b>{{ change }}</b><template v-if="DEV_TOOLS"> ({{ prev?.total }}% → {{ totals.main.pct }}%)</template></span>
+          <span v-if="change" class="small">Az előző betanításhoz képest: <b>{{ change }}</b><template v-if="ui.devView"> ({{ prev?.total }}% → {{ totals.main.pct }}%)</template></span>
         </div>
         <p style="margin:4px 0">{{ allWrong.length }} rosszul felismert kifejezés, {{ proposals.length }} javítási javaslat – a jóváhagyott javítások a következő diktálásoknál automatikusan lefutnak.</p>
-        <div v-if="DEV_TOOLS" class="row small" style="margin-bottom:8px">
+        <div v-if="ui.devView" class="row small" style="margin-bottom:8px">
           <span class="badge b-blue">Használt felismerő: {{ totals.main.pct }}%</span><span v-if="charPct !== null" class="badge b-gray" title="kisbetűsítve, ékezet, szóköz és írásjel nélkül, a számok szóalakban">betűszinten: {{ charPct }}%</span><span class="badge b-gray">Whisper: {{ totals.whisper.total ? totals.whisper.pct + '%' : '–' }}</span><span class="badge b-gray">böngésző: {{ totals.browser.total ? totals.browser.pct + '%' : '–' }}</span>
           <span v-for="c in CATS" :key="c" class="badge b-gray">{{ c }}: {{ totals.main.by[c]!.total ? pct(totals.main.by[c]!.ok, totals.main.by[c]!.total) + '%' : '–' }}</span>
         </div>
@@ -194,8 +193,8 @@ const ratingCls = (r: string) => (r === 'jó' ? 'b-green' : r === 'közepes' ? '
 
     <div class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Előzmények</h2><div class="spacer" /><button v-if="!dict.trained && !dict.s.skipped" class="btn sm" @click="skip">Kihagyom most</button></div>
-      <div v-if="hist.length" class="scroll-x"><table class="t ss"><thead><tr><th>Mikor</th><th>Minősítés</th><th v-if="DEV_TOOLS">Felismerő</th><th v-if="DEV_TOOLS">Összesen</th><th v-for="c in (DEV_TOOLS ? CATS : [])" :key="c" class="hide-m">{{ c }}</th></tr></thead>
-        <tbody><tr v-for="h in hist" :key="h.id"><td class="small nowrap">{{ fmtDT(new Date(h.at)) }}</td><td><span class="badge" :class="ratingCls(rating(h.total))">{{ rating(h.total) }}</span></td><td v-if="DEV_TOOLS">{{ h.recognizer === 'whisper' ? 'Whisper' : 'böngésző' }} · zajszűrés {{ h.noise ? 'be' : 'ki' }}</td><td v-if="DEV_TOOLS"><b>{{ h.total }}%</b></td><td v-for="c in (DEV_TOOLS ? CATS : [])" :key="c" class="hide-m">{{ h.byCat[c] ?? '–' }}%</td></tr></tbody></table></div>
+      <div v-if="hist.length" class="scroll-x"><table class="t ss"><thead><tr><th>Mikor</th><th>Minősítés</th><th v-if="ui.devView">Felismerő</th><th v-if="ui.devView">Összesen</th><th v-for="c in (ui.devView ? CATS : [])" :key="c" class="hide-m">{{ c }}</th></tr></thead>
+        <tbody><tr v-for="h in hist" :key="h.id"><td class="small nowrap">{{ fmtDT(new Date(h.at)) }}</td><td><span class="badge" :class="ratingCls(rating(h.total))">{{ rating(h.total) }}</span></td><td v-if="ui.devView">{{ h.recognizer === 'whisper' ? 'Whisper' : 'böngésző' }} · zajszűrés {{ h.noise ? 'be' : 'ki' }}</td><td v-if="ui.devView"><b>{{ h.total }}%</b></td><td v-for="c in (ui.devView ? CATS : [])" :key="c" class="hide-m">{{ h.byCat[c] ?? '–' }}%</td></tr></tbody></table></div>
       <div v-else class="muted">Még nincs mentett betanítás.</div>
     </div>
   </div>

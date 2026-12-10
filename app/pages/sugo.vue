@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // Súgó: a felhasználói kézikönyv letöltése (a buildkor készül, így minden kiadással frissül)
-import { APP_VERSION, MANUAL, SPEC, DEV_TOOLS } from '~/utils/meta'
+import { APP_VERSION, MANUAL, SPEC } from '~/utils/meta'
+import { useUiStore } from '~/stores/ui'
 import { TRAIN_HELP, TRAIN_HELP_DEV, TRAIN_HELP_TITLE } from '~/data/betanitas'
 // v2.5 2. pont: a „Diktálás betanítása – lépésről lépésre” fejezet a Súgó oldalon is olvasható (a teszt ágon is frissül; a PDF csak main kiadáskor)
 const route = useRoute()
 const chapter = ref<HTMLElement | null>(null)
-const blocks = computed(() => (DEV_TOOLS ? [...TRAIN_HELP, TRAIN_HELP_DEV] : TRAIN_HELP))
+const ui = useUiStore()
+const blocks = computed(() => (ui.devView ? [...TRAIN_HELP, TRAIN_HELP_DEV] : TRAIN_HELP))
 interface ManualMeta { version: string; spec: string; builtAtText: string; branch: string; commit: string; preview: boolean; pages: number }
 const meta = ref<ManualMeta | null>(null)
 const failed = ref(false)

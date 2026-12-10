@@ -14,7 +14,7 @@ async function reset() { if (await ui.confirm('Visszaállítod a szemléltető �
 
 <template>
   <div class="card" data-test="utkozesi-lista">
-    <div class="row"><h2 style="margin:0">Gyógyszer – egészségügyi figyelmeztetés ütközési lista</h2><span class="badge b-yellow">csak szemléltetés</span><div class="spacer" /><button class="btn sm" @click="add">+ Új sor</button><button class="btn sm ghost" @click="reset">Alapértékek</button></div>
+    <div class="row"><h2 style="margin:0">Gyógyszer – egészségügyi figyelmeztetés ütközési lista</h2><span class="badge b-yellow">csak szemléltetés</span><div class="spacer" /><AddButton label="Új sor" @click="add" /><button class="btn sm ghost" @click="reset">Alapértékek</button></div>
     <InfoTip>Ha a diktálásban felismert gyógyszer vagy a felhasznált anyag (pl. érzéstelenítő) csoportja ütközik a páciens egészségügyi figyelmeztetésével, a Kezelés képernyőn piros jelzés jelenik meg. A jelzés nem dönt az orvos helyett, a mentést nem akadályozza, és nem kerül a páciensnek küldött változatba. <b>Demó: kitalált, szemléltető lista – nem szakmai forrás.</b> Az érzékenység kulcsszavait vesszővel válaszd el; a figyelmeztetés szövegében keresi (pl. „penicillin” → „Penicillin-allergia”).</InfoTip>
     <div class="scroll-x"><table class="t ss">
       <thead><tr><th>Hatóanyag / gyógyszernév</th><th>Csoport</th><th>Érzékenység (kulcsszavak)</th><th /></tr></thead>

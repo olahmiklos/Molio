@@ -5,6 +5,7 @@
 // legfeljebb kb. 15 másodpercig, 3 alkalommal újrapróbálja; B-039: utána (és Worker-hibánál, időtúllépésnél is) a böngésző szövegét használja, ha van – „A kapcsolat megszakadt…” csak, ha egyik felismerő sem adott szöveget.
 import { defineStore } from 'pinia'
 import { DICTATION_LIMIT_S, DEV_TOOLS } from '~/utils/meta'
+import { useUiStore } from '~/stores/ui'
 import { levelState, levelsDb, prepareAudio, summaryLevel, startCapture, toWav, type AudioStats, type Capture, type LevelState, type ResampleMode } from '~/utils/dict/audio'
 import { abbreviateUnits } from '~/utils/dict/quality'
 import { decideText, type MergeMethod } from '~/utils/v26'
@@ -178,8 +179,8 @@ export const useVoiceStore = defineStore('voice', () => {
     else if (micOnly) previewNote.value = 'Élő előnézet ezen az eszközön nem érhető el'
     if (!cap && !S) { message.value = 'Ez a böngésző nem támogatja a diktálást – gépeld be a szöveget.'; wanted = false; return }
     recording.value = true
-    previewOn.value = !!S && DEV_TOOLS && p.livePreview
-    message.value = DEV_TOOLS ? `Ez a demó egyszerre csak ${DICTATION_LIMIT_S} másodperc rögzítését engedi. Hallgatlak…` : 'Hallgatlak…'
+    previewOn.value = !!S && useUiStore().devView && p.livePreview
+    message.value = useUiStore().devView ? `Ez a demó egyszerre csak ${DICTATION_LIMIT_S} másodperc rögzítését engedi. Hallgatlak…` : 'Hallgatlak…'
     remaining.value = DICTATION_LIMIT_S; elapsed.value = 0
     limitTimer = setInterval(() => {
       remaining.value--; elapsed.value++
@@ -249,7 +250,7 @@ export const useVoiceStore = defineStore('voice', () => {
   async function finish(c: Capture, msg: string | undefined, done: StartCtx | null, t: Target | null) {
     const tStop = Date.now()
     processing.value = true
-    message.value = DEV_TOOLS ? 'Szöveg felismerése…' : 'Diktálás sikeres – feldolgozom az eredményt…'
+    message.value = useUiStore().devView ? 'Szöveg felismerése…' : 'Diktálás sikeres – feldolgozom az eredményt…'
     // a böngésző felismerőjének utolsó szavai a leállítás után érkeznek: rövid várakozás az összevetéshez
     await sleep(350)
     let res: DictResult

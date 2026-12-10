@@ -197,7 +197,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
         <div v-if="perios.length > 1" class="seg"><button v-for="e in perios" :key="e.id" :class="{ on: e.id === perioCur?.id }" @click="perioSel = e.id">{{ fmtDate(e.date) }}</button></div>
         <span v-else-if="perioCur" class="pill">{{ fmtDate(perioCur.date) }}</span>
         <label v-if="perioPrev" class="switch" :class="{ on: perioCmpOn }" :title="`Összevetés: ${fmtDate(perioPrev.date)}`" data-test="karton-paro-osszevetes" @click.prevent="perioCmpOn = !perioCmpOn"><i /><span style="color:#1f7a3c">▲ {{ perioTr.better }}</span>&nbsp;<span style="color:#a1241a">▼ {{ perioTr.worse }}</span></label>
-        <button class="btn sm" title="Új parodontális státusz (Kezelés képernyő)" data-test="karton-paro-uj" @click="newPerio">＋</button>
+        <AddButton label="Paro" title="Új parodontális státusz (Kezelés képernyő)" data-test="karton-paro-uj" @click="newPerio" />
       </div>
       <PerioChart v-if="perioCur" :teeth="perioCur.teeth" :missing="perioCur.missing" :compare="perioCmpOn && perioPrev ? perioCmp : undefined" />
       <p v-else class="muted small" style="margin:0">–</p>

@@ -67,7 +67,7 @@ function issue() {
           </tbody>
         </table>
       </div>
-      <div class="row" style="margin:8px 0 12px"><button class="btn sm" @click="lines.push({ name: 'Egyéb tétel', qty: 1, price: 0 })">+ Tétel</button><div class="spacer" /><span class="muted">Összesen:</span><span class="fee">{{ fmtFt(total) }}</span></div>
+      <div class="row" style="margin:8px 0 12px"><AddButton label="Tétel" @click="lines.push({ name: 'Egyéb tétel', qty: 1, price: 0 })" /><div class="spacer" /><span class="muted">Összesen:</span><span class="fee">{{ fmtFt(total) }}</span></div>
       <div class="grid2">
         <div class="field"><label class="f">Vevő neve</label><input v-model="payerName" class="inp"></div>
         <div class="field"><label class="f">Vevő címe</label><input v-model="payerAddress" class="inp"></div>

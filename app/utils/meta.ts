@@ -1,11 +1,11 @@
 // A program verziója és a specifikáció, amely alapján készült
 declare const __MOLIO_BUILD__: { commit: string; branch: string; builtAt: string } | undefined
 
-export const APP_VERSION = '2.12.0-b'
-/** a verziójelzés alapja: demó v2.12b (a v2.12 gyűjtő második részkiadása) */
-export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.12b'
-/** a kiadás rövid jelölése (v2.12b: a v2.12 gyűjtő 2. pontja – parodontális státusz diktálással – és 3. pontja – kevesebb szöveg a felületen; előtte v2.12a: a v2.12 gyűjtő 1. pontja – záró összesítő a Mentéskor; előtte v2.11c: a v2.11 gyűjtő 1., 10., 12., 13., 14. pontja – ezzel a gyűjtő minden pontja megvalósult; előtte v2.11b: 6., 8., 9., 11. pont + B-044; v2.11a: 2., 3., 4., 5., 7. pont; v2.10, v2.9) */
-export const RELEASE_SHORT = 'v2.12b'
+export const APP_VERSION = '2.12.0-c'
+/** a verziójelzés alapja: demó v2.12c (a v2.12 gyűjtő harmadik részkiadása) */
+export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.12c'
+/** a kiadás rövid jelölése (v2.12c: a v2.12 gyűjtő 6., 8., 9., 10. pontja – Fog-panel, két oszlop, tömör páciensválasztó, Main-nézet előnézet, egységes gombok; előtte v2.12b: a v2.12 gyűjtő 2. pontja – parodontális státusz diktálással – és 3. pontja – kevesebb szöveg a felületen; előtte v2.12a: a v2.12 gyűjtő 1. pontja – záró összesítő a Mentéskor; előtte v2.11c: a v2.11 gyűjtő 1., 10., 12., 13., 14. pontja – ezzel a gyűjtő minden pontja megvalósult; előtte v2.11b: 6., 8., 9., 11. pont + B-044; v2.11a: 2., 3., 4., 5., 7. pont; v2.10, v2.9) */
+export const RELEASE_SHORT = 'v2.12c'
 /** a módosítási gyűjtő, amely alapján a részkiadás készült */
 export const COLLECTOR = 'v2.12'
 /** részkiadásnál a gyűjtő megvalósított pontjai (üres = a teljes gyűjtő; a v2.12a a v2.12 gyűjtő 1. pontja, a v2.12b a 2. és 3. pontja – a felirat a feladat szerint pontlista nélkül) */

@@ -481,10 +481,51 @@ ul.sum { margin: 0; padding-left: 20px; line-height: 1.75 }
 .itip { position: relative; display: inline-flex; vertical-align: middle; cursor: help; outline: none; margin: 0 4px }
 .itip-i { color: var(--slate); font-size: 15px; line-height: 1; opacity: .8 }
 .itip:hover .itip-i, .itip.open .itip-i { opacity: 1; color: var(--blue-d) }
-.itip-pop { display: none; position: absolute; z-index: 60; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(360px, 80vw); background: #1f2a37; color: #fff; font-size: 12.5px; font-weight: 400; line-height: 1.5; text-align: left; text-transform: none; letter-spacing: 0; padding: 8px 10px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); white-space: normal }
+.itip-pop { position: fixed; z-index: 1000; width: max-content; max-width: min(360px, calc(100vw - 16px)); background: #1f2a37; color: #fff; font-size: 12.5px; font-weight: 400; line-height: 1.5; text-align: left; text-transform: none; letter-spacing: 0; padding: 8px 10px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); white-space: normal; pointer-events: none }
 .itip-pop a { color: #9fd3ff }
 .itip-pop .hint, .itip-pop .muted, .itip-pop .small { color: inherit; background: transparent; border: 0; padding: 0; margin: 0 }
-.itip:hover .itip-pop, .itip.open .itip-pop { display: block }
 .demo-badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: #fff3d6; color: #8a5a00; font-size: 11px; font-weight: 700; letter-spacing: .04em; cursor: help; vertical-align: middle }
 .nav-badge { margin-left: 6px }
 .cal-info { margin: 6px 0 }
+
+/* v2.12c (gyűjtő v2.12 10. pont): egységes „+ Hozzáad” gomb (AddButton) – nagy, félkövér „+”, mindenhol azonos stílus */
+.btn.add { font-size: 13px; padding: 8px 14px; color: var(--blue-d); border-color: var(--blue); background: #eef7fd; letter-spacing: .04em }
+.btn.add:hover { background: var(--blue); color: #fff }
+.btn.add .plus { font-size: 20px; font-weight: 800; line-height: 1; margin-right: 6px }
+.add-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px }
+.add-row > .add-end { margin-left: auto }
+/* Main-nézet ✕ jelvény (a teszt ágon, előnézetben) */
+.mp-badge { margin-left: 10px; border: 2px solid var(--pink); background: #fff; color: var(--pink); font-weight: 800; font-size: 12.5px; border-radius: 999px; padding: 5px 12px; cursor: pointer; white-space: nowrap }
+.mp-badge:hover { background: var(--pink); color: #fff }
+/* 6. pont (b): Kezelési tételek + Felhasznált anyagok két oszlopban (széles képernyőn) */
+.tx-cols { display: grid; grid-template-columns: 1fr; gap: 0 14px; align-items: start }
+@media (min-width: 1100px) { .tx-cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) } }
+.tx-cols > .grp { min-width: 0 }
+tr.mhl, .mat-hl { background: #fff1f6 }
+
+/* 6. pont (a): Fog-panel – balra a kisebb felszín-négyzet, jobbra a kijelölt fog mai tételei */
+.fogpanel { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); align-items: start }
+.surfpick.compact { flex-direction: column; gap: 4px; align-items: flex-start }
+.surfpick.compact svg { width: 112px; height: 112px }
+.fp-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #eef1f3; flex-wrap: wrap }
+.fp-row .fp-name { flex: 1; min-width: 110px; font-weight: 600 }
+.fp-row .fp-fee { min-width: 70px; text-align: right }
+.fp-ok { min-width: 34px; min-height: 30px; border: 1.5px solid #cfd8df; background: #fff; border-radius: 6px; font-weight: 800; color: var(--muted); cursor: pointer }
+.fp-ok.done { background: var(--green); border-color: var(--green); color: #fff }
+.fp-sub { margin-top: 6px; font-size: 12.5px }
+.fp-mat.diff { color: #8a5a00; background: #fff3d6; border-radius: 6px; padding: 1px 6px; font-weight: 700 }
+@media (max-width: 700px) { .fogpanel { grid-template-columns: 1fr } .surfpick.compact { flex-direction: row; align-items: center } .surfpick.compact svg { width: 120px; height: 120px } }
+/* 10. pont (b): ikonsor-gombok – nagyobb, felirattal */
+.ic-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 8px 16px; border: 1.5px solid #cfd8df; background: #fff; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 700; color: var(--dark); cursor: pointer }
+.ic-chip:hover { border-color: var(--blue); color: var(--blue-d) }
+.ic-chip.on { border-color: var(--blue); background: #eef7fd }
+.ic-chip.warn { background: #fff3d6; border-color: #f5b31f; color: #8a5a00 }
+.ic-chip .ic-st { font-weight: 800 }
+/* 8. pont: Mai páciensek – tömör, középre igazított lista */
+.today-card { max-width: 700px; margin: 0 auto }
+.today-row { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-top: 1px solid #eef1f3; cursor: pointer; border-radius: 8px }
+.today-row:first-of-type { border-top: 0 }
+.today-row:hover, .today-row:focus-visible { background: #eef7fd; outline: none }
+.today-row .t-time { width: 52px; font-weight: 800; flex: none }
+.today-row .t-name { font-weight: 700 }
+.today-row .t-type { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }

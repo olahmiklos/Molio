@@ -7,7 +7,7 @@ import { useDataStore } from '~/stores/data'
 import { useDictStore } from '~/stores/dict'
 import { useVoiceStore } from '~/stores/voice'
 import { useUiStore } from '~/stores/ui'
-import { DEMO_LABEL, DEV_TOOLS, EXPORT_VERSION } from '~/utils/meta'
+import { DEMO_LABEL, EXPORT_VERSION } from '~/utils/meta'
 import { learnCandidates, stageOf, STAGE_LABEL, REQ_LABEL, type ReqField } from '~/utils/v211b'
 import { PROMPT_STYLES } from '~/utils/dict/prompt'
 import { isBroken, type Macro } from '~/utils/dict/macro'
@@ -47,7 +47,7 @@ async function exportLearned() {
         <label class="switch" :class="{ on: p.ai && !dict.aiInfo.exhausted, off: dict.aiInfo.exhausted }" data-test="ai-beallitas" @click.prevent="!dict.aiInfo.exhausted && (p.ai = !p.ai)"><i />AI-értelmezés</label>
         <InfoTip>Az AI segít a mondatok értelmezésében; kikapcsolva is működik a diktálás.</InfoTip><span v-if="dict.aiInfo.exhausted" class="small muted">a mai keret elfogyott</span>
       </div>
-      <template v-if="DEV_TOOLS">
+      <template v-if="ui.devView">
         <div class="small">Teszt ág <InfoTip>A próbabeállítások itt és a Diktálás-laborban állíthatók. A main ágon a fogorvos semmit nem állít: ott a rögzített beállítás fut (felismerő: Whisper, zajszűrés be, szakszó-szöveg: rövid mondatos, átalakítás: új, beszédészlelés be, küszöb: közepes).</InfoTip></div>
         <div class="field"><label class="f">Hangfelismerő <InfoTip>Napi keret, időtúllépés (15 mp) és kéréskorlát (60 kérés/óra eszközönként) mellett működik.</InfoTip></label>
           <select v-model="p.recognizer" class="inp" style="max-width:100%" data-test="felismero"><option value="whisper">Pontos felismerés (Whisper, szerver)</option><option value="browser">Alap felismerés (böngésző)</option></select>
@@ -81,19 +81,19 @@ async function exportLearned() {
     </div>
 
     <div class="card" data-test="tanult-javitasok">
-      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Tanult javítások <InfoTip data-test="tanult-szamlalo">A javítás maga a jóváhagyás: ha kijavítasz egy félreértett szót („Nem ezt mondtam”, vagy a ⚠ sor választása), az első javítás után a program csak <b>ajánlja</b> a javított alakot (jelölve), a <b>második egyező javítás</b> után magától javít – a hasonló hangzású félrehallásokat is. Ha egy automatikus javítást visszajavítasz, a szabály felfüggesztődik. A kiejtési javítás csak rád vonatkozik, a szakmai a rendelő minden felhasználójára. A main ágon tanultak a teszt ágon is érvényesek, fordítva nem.</InfoTip></h2><div class="spacer" /><button v-if="DEV_TOOLS" class="btn sm" @click="exportLearned">Export (JSON)</button></div>
+      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Tanult javítások <InfoTip data-test="tanult-szamlalo">A javítás maga a jóváhagyás: ha kijavítasz egy félreértett szót („Nem ezt mondtam”, vagy a ⚠ sor választása), az első javítás után a program csak <b>ajánlja</b> a javított alakot (jelölve), a <b>második egyező javítás</b> után magától javít – a hasonló hangzású félrehallásokat is. Ha egy automatikus javítást visszajavítasz, a szabály felfüggesztődik. A kiejtési javítás csak rád vonatkozik, a szakmai a rendelő minden felhasználójára. A main ágon tanultak a teszt ágon is érvényesek, fordítva nem.</InfoTip></h2><div class="spacer" /><button v-if="ui.devView" class="btn sm" @click="exportLearned">Export (JSON)</button></div>
       <div class="small muted" data-test="tanult-eszkoz">Ezen az eszközön érvényesek <InfoTip>A demó a böngészőben tárolja őket; a központi mentés a diktálás mentésekor, kötegben történik, így eszközcsere után is visszatölthetők.</InfoTip></div>
       <!-- v2.11b 6. pont 5.: main ágon egyszerű lista (hallott → helyes, állapot, törlés); teszt ágon a részletek is -->
-      <div v-if="rules.length" class="scroll-x" data-test="tanult-lista"><table class="t ss"><thead><tr><th>Hallott</th><th>Helyes</th><th>Állapot</th><template v-if="DEV_TOOLS"><th class="hide-m">Kinek</th><th class="hide-m">Forrás</th><th>Lefutott</th></template><th /></tr></thead>
+      <div v-if="rules.length" class="scroll-x" data-test="tanult-lista"><table class="t ss"><thead><tr><th>Hallott</th><th>Helyes</th><th>Állapot</th><template v-if="ui.devView"><th class="hide-m">Kinek</th><th class="hide-m">Forrás</th><th>Lefutott</th></template><th /></tr></thead>
         <tbody><tr v-for="r in rules" :key="r.id" :style="r.active && stageOf(r) !== 'felfuggesztve' ? '' : 'opacity:.55'">
-          <td>„{{ r.from }}”</td><td><b>„{{ r.to }}”</b><span v-if="r.cat && DEV_TOOLS" class="small muted"> · {{ r.cat }}</span></td>
+          <td>„{{ r.from }}”</td><td><b>„{{ r.to }}”</b><span v-if="r.cat && ui.devView" class="small muted"> · {{ r.cat }}</span></td>
           <td class="small" data-test="tanult-allapot">{{ STAGE_LABEL[stageOf(r)] }}<button v-if="stageOf(r) === 'felfuggesztve'" class="btn sm ghost" type="button" @click="dict.resume(r.id)">Visszakapcsol</button></td>
-          <template v-if="DEV_TOOLS">
+          <template v-if="ui.devView">
             <td class="small hide-m">{{ r.scope === 'rendelo' ? 'a rendelőnek' : 'személyes' }}</td>
             <td class="small hide-m">{{ SRC[r.source] || r.source }}<span v-if="r.branch" class="muted"> · {{ r.branch }}</span><span v-if="r.count" class="muted"> · {{ r.count }}× javítva</span></td>
             <td class="small">{{ r.uses || 0 }}×</td>
           </template>
-          <td class="nowrap"><label v-if="DEV_TOOLS" class="switch" :class="{ on: r.active }" @click.prevent="r.active = !r.active"><i /></label> <button class="btn sm danger" :title="'Törlés'" @click="delRule(r.id)">×</button></td>
+          <td class="nowrap"><label v-if="ui.devView" class="switch" :class="{ on: r.active }" @click.prevent="r.active = !r.active"><i /></label> <button class="btn sm danger" :title="'Törlés'" @click="delRule(r.id)">×</button></td>
         </tr></tbody></table></div>
       <p v-else class="muted small">Még nincs tanult javítás.</p>
       <!-- v2.5 4. pont 1–4.: értelmezési szabályok – a szöveg jó volt, de az értelmezés tévedett; a kézi javításból automatikusan -->

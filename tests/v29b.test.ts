@@ -178,7 +178,7 @@ describe('2. pont: tesztkészlet', () => {
     expect(lab).toMatch(/Hozzáadás a tesztkészlethez/); expect(lab).toMatch(/<LabSet /)
     expect(set).toMatch(/Készlet futtatása/); expect(set).toMatch(/Export \(ZIP\)/); expect(set).toMatch(/Import \(ZIP\)/)
     expect(set).not.toMatch(/api[_-]?key|Authorization/i)
-    expect(src('../app/pages/beallitasok.vue')).toMatch(/DEV_TOOLS/)
+    expect(src('../app/pages/beallitasok.vue')).toMatch(/__MOLIO_DEV__[\s\S]*ui\.devView/)
   })
 })
 

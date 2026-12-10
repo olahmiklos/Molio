@@ -25,7 +25,7 @@ const bad = computed(() => Object.values(draft.value).some(ps => ps.some(([a, b]
         <select v-model="p[0]" class="inp auto" :aria-label="`${DAYS[d - 1]} kezdés`"><option v-for="t in GRID" :key="t" :value="t">{{ t }}</option></select>–<select v-model="p[1]" class="inp auto" :aria-label="`${DAYS[d - 1]} vége`"><option v-for="t in GRID" :key="t" :value="t">{{ t }}</option></select>
         <button class="btn sm" type="button" title="Időszak törlése" @click="rm(d, i)">×</button>
       </span>
-      <button class="btn sm" type="button" @click="add(d)">+ időszak</button>
+      <AddButton label="időszak" type="button" @click="add(d)" />
     </div>
     <div v-if="bad" class="warn small" style="margin-top:6px">Az időszak vége a kezdés után legyen.</div>
     <div class="row" style="margin-top:8px">

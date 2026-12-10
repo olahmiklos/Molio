@@ -390,7 +390,7 @@ async function save() {
       <div class="row" style="margin-top:6px">
         <select v-model="newItemTooth" class="inp auto"><option value="">fog…</option><option v-for="n in selectTeeth('permanent')" :key="n" :value="n">{{ n }}</option></select>
         <select v-model="newItemType" class="inp auto"><option value="">művelet…</option><option v-for="t in db.types" :key="t.id" :value="t.id">{{ t.name }}</option></select>
-        <button class="btn sm" @click="addItem">+ Tétel</button>
+        <AddButton label="Tétel" @click="addItem" />
       </div>
     </div>
     <div class="grid3">

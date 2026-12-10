@@ -2,6 +2,7 @@
 import { defineStore } from 'pinia'
 import { markRaw, type Component } from 'vue'
 import { DEV_TOOLS } from '~/utils/meta'
+import { readPreview, writePreview } from '~/utils/v212c'
 
 interface ModalEntry { id: number; component: Component; props: Record<string, unknown>; wide?: boolean }
 interface ConfirmState { msg: string; yes: string; no: string; danger?: boolean; resolve: (v: boolean) => void }
@@ -17,7 +18,9 @@ export const useUiStore = defineStore('ui', () => {
   let updateFn: (() => void) | null = null
   let seq = 0
   /** v2.11c 1. pont 7.: teszt ágon a Fejlesztői részletekben – a Kezelés képernyő a main ági egyszerű felületet mutatja */
-  const mainPreview = ref(false)
+  /** v2.12c 9. pont: az állapot megmarad újratöltéskor is (localStorage, csak a teszt ágon) */
+  const mainPreview = ref(DEV_TOOLS && typeof localStorage !== 'undefined' ? readPreview(localStorage) : false)
+  if (DEV_TOOLS) watch(mainPreview, v => { if (typeof localStorage !== 'undefined') writePreview(localStorage, v) })
   /** v2.12b 3. pont 6.: a teszt ági fejlesztői szövegek (Fejlesztői részletek, labor, minta diktálás, demó-magyarázat) – a main ágon és a „Main-nézet előnézetében” nincsenek */
   const devView = computed(() => DEV_TOOLS && !mainPreview.value)
 

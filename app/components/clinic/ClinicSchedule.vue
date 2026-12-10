@@ -170,7 +170,7 @@ const roomDocs = (roomId: string) => db.value.doctors.filter(d => d.active !== f
         <div>
           <label class="f">Rendelőszobák</label>
           <div v-for="r in rooms" :key="r.id" class="row" style="padding:2px 0" data-test="rendelo-sor"><input v-model.lazy="r.name" class="inp" style="max-width:240px" :aria-label="'Rendelő neve: ' + r.name"><button class="btn sm danger" type="button" :data-test="'rendelo-torles'" @click="removeRoom(r.id)">Törlés</button></div>
-          <button class="btn sm" data-test="rendelo-uj" @click="addRoom">+ Rendelőszoba</button>
+          <AddButton label="Rendelőszoba" data-test="rendelo-uj" @click="addRoom" />
           <div v-if="inactiveRooms.length" style="margin-top:8px">
             <div class="small muted">Inaktív rendelők <InfoTip>A múltbeli adatokban megmaradnak.</InfoTip></div>
             <div v-for="r in inactiveRooms" :key="r.id" class="row small" style="padding:2px 0;opacity:.7" data-test="rendelo-inaktiv"><span>{{ r.name }}</span><span class="badge b-gray">inaktív</span><button class="btn sm" type="button" @click="reactivateRoom(r.id)">Újraaktiválás</button></div>
@@ -179,7 +179,7 @@ const roomDocs = (roomId: string) => db.value.doctors.filter(d => d.active !== f
         <div>
           <label class="f">Várótermek (szám vagy név)</label>
           <div v-for="(w, i) in staff.waiting" :key="w.id" class="row" style="padding:2px 0"><input v-model.lazy="w.name" class="inp" style="max-width:240px"><button class="btn sm danger" type="button" @click="removeWaiting(i)">Törlés</button></div>
-          <button class="btn sm" @click="addWaiting">+ Váróterem</button> <InfoTip>Csak megnevezés és megjelenítés; a páciens váróteremhez rendelése, a behívás és a tévéképernyős megjelenítés későbbi modul.</InfoTip>
+          <AddButton label="Váróterem" @click="addWaiting" /> <InfoTip>Csak megnevezés és megjelenítés; a páciens váróteremhez rendelése, a behívás és a tévéképernyős megjelenítés későbbi modul.</InfoTip>
         </div>
       </div>
     </template>
@@ -214,10 +214,10 @@ const roomDocs = (roomId: string) => db.value.doctors.filter(d => d.active !== f
           <span v-if="docAsToday(d.id).some(x => clashes.includes(x.assistantId))" class="badge b-red">az asszisztens egyszerre két helyen</span>
         </div>
       </div>
-      <button class="btn" @click="addDoctor">+ Orvos hozzáadása</button>
+      <AddButton label="Orvos hozzáadása" @click="addDoctor" />
       <h3 style="margin-top:16px">Asszisztensek</h3>
       <div v-for="a in staff.assistants" :key="a.id" class="row" style="padding:2px 0"><input v-model.lazy="a.name" class="inp" style="max-width:220px"><label class="switch" :class="{ on: a.active }" @click.prevent="a.active = !a.active"><i />{{ a.active ? 'aktív' : 'inaktív' }}</label><button class="btn sm" @click="delPerson('assistants', a.id)">×</button></div>
-      <button class="btn sm" @click="addPerson('assistants')">+ Asszisztens</button>
+      <AddButton label="Asszisztens" @click="addPerson('assistants')" />
     </template>
 
     <!-- recepció -->
@@ -237,7 +237,7 @@ const roomDocs = (roomId: string) => db.value.doctors.filter(d => d.active !== f
           </template>
         </div>
       </div>
-      <button class="btn sm" @click="addPerson('receptionists')">+ Recepciós</button>
+      <AddButton label="Recepciós" @click="addPerson('receptionists')" />
       <div class="small" style="margin-top:10px"><b>Lefedettség ({{ fmtShort(date) }}):</b> <span v-if="gaps.length" style="color:var(--red)">nincs recepciós: {{ periodsText(gaps) }}</span><span v-else style="color:var(--green)">a rendelési idő lefedett</span></div>
     </template>
 
@@ -250,7 +250,7 @@ const roomDocs = (roomId: string) => db.value.doctors.filter(d => d.active !== f
             <select v-model="p[0]" class="inp auto"><option v-for="t in GRID" :key="t" :value="t">{{ t }}</option></select>–<select v-model="p[1]" class="inp auto"><option v-for="t in GRID" :key="t" :value="t">{{ t }}</option></select>
             <button class="btn sm" @click="ovr.periods.splice(i, 1)">×</button>
           </div>
-          <button class="btn sm" @click="ovr.periods.push(['10:00', '14:00'])">+ időszak</button>
+          <AddButton label="időszak" @click="ovr.periods.push(['10:00', '14:00'])" />
         </div>
         <div class="mf">
           <button class="btn" @click="backToTpl">Vissza az alapbeosztásra</button>

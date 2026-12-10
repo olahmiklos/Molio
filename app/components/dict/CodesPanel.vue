@@ -63,7 +63,7 @@ const measured = computed(() => [
     </div>
 
     <div v-if="sub === 'syn'" class="card">
-      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Szinonimatábla</h2><span class="badge b-gray">{{ syn.length }} bejegyzés</span><div class="spacer" /><button class="btn sm" @click="addSyn">+ Új szinonima</button><button class="btn sm" @click="resetSyn">Alapértékek</button></div>
+      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Szinonimatábla</h2><span class="badge b-gray">{{ syn.length }} bejegyzés</span><div class="spacer" /><AddButton label="Új szinonima" @click="addSyn" /><button class="btn sm" @click="resetSyn">Alapértékek</button></div>
       <div class="scroll-x"><table class="t">
         <thead><tr><th>Ha ezt mondja…</th><th>…ezt értjük alatta</th><th>Csoport</th><th /></tr></thead>
         <tbody><tr v-for="s in syn" :key="s.id">
@@ -84,7 +84,7 @@ const measured = computed(() => [
     </div>
 
     <div v-else-if="sub === 'status'" class="card">
-      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Fogazati státusz – felismerési szótár</h2><div class="spacer" /><button class="btn sm" @click="addStatusDef">+ Új állapot</button></div>
+      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Fogazati státusz – felismerési szótár</h2><div class="spacer" /><AddButton label="Új állapot" @click="addStatusDef" /></div>
       <InfoTip>A Fogállapotok kódtábla szótára: a státuszfelvétel üzemmódban és a diktálásból felismert fogállapot-változásnál ezek alapján ismeri fel a program a fog állapotát. A * végű szó minden ragozott alakra illik.</InfoTip>
       <div class="scroll-x"><table class="t">
         <thead><tr><th>Állapot</th><th>Kulcsszavak</th></tr></thead>
@@ -109,7 +109,7 @@ const measured = computed(() => [
     <div v-else-if="sub === 'personal'" class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Személyes javítások</h2><span class="badge b-gray">{{ dict.s.personal.length }} szabály</span></div>
       <InfoTip>Csak ezen az eszközön érvényesek (élesben a felhasználóra); ütközésnél a személyes szabály az erősebb a közös szinonimánál. A „Diktálás betanítása” és a javítási napló javaslataiból jönnek létre, jóváhagyással – de kézzel is felvehetők.</InfoTip>
-      <div class="row" style="margin-bottom:10px"><input v-model="nf" class="inp" style="max-width:240px" placeholder="Ha ezt írja le… (pl. harminc hatos)"><input v-model="nt" class="inp" style="max-width:240px" placeholder="…ezt értse (pl. 36-os)" @keyup.enter="addP"><button class="btn sm pri" @click="addP">+ Hozzáadás</button></div>
+      <div class="row" style="margin-bottom:10px"><input v-model="nf" class="inp" style="max-width:240px" placeholder="Ha ezt írja le… (pl. harminc hatos)"><input v-model="nt" class="inp" style="max-width:240px" placeholder="…ezt értse (pl. 36-os)" @keyup.enter="addP"><AddButton label="Hozzáadás" @click="addP" /></div>
       <div class="scroll-x"><table class="t"><thead><tr><th>Felismert alak</th><th>Helyes alak</th><th>Forrás</th><th>Felismerő</th><th>Aktív</th><th /></tr></thead>
         <tbody><tr v-for="r in dict.s.personal" :key="r.id"><td><input v-model.lazy="r.from" class="inp"></td><td><input v-model.lazy="r.to" class="inp"></td><td class="small">{{ r.source }}</td><td class="small">{{ r.recognizer || '–' }}</td>
           <td><label class="switch" :class="{ on: r.active }" @click.prevent="r.active = !r.active"><i /></label></td><td><button class="btn sm danger" @click="dict.removePersonal(r.id)">×</button></td></tr>
@@ -119,7 +119,7 @@ const measured = computed(() => [
     <div v-else-if="sub === 'hallu'" class="card">
       <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Kitaláció-szűrő</h2><span class="badge b-gray">v{{ HALLU_VERSION.version }} · {{ DEFAULT_HALLU.length + dict.s.extraFilter.length }} mondat</span></div>
       <InfoTip>A Whisper csendes vagy zajos részekre néha el nem hangzott mondatot „hall” (pl. köszönetnyilvánítás, feliratozási megjegyzés). Az itt szereplő mondatokat a program eltávolítja a szövegből; a kiszűrt rész a nyers szövegben látszik, és a javítási naplóba kerül.</InfoTip>
-      <div class="row" style="margin-bottom:10px"><input v-model="nh" class="inp" style="max-width:340px" placeholder="Új szűrendő mondat (ékezet nélkül is jó)" @keyup.enter="addH"><button class="btn sm pri" @click="addH">+ Hozzáadás</button></div>
+      <div class="row" style="margin-bottom:10px"><input v-model="nh" class="inp" style="max-width:340px" placeholder="Új szűrendő mondat (ékezet nélkül is jó)" @keyup.enter="addH"><AddButton label="Hozzáadás" @click="addH" /></div>
       <div v-for="(h, i) in dict.s.extraFilter" :key="'x' + i" class="row small" style="padding:3px 0"><span>{{ h }}</span><span class="badge b-blue">saját</span><button class="btn sm" @click="dict.s.extraFilter.splice(i, 1)">×</button></div>
       <div class="small muted" style="columns:2 280px;line-height:1.7;margin-top:6px"><div v-for="h in DEFAULT_HALLU" :key="h">{{ h }}</div></div>
     </div>
