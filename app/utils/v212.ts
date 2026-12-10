@@ -7,7 +7,7 @@ import { surfaceStr } from './teeth'
 import { shortType } from './v211c'
 import type { Surface } from './types'
 
-export type ClosingKind = 'chart' | 'stock' | 'next' | 'recall' | 'info'
+export type ClosingKind = 'chart' | 'status' | 'perio' | 'stock' | 'next' | 'recall' | 'info'
 export interface ClosingRow {
   /** egyedi azonosító: „chart”, „stock”, „next:<javaslatkulcs>”, „recall:<típus>”, „info” */
   id: string
@@ -21,6 +21,8 @@ export interface ClosingRow {
   locked?: boolean
   /** a jelzett, el nem fogadott mennyiség (v2.11 5. pont) – külön jelölve, nem vonódik le */
   held?: string
+  /** v2.12c 11. pont: ellentmondó korábbi státusz – ⚠ (a sor jóváhagyható, de ellenőrizendő) */
+  warn?: number
   /** B-056: a páciensnek már van megfelelő jövőbeli időpontja – azt tartjuk meg, új foglalás nem történik (nem pipálható) */
   kept?: boolean
 }
@@ -41,6 +43,10 @@ export interface ClosingInput {
   date: string
   /** a tájékoztató kiküldésének csatornái (üres: nincs elérhetőség – a sor nem jelenik meg) */
   infoChannels: string[]
+  /** v2.12c 11. pont 4.: a diktálásból felismert fogállapot-változások (fogszám, ebből ellentmondó) – egy sor, a lezárással a kartonra */
+  status?: { teeth: number; warn: number }
+  /** v2.12c 11. pont 4.: a parodontális felvétel (mért fogak száma) – egy sor, a lezárással a kartonra */
+  perio?: { teeth: number }
   /** a tájékoztató a mentéskor már az orvosi jóváhagyási sorba kerülne / már elküldött – ilyenkor is megjelenik */
   editing?: boolean
 }
@@ -70,6 +76,9 @@ export function closingRows(i: ClosingInput): ClosingRow[] {
   const out: ClosingRow[] = []
   const ct = chartText(i.done)
   out.push({ id: 'chart', kind: 'chart', icon: '🦷', text: ct || (i.summary ? 'kezelési bejegyzés' : 'bejegyzés'), checked: true, locked: true })
+  // v2.12c 11. pont 4.: a felismert státusz és parodontális adat egy-egy sorként – külön „Státusz jóváhagyása” lépés nélkül
+  if (i.status && i.status.teeth > 0) out.push({ id: 'status', kind: 'status', icon: '🦷', text: `Státusz: ${i.status.teeth} fog`, checked: true, ...(i.status.warn ? { warn: i.status.warn } : {}) })
+  if (i.perio && i.perio.teeth > 0) out.push({ id: 'perio', kind: 'perio', icon: '📏', text: `Paro: ${i.perio.teeth} fog`, checked: true })
   const held = (i.held || []).filter(m => m.qty > 0)
   const mats = i.mats.filter(m => m.qty > 0)
   if (mats.length || held.length) {
@@ -89,7 +98,7 @@ export function closingRows(i: ClosingInput): ClosingRow[] {
 }
 
 /** a lezárás választásai a pipákból: mit kell lefuttatni */
-export interface ClosingPick { stock: boolean; book: Record<string, boolean>; recall: Record<string, boolean>; info: boolean }
+export interface ClosingPick { stock: boolean; book: Record<string, boolean>; recall: Record<string, boolean>; info: boolean; /** v2.12c 11. pont: csak ha a sor megjelent */ status?: boolean; perio?: boolean }
 export function closingPick(rows: ClosingRow[], checked: Record<string, boolean>): ClosingPick {
   const on = (r: ClosingRow) => (r.locked ? true : r.kept ? false : checked[r.id] ?? r.checked)
   const p: ClosingPick = { stock: true, book: {}, recall: {}, info: false }
@@ -98,6 +107,8 @@ export function closingPick(rows: ClosingRow[], checked: Record<string, boolean>
     else if (r.kind === 'next') p.book[r.id.slice(5)] = on(r)
     else if (r.kind === 'recall') p.recall[r.id.slice(7)] = on(r)
     else if (r.kind === 'info') p.info = on(r)
+    else if (r.kind === 'status') p.status = on(r)
+    else if (r.kind === 'perio') p.perio = on(r)
   })
   return p
 }

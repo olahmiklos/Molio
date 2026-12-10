@@ -149,7 +149,7 @@ describe('v2.12b 2. pont – demóadatok és beállítás', () => {
   })
   it('a Kezelés képernyő: „Paro-státusz” gomb, „parodontális státusz” parancs, diagram, mentéskor a kartonra', () => {
     const k = src('../app/pages/kezeles.vue')
-    expect(k).toContain('data-test="paro-gomb"'); expect(k).toMatch(/perioCommandAt\(tail\)/); expect(k).toContain('<PerioChart')
+    expect(k).toContain('data-test="paro-gomb"'); expect(k).toMatch(/tx\.routeTail\(r\.text, false\)/); expect(k).toContain('<PerioChart') // v2.12c 11. pont: a parancs a mondatonkénti szétosztásban
     expect(k).toMatch(/v-if="s\.mode === 'treat' && perioOn\(db\)/)
     const t = src('../app/stores/treatment.ts')
     expect(t).toMatch(/pe\.commit\(\{ recordId: recId/); expect(t).toMatch(/perioMentions\(x\.text\)\.map\(mentionLine\)/)

@@ -26,6 +26,8 @@ export function treatStatus(text: string, dict: StatusDef[], ctx: Ctx, dentition
     let cur: number[] = []
     for (const seg of sen.split(/[,:]+/)) {
       const toks = tokenize(seg).filter(t => t !== '|')
+      // v2.12c (11. pont): „a többi ép” nem az előző fogé (a többi fogra vonatkozik – vázlatként, külön kezelve)
+      if (toks.some(t => t.startsWith('tobbi') || t.startsWith('maradek'))) { cur = []; continue }
       const ms = findTeeth(toks, { ctx })
       if (ms.length) { cur = [...new Set([...ms.map(m => m.n), ...findRanges(toks, ms).flatMap(r => r.teeth)])]; continue }
       // a mondatrész saját (rag nélküli) fogszáma: „a 37 szuvas” – nem az előző fogé

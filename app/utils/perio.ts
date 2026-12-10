@@ -116,6 +116,39 @@ export function afterPerioCommand(text: string): string {
   return m ? text.slice(m.index + m[0].length) : text
 }
 
+/* ---------- v2.12c (gyűjtő v2.12 11. pont): a mondat parodontális „alakja” – a kezelési diktálás mondatonkénti felismeréséhez ---------- */
+export interface PerioShape {
+  /** a mondatban elhangzó fogszámok */
+  teeth: number[]
+  /** a fogszámon kívüli, tasakmélységnek értelmezhető számok (≤ 15) darabszáma */
+  values: number
+  side: boolean; tasak: boolean; bleed: boolean; mob: boolean; back: boolean; redo: boolean; missing: boolean
+  /** a parodontális szókincsen kívüli szavak */
+  words: string[]
+}
+export function perioShape(sent: string): PerioShape {
+  const out: PerioShape = { teeth: [], values: 0, side: false, tasak: false, bleed: false, mob: false, back: false, redo: false, missing: false, words: [] }
+  for (const x of toks(sent)) {
+    if (x.sep || x.colon) continue
+    if (isTooth(x.num)) { out.teeth.push(x.num!); continue }
+    if (x.num !== null) { if (x.num <= PD_MAX) out.values++; continue }
+    const t = x.t
+    if (SIDE_B.test(t) || SIDE_L.test(t)) out.side = true
+    else if (/^tasak/.test(t)) out.tasak = true
+    else if (BLEED.test(t)) out.bleed = true
+    else if (MOB.test(t)) out.mob = true
+    else if (BACK.test(t)) out.back = true
+    else if (REDO.test(t)) out.redo = true
+    else if (MISSING.test(t)) out.missing = true
+    else if (!SKIP.test(t) && !SITE_M.test(t) && !SITE_K.test(t) && !SITE_D.test(t)) out.words.push(t)
+  }
+  return out
+}
+/** szóbeli jelzés: a parodontális státusz következik („parodontális státusz”, „most a paro”, „tasakmérés”, „paro következik”) */
+export const PERIO_IN_RE = /(?:parodont|periodont)[a-z]*\s+statusz[a-z]*|\b(?:most|jon|johet|kovetkezik)\s+a\s+paro[a-z]*\b|\bparo(?:\s+statusz[a-z]*)?\s+(?:kovetkezik|jon|indul|kezd[a-z]*)\b|\bparo\s+statusz[a-z]*|\btasakmeres[a-z]*/
+/** szóbeli kilépés: „paro kész”, „parodontális státusz vége”, „vissza a kezeléshez”, „tasakmérés kész” */
+export const PERIO_OUT_RE = /\b(?:paro|parodont[a-z]*(?:\s+statusz[a-z]*)?|periodont[a-z]*(?:\s+statusz[a-z]*)?|tasakmeres[a-z]*)\s+(?:kesz|vege|befejez[a-z]*|lezar[a-z]*)\b|\bvissza\s+a\s+kezeles[a-z]*/
+
 export interface PerioOpts { dentition?: Dentition; missing?: number[]; base?: PerioTeeth }
 const clone = (t: PerioTeeth): PerioTeeth => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, { pd: [...v.pd], bop: [...v.bop], mob: v.mob }]))
 

@@ -92,7 +92,7 @@ describe('6. pont: Fog-panel és két oszlop', () => {
   it('a Fog-panel a mostani store-függvényeket hívja (addItem / removeItem / setItemState)', () => {
     const k = src('../app/pages/kezeles.vue')
     expect(k).toContain('data-test="fog-panel"'); expect(k).toMatch(/<SurfacePicker compact/)
-    expect(k).toContain('tx.addItem(focus.value, fpType.value)'); expect(k).toContain('@click="tx.removeItem(i.key)"'); expect(k).toContain('tx.setItemState(i.key,')
+    expect(k).toContain('tx.addItem(focus.value, fpType.value)'); expect(k).toContain('@click="delItem(i.key)"'); expect(k).toContain('tx.removeItem(key)'); expect(k).toContain('tx.setItemState(i.key,')
     expect(k).toContain('data-test="fog-anyagok"'); expect(k).toContain('data-test="fog-elozmeny"')
   })
   it('a Kezelési tételek és a Felhasznált anyagok közös két oszlopos rácsban; a Javasolt kezelések alatta', () => {

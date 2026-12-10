@@ -41,11 +41,13 @@ import { conflictHits, correctedLine, corrections, dedupeStmts, dedupeTexts, DEM
 import { closingRows, infoChannels, keptAppt, type ClosingPick, type ClosingRow } from '~/utils/v212'
 import { usePerioStore } from './perio'
 import { mentionLine, perioMentions } from '~/utils/perio'
-import { acceptPkgUpdate, applyChoice, assembleItems, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
+import { perioOn } from '~/utils/v212b'
+import { restTeeth, rmWarnIds, routeDictation, splitStatus, statusOfSentences, type RouteResult } from '~/utils/v212c'
+import { acceptPkgUpdate, applyChoice, assembleItems, matchesPlan, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
 export type { SItem, SItemState } from '~/utils/v27d'
 
 export type RowState = 'ok' | 'diff' | 'dict' | 'pkg' | 'manual' | 'macro'
-export interface MatRow { id: string; pk: number; dq?: number; dRel?: number; st: RowState; auto: number; qty: number; manual: boolean; checked: boolean; /** v2.4 15. pont: a sor (részben) rövidítésből jön */ macro?: string; /** v2.6 6. pont: a csomagból el nem hangzott anyag – csak javaslat */ sug?: boolean; /** v2.7d: csak tervezett (még meg nem erősített) tételből várható anyag – mentéskor nem vonódik le */ planned?: boolean }
+export interface MatRow { id: string; pk: number; dq?: number; dRel?: number; st: RowState; auto: number; qty: number; manual: boolean; checked: boolean; /** v2.12c 7. pont: a törölt tétel csomagjában volt, de a diktált / kézzel átírt mennyiség megmaradt – ⚠ ellenőrizendő */ rmWarn?: boolean; /** v2.4 15. pont: a sor (részben) rövidítésből jön */ macro?: string; /** v2.6 6. pont: a csomagból el nem hangzott anyag – csak javaslat */ sug?: boolean; /** v2.7d: csak tervezett (még meg nem erősített) tételből várható anyag – mentéskor nem vonódik le */ planned?: boolean }
 
 interface Session {
   key: string
@@ -135,6 +137,11 @@ interface Session {
   /** B-054: a diktálásból (a szövegből) kijelölt fogak és kezeléstípusok – a szövegből kikerülve a kezelésből is kikerülnek */
   dictTeeth?: number[]
   dictTypes?: string[]
+  /** v2.12c 7. pont: a kézzel felvett tételek (csomagjuk azonnal levonandó, diktált kezelésnél is), a tételtörlés után ⚠ anyagsorok */
+  manualAdded?: string[]
+  rmWarn?: string[]
+  /** v2.12c 11. pont: a kétértelmű (lehet parodontális mérés) mondatok – egy koppintásos megerősítésig */
+  perioAsk?: string[]
 }
 
 /** v2.10 3. pont 8.: egy összefoglaló-AI hívás a Fejlesztői részletekhez */
@@ -201,6 +208,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     macroHits.value = []; macroConflicts.value = []; interpApplied.value = []; ambHits.value = []
     statusParsed.value = { teeth: {}, unparsed: [], offDentition: [] }
     sumUndo.value = null
+    dictRest.value = null; lastRemoved.value = null; lastRoute.value = null
   }
   /** kezelés indítása az időpontból: a páciens és az előjegyzett tételek átkerülnek (összevont időpontnál mindkét kezelés tételei) */
   function startFromAppointment(apptId: string) {
@@ -406,6 +414,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
     ambHits.value = hits0
     let ptext = mres.text
     hits0.forEach(h => { ptext = applyAmbText(ptext, h, effectiveChoice(h, x.ambAns || {}, d.s.ambChoices || {})) })
+    // v2.12c 11. pont 3.: a státusz-mondat („18 és 28 hiányzik, 16 korona, a többi ép”, „13-tól 23-ig ép”) nem jelöl ki kezelést, anyagot sem von le –
+    // a fogállapot-változások közé kerül, vázlatként; a kezelés és a lelet egy mondatban („37 szuvas, tömés”) mindkettőként rögzül
+    const sp = splitStatus(ptext, routeCtx())
+    ptext = sp.treat
+    const stS = statusOfSentences(sp.status, db.value.settings.statusDict, dentition.value)
+    dictRest.value = stS.rest
     parsed.value = analyze(ptext, db.value, { dentition: dentition.value })
     hits0.forEach(h => { if (effectiveChoice(h, x.ambAns || {}, d.s.ambChoices || {}) === 'dec') { const c = h.cands.find(v => v.id === 'dec'); if (c?.qty !== undefined) parsed.value.qty[h.item] = c.qty } })
     Object.entries(corr.qty).forEach(([id, q]) => { if (parsed.value.qty[id] !== undefined || db.value.items.some(i => i.id === id)) parsed.value.qty[id] = q })
@@ -423,6 +437,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // fogállapot-változás a diktálásból (4. pont): csak a kimondott fogakra
     // v2.11 2. pont (b), (e): a leletszó (szuvas, törött, mozgatható, retineált…) kezelés közben is fogállapot; a híd köztes tagja hídtag
     dictStatus.value = treatStatus(ptext, db.value.settings.statusDict, db.value, dentition.value)
+    Object.entries(stS.teeth).forEach(([n, l]) => { dictStatus.value[n] = [...new Set([...(dictStatus.value[n] || []), ...l])] })
     // a csak állapotként említett fog (pl. „16-os hiányzik”) nem kezelt fog
     const doneTeeth = new Set(ip.done.map(d => d.tooth))
     const statusOnly = Object.keys(dictStatus.value).map(Number).filter(n => !doneTeeth.has(n))
@@ -572,16 +587,48 @@ export const useTreatmentStore = defineStore('treatment', () => {
   }
   /** megerősítésre váró tervezett tételek (mentéskori összesítő kérdés, 6. alpont) */
   const pendingPlan = computed(() => unconfirmed(items.value))
+  /* ---------- v2.12c 7. pont: tétel törlése (minden tételen, a tervezetten is) – visszavonható, megerősítő ablak nélkül ---------- */
+  const lastRemoved = ref<{ key: string; label: string; snap: string; log?: string } | null>(null)
+  const SNAP_KEYS = ['planItems', 'planned', 'rmPairs', 'assign', 'itemState', 'notDone', 'manualAdded', 'rmWarn', 'confirmedRows', 'extra', 'teeth', 'types', 'rmTeeth', 'rmTypes', 'dictTeeth', 'dictTypes', 'planNotes'] as const
+  /** a tétel törlése: a tervezett tétel a tervből is törlődik (téves tervezés); a diktált tétel törlése az öntanulás naplójába kerül;
+   * a tétel csomagja kikerül a levonandó anyagok közül, a diktált / kézzel átírt mennyiség nem változik, de a sor ⚠ jelet kap; a díj azonnal frissül */
   function removeItem(key: string) {
-    const x = s.value; if (!x) return
-    const gone = items.value.find(i => i.key === key)
-    if (gone && gone.origin !== 'planned') logCorrection('tetel', `törölt tétel: ${gone.tooth ?? '–'} ${db.value.types.find(t => t.id === gone.typeId)?.name || gone.typeId}`, key)
+    const x = s.value; if (!x) return false
+    const gone = items.value.find(i => i.key === key); if (!gone) return false
+    const snap = JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k => [k, x[k]])))
+    const tn = db.value.types.find(t => t.id === gone.typeId)?.name || gone.typeId
+    // v2.11 6. pont: a diktált tétel törlése az öntanulás naplójába (a tervezett / kézzel felvett nem diktált)
+    const dictatedPair = itemParse.value.done.some(p => p.typeId === gone.typeId && (p.tooth === gone.tooth || p.tooth === null))
+    let log: string | undefined
+    if (gone.origin !== 'planned' && dictatedPair && x.text.trim() && !x.recordId) log = dictStore().addLog({ source: 'auto', kind: 'tetel', raw: x.dict.live || x.text, interpreted: key, final: `törölt tétel: ${gone.tooth ?? '–'} ${tn}`, live: x.dict.live || undefined, recognizer: x.dict.recognizer }).id
+    // anyagok: a diktált / kézzel átírt mennyiségű sor megmarad, ⚠ jellel (újra meg kell erősíteni)
+    const warn = rmWarnIds(db.value.types, gone.typeId, rows.value, x.overrides)
+    if (warn.length) {
+      x.rmWarn = [...new Set([...(x.rmWarn || []), ...warn])]
+      x.confirmedRows = x.confirmedRows.filter(id => !warn.includes(id))
+      warn.forEach(id => { if (x.overrides[id] !== undefined && !x.extra.includes(id)) x.extra.push(id) })
+    }
+    if (gone.origin === 'planned') {
+      x.planItems = x.planItems.filter(p => pairKey(p.tooth, p.typeId) !== key)
+      delete x.itemState[key]; delete x.notDone[key]
+      if (gone.tooth && x.planned && !x.planItems.some(p => p.tooth === gone.tooth)) { x.planned = { teeth: x.planned.teeth.filter(n => n !== gone.tooth), surfaces: Object.fromEntries(Object.entries(x.planned.surfaces).filter(([n]) => Number(n) !== gone.tooth)) } }
+    }
     if (!x.rmPairs.includes(key)) x.rmPairs.push(key)
-    const it = items.value.find(i => i.key === key)
-    if (it?.tooth && x.assign[it.tooth]) x.assign[it.tooth] = x.assign[it.tooth]!.filter(t => t !== it.typeId)
+    if (gone.tooth && x.assign[gone.tooth]) x.assign[gone.tooth] = x.assign[gone.tooth]!.filter(t => t !== gone.typeId)
+    x.manualAdded = (x.manualAdded || []).filter(k => k !== key)
+    lastRemoved.value = { key, label: `${gone.tooth ? gone.tooth + ' ' : ''}${tn.split(',')[0]}`, snap, log }
+    return true
   }
-  /** kezelés közben hozzáadott tétel (a kartonba „hozzáadva” jelöléssel kerül) */
-  function addItem(tooth: number | null, typeId: string) {
+  /** „Visszavonás”: a törlés előtti állapot (a naplóbejegyzés is kikerül) */
+  function undoRemove() {
+    const x = s.value, u = lastRemoved.value; if (!x || !u) return false
+    Object.assign(x, JSON.parse(u.snap))
+    if (u.log) { const d = dictStore(); d.s.log = d.s.log.filter(e => e.id !== u.log); d.s.queue = d.s.queue.filter(e => e.id !== u.log) }
+    lastRemoved.value = null
+    return true
+  }
+  /** kezelés közben hozzáadott tétel (a kartonba „hozzáadva” jelöléssel kerül) – belső (diktálásból / ⚠ választásból) */
+  function addItemRaw(tooth: number | null, typeId: string) {
     const x = s.value; if (!x) return
     // B-054: a kézzel hozzáadott tétel foga és típusa kézi – a diktálás szövegétől függetlenül megmarad
     if (tooth) x.dictTeeth = (x.dictTeeth || []).filter(t => t !== tooth)
@@ -590,6 +637,19 @@ export const useTreatmentStore = defineStore('treatment', () => {
     if (!x.types.includes(typeId)) { x.types.push(typeId); x.rmTypes = x.rmTypes.filter(t => t !== typeId) }
     x.rmPairs = x.rmPairs.filter(k => k !== pairKey(tooth, typeId))
     if (tooth) { x.assign[tooth] = [...new Set([...(x.assign[tooth] || []), typeId])]; x.focusTooth = tooth }
+  }
+  /** v2.12c 7. pont: kézi felvétel (a „+ Hozzáad” űrlapokról) – tudatos döntés: a művelet anyagcsomagja azonnal levonandó, diktált kezelésnél is
+   * (a v2.6 6. pont kivétele); a tervezett tétellel azonos felvétel a tervezettet erősíti meg */
+  function addItem(tooth: number | null, typeId: string) {
+    const x = s.value; if (!x) return
+    addItemRaw(tooth, typeId)
+    const plan = x.planItems.find(p => matchesPlan(p, { tooth, typeId }))
+    const key = plan ? pairKey(plan.tooth, plan.typeId) : pairKey(tooth, typeId)
+    if (plan) { x.itemState[key] = 'done'; delete x.notDone[key] }
+    x.manualAdded = [...new Set([...(x.manualAdded || []), key])]
+    // a csomag anyagai a korábbi törlés ⚠ jelét elveszítik (a csomag ismét szerepel)
+    const mats = db.value.types.find(t => t.id === typeId)?.mats.map(m => m.item) || []
+    x.rmWarn = (x.rmWarn || []).filter(id => !mats.includes(id))
   }
 
   /* ---------- v2.11 4. és 7. pont: kétértelműség – jelöltek, egy koppintásos visszakérdezés ---------- */
@@ -661,15 +721,28 @@ export const useTreatmentStore = defineStore('treatment', () => {
   function setSuggestion(key: string, patch: Partial<SugDraft>) { const x = s.value; if (!x) return; x.sugMeta[key] = { ...(x.sugMeta[key] || {}), ...patch } }
 
   /* ---------- diktált fogállapot-változás (4. pont) ---------- */
-  const statusChanges = computed(() => {
-    const x = s.value; if (!x) return [] as { tooth: number; from: string[]; to: string[]; manual: boolean }[]
+  /** v2.12c 11. pont 3.: a kezelés közben elhangzó „a többi ép” állapota (a többi fogra – vázlatként, a záró összesítőben jóváhagyva) */
+  const dictRest = ref<string[] | null>(null)
+  const routeCtx = () => ({ types: db.value.types, items: db.value.items, statusDict: db.value.settings.statusDict })
+  type StatusChange = { tooth: number; from: string[]; to: string[]; manual: boolean; rest?: boolean; warn?: boolean }
+  const statusChanges = computed<StatusChange[]>(() => {
+    const x = s.value; if (!x) return []
     const prev = patients.latestStatus(x.patientId)?.teeth || {}
     const merged: Record<string, string[]> = {}
     Object.entries(dictStatus.value).forEach(([n, st]) => { if (!x.statusOff.includes(n)) merged[n] = st })
     Object.entries(x.statusManual).forEach(([n, st]) => { merged[n] = st })
-    return Object.entries(merged).map(([n, to]) => ({ tooth: Number(n), from: prev[n] || [], to, manual: n in x.statusManual }))
-      .filter(c => [...c.from].sort().join() !== [...c.to].sort().join()).sort((a, b) => a.tooth - b.tooth)
+    const out: StatusChange[] = Object.entries(merged).map(([n, to]) => ({ tooth: Number(n), from: prev[n] || [], to, manual: n in x.statusManual }))
+    // „a többi”: minden más fog (a kimondott, a kézzel megadott és a ma kezelt fogak kivételével); ellentmondó korábbi státusznál ⚠
+    if (dictRest.value?.length && !x.statusOff.includes('rest')) {
+      const ex = [...Object.keys(dictStatus.value).map(Number), ...Object.keys(x.statusManual).map(Number), ...x.teeth, ...items.value.map(i => i.tooth).filter((n): n is number => !!n)]
+      restTeeth(allTeeth(dentition.value), ex, dictRest.value, prev).filter(r => !x.statusOff.includes(String(r.tooth))).forEach(r => out.push({ ...r, manual: false, rest: true }))
+    }
+    return out.filter(c => [...c.from].sort().join() !== [...c.to].sort().join()).sort((a, b) => a.tooth - b.tooth)
   })
+  /** 11. pont: a fogtérképen jelölt vázlat (a diktálásból felismert fogállapotok) */
+  const statusSketch = computed(() => { const m: Record<string, string[]> = {}; statusChanges.value.forEach(c => { m[c.tooth] = c.to }); return Object.keys(m).length ? m : null })
+  /** a „többi” vázlat elvetése egyben */
+  function dropRest() { const x = s.value; if (x && !x.statusOff.includes('rest')) x.statusOff.push('rest') }
   function setStatusChange(n: number, to: string[] | null) { const x = s.value; if (!x) return; if (to === null) { delete x.statusManual[n]; if (!x.statusOff.includes(String(n))) x.statusOff.push(String(n)) } else { x.statusManual[n] = to; x.statusOff = x.statusOff.filter(k => k !== String(n)) } }
   /** „bal alsó 48-as”: az oldal és a fogszám ellentmond – a mentés előtt meg kell erősíteni */
   const sideConflicts = computed(() => itemParse.value.conflicts.filter(c => !s.value?.confirmedConf.includes(c.key)))
@@ -681,6 +754,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // v2.7d: a várható anyagok a még tervezett tételek csomagjából is (tervezett jelöléssel), a levonás csak az elvégzettekből
     // B-050: az érvénytelen fogszámú, még el nem fogadott tétel csomagja nem kerül a levonandó anyagok közé
     const pm = planMaterials(db.value, items.value.filter(i => !(i.tooth === null && heldLoose.value.has(i.key))))
+    // v2.12c 7. pont: a kézzel felvett tétel csomagja azonnal levonandó (diktált kezelésnél sem javaslat)
+    const fromManual = pkgForItems(db.value, items.value.filter(i => i.state === 'done' && (x.manualAdded || []).includes(i.key)))
     // v2.11 2. pont (d): a diktált anyagváltozat a csomag alapanyagát felülírja („üvegionomer tömés” → kompozit helyett üvegionomer)
     const said = [...(parsed.value.typeMat || []), ...Object.keys(parsed.value.qty)]
     const pkg = applyVariants(pm.all, said, db.value.items).pkg
@@ -705,9 +780,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
       // v2.6 6. pont: diktált kezelésnél a csomagból el nem hangzott anyag csak javaslat – „Hozzáadom” nélkül nem von le
       const planned = st === 'pkg' && pm.plannedOnly.includes(id) && !x.extra.includes(id)
       // v2.7d: az előtöltött (tervezett tételből jövő) anyag nem javaslat – a megerősített tétellel együtt elfogadott
-      const sug = st === 'pkg' && !planned && !(pm.fromPlanDone[id] || 0) && dictated(x) && !(x.pkgOk || []).includes(id) && x.overrides[id] === undefined && !said.includes(id)
+      const sug = st === 'pkg' && !planned && !(pm.fromPlanDone[id] || 0) && !(fromManual[id] || 0) && dictated(x) && !(x.pkgOk || []).includes(id) && x.overrides[id] === undefined && !said.includes(id)
       if (sug && pkgMutedFor(id)) return null
-      return { id, pk, dq, dRel, st, auto, qty, manual: x.overrides[id] !== undefined && x.overrides[id] !== auto, checked: sug ? false : !x.unchecked.includes(id), macro: mm[id]?.macro, sug, planned }
+      const rmWarn = (x.rmWarn || []).includes(id) && !x.confirmedRows.includes(id)
+      return { id, pk, dq, dRel, st, auto, qty, manual: x.overrides[id] !== undefined && x.overrides[id] !== auto, checked: sug ? false : !x.unchecked.includes(id), macro: mm[id]?.macro, sug, planned, ...(rmWarn ? { rmWarn } : {}) }
     }).filter((r): r is MatRow => !!r)
   })
   /** v2.6 6. pont: diktált (és nem utólag szerkesztett) kezelés */
@@ -730,13 +806,15 @@ export const useTreatmentStore = defineStore('treatment', () => {
       d.s.pkgStats[k] = st
     })
   }
-  const rowsReview = computed(() => s.value?.recordId ? 0 : rows.value.filter(r => r.checked && (r.st === 'diff' || r.st === 'dict') && !s.value?.confirmedRows.includes(r.id)).length)
+  const rowsReview = computed(() => s.value?.recordId ? 0 : rows.value.filter(r => r.checked && (r.st === 'diff' || r.st === 'dict' || r.rmWarn) && !s.value?.confirmedRows.includes(r.id)).length)
   const toReview = computed(() => rowsReview.value + pendingFlags.value.length + pendingToothQs.value.length)
 
   /** v2.6 4. pont 3.: a kiszűrt (nem rendeléshez kapcsolódó) szakaszok nem kerülnek mentésre, piszkozatba sem */
   function keptText(x: Session): string {
     let t = x.text
     ;(pipe.value.raw === x.text ? pipe.value.contentRemoved : []).forEach(r => { t = t.replace(r, ' ') })
+    // v2.12c 11. pont: a megválaszolatlan (lehet parodontális) mondat sem vész el – a diktált szövegben marad
+    if (x.perioAsk?.length) t = (t.trim() ? t.trim().replace(/([^.!?])$/, '$1.') + ' ' : '') + x.perioAsk.join(' ')
     return t.replace(/[ \t]{2,}/g, ' ').trim()
   }
   /* ---------- v2.6 8. pont: kötött szerkezetű kezelési összefoglaló a jóváhagyott tételekből ---------- */
@@ -798,6 +876,41 @@ export const useTreatmentStore = defineStore('treatment', () => {
     setText((x.text.trim() ? x.text.trim().replace(/([^.!?])$/, '$1.') + ' ' : '') + add, 0)
   }
   /** v2.12b 2. pont: a folyamatban lévő parodontális felvétel összefoglaló-sora (ugyanannál a páciensnél) */
+  /** v2.12c 11. pont: „a többi ép” egy sorban (nem fogonként) */
+  const restLine = (): string[] => { const r = statusChanges.value.filter(c => c.rest); return r.length ? [`A többi fog (${r.length}): ${r[0]!.to.map(statusName).join(', ')}${r.some(c => c.warn) ? ` – ellentmond a korábbi státusznak: ${r.filter(c => c.warn).map(c => c.tooth).join(', ')}` : ''}.`] : [] }
+  /** v2.12c 11. pont 4.: a parodontális felvétel mért fogai (a záró összesítő sorához) */
+  const perioCount = () => { const pe = usePerioStore(); return pe.patientId === s.value?.patientId && pe.hasData ? { teeth: Object.values(pe.state.teeth).filter(t => t.pd.some(v => v !== null)).length } : undefined }
+  /* ---------- v2.12c 11. pont: egy diktálás, három fajta tartalom – mondatonként kezelés / státusz / parodontális mérés, kattintás nélkül ---------- */
+  const lastRoute = ref<RouteResult | null>(null)
+  /** a diktálás végén: a most elhangzott rész (tail) szétosztása; fromPerio: a felvétel a parodontális módban indult.
+   * A parodontális rész a parodontális felvételbe, a kezelési rész a diktált szövegbe, a kétértelmű mondat kérdésként (egy koppintás). */
+  function routeTail(tail: string, fromPerio: boolean): RouteResult | null {
+    const x = s.value; if (!x || !tail.trim() || x.mode !== 'treat') return null
+    const pe = usePerioStore()
+    const r = routeDictation(tail, routeCtx(), { perio: fromPerio, perioOn: perioOn(db.value) })
+    // csak kezelési (és státusz) tartalom: a szöveg változatlan marad
+    if (!fromPerio && r.segs.every(g => g.to === 'treat')) { lastRoute.value = r; return r }
+    const t = tail.trim()
+    const cut = (cur: string) => { const pos = cur.lastIndexOf(t); return pos >= 0 ? (cur.slice(0, pos) + cur.slice(pos + t.length)).replace(/\s+$/, '') : cur }
+    const join = (a: string, b: string) => (a.trim() ? a.trim().replace(/([^.!?])$/, '$1.') + ' ' : '') + b
+    if (fromPerio) pe.setText(cut(pe.text)); else x.text = cut(x.text)
+    if (r.perio) { if (pe.patientId !== x.patientId || !pe.active) pe.start(x.patientId); pe.append(r.perio) }
+    if (r.treat) x.text = join(x.text, r.treat)
+    if (r.ask.length) x.perioAsk = [...(x.perioAsk || []), ...r.ask]
+    if (r.endPerio) { if (!pe.active || pe.patientId !== x.patientId) pe.start(x.patientId) } else if (pe.active && pe.patientId === x.patientId) pe.hide()
+    lastRoute.value = r
+    setText(x.text, 0)
+    return r
+  }
+  /** a kétértelmű mondat: „Paro” → a parodontális felvételbe (a mód megnyílik), „Kezelés” → a diktált szövegbe */
+  function answerPerioAsk(i: number, perio: boolean) {
+    const x = s.value; const q = x?.perioAsk?.[i]; if (!x || q === undefined) return
+    x.perioAsk = x.perioAsk!.filter((_, k) => k !== i)
+    const pe = usePerioStore()
+    if (perio) { if (pe.patientId !== x.patientId || !pe.active) pe.start(x.patientId); pe.append(q) }
+    else setText((x.text.trim() ? x.text.trim().replace(/([^.!?])$/, '$1.') + ' ' : '') + q, 0)
+    dictStore().addLog({ source: 'auto', kind: 'paro-kerdes', pattern: 'paro?', outcome: perio ? 'paro' : 'kezeles', raw: q, interpreted: '', final: `„${q}” → ${perio ? 'parodontális mérés' : 'kezelési diktálás'}`, recognizer: x.dict.recognizer })
+  }
   const perioFindings = (): string[] => { const pe = usePerioStore(); return pe.patientId === s.value?.patientId && pe.line ? [pe.line] : [] }
   const summaryLines = computed<SummaryLine[]>(() => {
     const x = s.value; if (!x) return []
@@ -814,7 +927,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
       // v2.11c 12. pont 1.: korábbi kezelés ugyanazon a fogon (Beállításokban kikapcsolható)
       history: p.history ? historyLines(db.value.records, doneTeeth, { patientId: x.patientId, before: x.date, exclude: x.recordId, typeName: id => db.value.types.find(t => t.id === id)?.name || id }) : [],
       // v2.12b 2. pont 5.: a parodontális státusz rövid sora (a részletes adat a kartonon); az egymondatos lelet („36: tasakmélység 5 mm, vérzés”)
-      findings: [...statusChanges.value.map(c => `${c.tooth}: ${c.to.map(statusName).join(', ') || 'állapot törölve'}.`), ...perioMentions(x.text).map(mentionLine), ...perioFindings()],
+      findings: [...statusChanges.value.filter(c => !c.rest).map(c => `${c.tooth}: ${c.to.map(statusName).join(', ') || 'állapot törölve'}.`), ...restLine(), ...perioMentions(x.text).map(mentionLine), ...perioFindings()],
       done: doneL.map((i, k) => withShade(`${i.tooth ? i.tooth + '-es fog – ' : ''}${tn(i.typeId)}${i.surfaces.length ? ' (' + i.surfaces.join('') + ')' : ''}.`, shades[k])),
       mats: rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { name: it?.name || r.id, qty: r.qty, unit: it?.unit || '' } }),
       // a szabad közlésként kezelt tanács a jelölt sorba kerül (nem kétszer)
@@ -1031,7 +1144,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
           const n = Number(choice), unassigned = itemParse.value.done.filter(p => p.tooth === null && isBound(p.typeId)).map(p => p.typeId)
           const types = f.data?.typeId ? [f.data.typeId as string] : unassigned.length ? unassigned : x.planItems.filter(p => p.tooth === n).map(p => p.typeId)
           if (f.key.startsWith('pre:mat')) break
-          types.forEach(t => addItem(n, t))
+          types.forEach(t => addItemRaw(n, t))
           if (!types.length && !x.teeth.includes(n)) toggleTooth(n)
         }
         break
@@ -1052,7 +1165,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
         if (choice === 'ai') {
           if (f.data?.item) { if (f.data.add) addMaterial(f.data.item as string, false); x.overrides[f.data.item as string] = Number(f.data.qty); confirmRow(f.data.item as string); learnQty(f.data.item as string, Number(f.data.qty), f.data.add ? 'anyag' : 'mennyiség') }
           else if (f.data?.add) {
-            addItem((f.data.tooth as number | null), f.data.typeId as string)
+            addItemRaw((f.data.tooth as number | null), f.data.typeId as string)
             // v2.5 4. pont: a ⚠ sorban választott művelet szabály lesz, ha a mondatrész a fogat is megnevezi
             const tooth = f.data.tooth as number | null, typeId = f.data.typeId as string, phrase = tooth ? clauseWithTooth(pipe.value.text, tooth) : null
             if (phrase) learnInterp({ phrase, cat: 'művelet', tooth, typeId, from: phrase, to: `${tooth}-es fog – ${db.value.types.find(t => t.id === typeId)?.name || typeId}` })
@@ -1238,6 +1351,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
       date: x.date,
       infoChannels: infoChannels(pat),
       editing: !!x.recordId,
+      // v2.12c 11. pont 4.: a felismert státusz és parodontális adat egy-egy sorként
+      status: { teeth: statusChanges.value.length, warn: statusChanges.value.filter(c => c.warn).length },
+      perio: perioCount(),
     })
     const rec = { patientId: x.patientId, doctorId: x.doctorId, date: x.date, typeIds, teeth, surfaces: surf }
     const previewFor = (p: ClosingPick) => (x.recordId ? '' : layFor(rec, next.filter(n => !n.kept && n.date && p.book[n.key]).map(n => ({ date: n.date, time: n.time }))).lay)
@@ -1321,7 +1437,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
       db.value.records.push(full)
       const saved = db.value.records[db.value.records.length - 1]!
       // v2.12b 2. pont: a parodontális státusz a kezeléssel együtt a kartonra kerül (részletes adat, diagram)
-      const pe = usePerioStore(); if (pe.patientId === x.patientId && pe.hasData) pe.commit({ recordId: recId, doctorId: x.doctorId, date: x.date })
+      const pe = usePerioStore(); if (pe.patientId === x.patientId && pe.hasData && pick?.perio !== false) pe.commit({ recordId: recId, doctorId: x.doctorId, date: x.date })
       const ch = infoChannels(patient.value)
       if (pick?.info && ch.length && saved.patientInfo) {
         // v2.12 1. pont: a záró összesítőben bepipált tájékoztató – az orvos a lezárással jóváhagyja, kiküldés (demó: szimulált, valós SMS / e-mail nincs)
@@ -1371,7 +1487,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     if (infoSent.length && closeAppts.length) db.value.informs.push({ id: uid(), patientId: x.patientId, appointmentIds: [...new Set(closeAppts)], at: new Date().toISOString(), kind: 'sent', channel: infoSent.join(' + '), text: infoText })
     sugs.completeFor(x.patientId, x.appointmentId, done.map(i => ({ tooth: i.tooth, typeId: i.typeId })))
     // diktált fogállapot-változás: rögzítés a státuszba, a kezelés napjával (4. pont)
-    const chg = statusChanges.value
+    // v2.12c 11. pont 4.: a záró összesítőben kivett „Státusz” sor nem kerül a kartonra
+    const chg = pick?.status === false ? [] : statusChanges.value
     if (chg.length) { const m: Record<string, string[]> = {}; chg.forEach(c => { m[c.tooth] = c.to }); patients.addStatus(x.patientId, m, 'Diktálásból rögzítve', 'dictation') }
     dropDraft(x.patientId, x.appointmentId)
     // v2.4 6. pont: a tanult szabályok használata (mérhetőség); v2.4 15. pont: rövidítések használata, frissítési javaslat, ajánlás
@@ -1479,7 +1596,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
   return {
     s, parsed, statusParsed, patient, dentition, active,
     startFromAppointment, startFromSuggestion, startNew, editRecord, setText, applyParse, toggleTooth, focus, toggleType,
-    items, doneItems, itemTotal, setItemState, removeItem, addItem, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
+    items, doneItems, itemTotal, setItemState, removeItem, addItem, undoRemove, lastRemoved, routeTail, answerPerioAsk, lastRoute, statusSketch, dropRest, dictRest, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
     ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, answerLoose, sugSlot, isNextStep,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
     pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, reqMissing, reqLine, dismissReq, fillReq, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,

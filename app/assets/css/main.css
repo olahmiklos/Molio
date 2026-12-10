@@ -494,6 +494,11 @@ ul.sum { margin: 0; padding-left: 20px; line-height: 1.75 }
 .btn.add .plus { font-size: 20px; font-weight: 800; line-height: 1; margin-right: 6px }
 .add-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px }
 .add-row > .add-end { margin-left: auto }
+/* v2.12c 7. pont: a törlés (🗑) minden tételen – érintéssel is jól kezelhető; 11. pont: a rögzítés fajtájának kis jelvénye, a parodontális kérdés */
+.btn.del { min-width: 36px; font-size: 15px; padding: 4px 8px }
+.rec-badge { align-self: center; font-size: 12px; white-space: nowrap; margin-right: 6px }
+.paro-ask { gap: 8px; margin: 6px 0 0 }
+@media (max-width: 700px) { .btn.del { min-width: 44px; min-height: 40px } .paro-ask .btn { min-height: 40px } }
 /* Main-nézet ✕ jelvény (a teszt ágon, előnézetben) */
 .mp-badge { margin-left: 10px; border: 2px solid var(--pink); background: #fff; color: var(--pink); font-weight: 800; font-size: 12.5px; border-radius: 999px; padding: 5px 12px; cursor: pointer; white-space: nowrap }
 .mp-badge:hover { background: var(--pink); color: #fff }

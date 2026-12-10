@@ -24,7 +24,7 @@ function close() { const p = closingPick(props.rows, checked); ui.close(); props
         <label class="cl-lab">
           <input type="checkbox" class="cl-chk" :checked="r.locked || (!r.kept && checked[r.id])" :disabled="r.locked || r.kept || (r.kind === 'stock' && r.text === '–')" @change="toggle(r)">
           <span class="cl-ico" aria-hidden="true">{{ r.icon }}</span>
-          <span class="cl-txt">{{ r.text }}<span v-if="r.held" class="cl-held" data-test="zaro-jelzett" title="jelzett mennyiség – elfogadásig nem vonódik le"> · ⚠ {{ r.held }}</span></span>
+          <span class="cl-txt">{{ r.text }}<span v-if="r.held" class="cl-held" data-test="zaro-jelzett" title="jelzett mennyiség – elfogadásig nem vonódik le"> · ⚠ {{ r.held }}</span><span v-if="r.warn" class="cl-held" data-test="zaro-statusz-jelzes" title="a korábbi státusszal ellentmondó fog – ellenőrizd"> · ⚠ {{ r.warn }}</span></span>
         </label>
         <button v-if="r.kind === 'info' && preview" class="btn sm" type="button" data-test="zaro-elonezet" @click="showPrev = !showPrev">{{ showPrev ? 'Elrejtés' : 'Előnézet' }}</button>
       </li>

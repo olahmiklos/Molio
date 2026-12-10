@@ -17,7 +17,8 @@ import { anesthFacts, detailFacts, doneShades, dropAnesthDone, diagLine, withSha
 import { freeLine, freeSection, stmtId } from './v210'
 import { summarySkeleton, type SummaryLine } from './v26'
 // v2.12b (gyűjtő v2.12 2. pont): parodontális státusz – az egymondatos lelet (LF-021) és a parodontális diktálás (LF-038–041)
-import { hasPerioCommand, mentionFacts, mentionLine, perioFacts, perioLine, perioMentions, perioRun } from './perio'
+import { mentionFacts, mentionLine, perioFacts, perioLine, perioMentions, perioRun } from './perio'
+import { routeDictation, splitStatus, statusOfSentences } from './v212c'
 import { corrections, correctedLine, dedupeStmts, dedupeTexts, statusNameOf, sumCoverage, sumVerdict, type SumCounts, type SumExpect, type SumVerdict } from './v211c'
 
 /** a lefedettség értékelésének kategóriái (a labor fogászati adat-kategóriáinál bővebb: elvégzett ↔ javasolt, diagnózis, összefoglaló / jegyzet) */
@@ -79,6 +80,11 @@ export const LF_ROWS: LfRow[] = [
   R('LF-039', 'Parodontológia', 'Parodontális státusz. Tizenhat: három kettő három, négy három három. Három kettő kettő, kettő kettő három.', '16: 3-2-3 / 4-3-3; 15: 3-2-2 / 2-2-3 (magától a következő fogra lép)', 'parodontális státusz', '✗', 'nincs parodontális mód', 'v2.12b (2. pont)', { fogszám: ['15', '16'], állapot: ['15:tasak-b-3-2-2', '15:tasak-l-2-2-3', '16:tasak-b-3-2-3', '16:tasak-l-4-3-3'] }),
   R('LF-040', 'Parodontológia', 'Parodontális státusz. Harmincegy: kettő kettő három, mozgathatóság kettő.', '31 bukkális: 2-2-3 mm; mozgathatóság 2', 'parodontális státusz', '✗', 'nincs parodontális mód', 'v2.12b (2. pont)', { fogszám: ['31'], állapot: ['31:tasak-b-2-2-3', '31:mozgathatosag-2'] }),
   R('LF-041', 'Parodontológia', 'Parodontális státusz. Negyvenhat bukkális: öt négy öt. Vissza. Öt négy négy.', '46 bukkális: 5-4-4 mm (a „vissza” utáni érték érvényes)', 'parodontális státusz', '✗', 'nincs parodontális mód', 'v2.12b (2. pont)', { fogszám: ['46'], állapot: ['46:tasak-b-5-4-4'] }),
+  // v2.12c (gyűjtő v2.12 11. pont 8.): státusz-mondat kezelési diktálás közben; parodontális státusz szóbeli jelzéssel be és ki; vegyes diktálás – „jelenlegi eredmény” = a v2.12c (1/2) (9d996f1) állapota
+  R('LF-042', 'Státusz kezelés közben', 'Fog harminchat, kompozit tömés. Tizennyolc és huszonnyolc hiányzik, tizenhat korona.', '36: tömés; állapot: 18, 28 hiányzik, 16 korona (16-on nincs kezelés)', 'kezelési tétel + fogállapot (vázlat)', 'téves', '16: korona kezelési tételként is rögzül', 'v2.12c (11. pont)', { fogszám: ['16', '18', '28', '36'], elvégzett: ['36:tomes'], állapot: ['16:korona', '18:hianyzik', '28:hianyzik'] }),
+  R('LF-043', 'Státusz kezelés közben', 'Tizenháromtól huszonháromig ép.', 'állapot: 13–23 ép (vázlat)', 'fogállapot (vázlat)', '✓', 'a szimulátorban ✓; a Kezelés képernyőn a tartalmi szűrő eldobta', 'v2.12c (11. pont)', { fogszám: ['11', '12', '13', '21', '22', '23'], állapot: ['11:ep', '12:ep', '13:ep', '21:ep', '22:ep', '23:ep'] }),
+  R('LF-044', 'Parodontológia (szóbeli jelzés)', 'Most a paro. Tizenhat bukkális: három kettő három. Paro kész. Fog harminchat, okkluzális tömés.', '16 bukkális: 3-2-3 mm; vissza a kezeléshez: 36 O tömés', 'parodontális státusz + kezelési tétel', 'részben', 'a „most a paro” nem vált át, a mérés nem kerül a diagramra', 'v2.12c (11. pont)', { fogszám: ['16', '36'], felszín: ['36O'], elvégzett: ['36:tomes'], állapot: ['16:tasak-b-3-2-3'] }),
+  R('LF-045', 'Vegyes diktálás', 'Harminchét szuvas, tömés. Tizennyolc hiányzik. Tasakmérés. Negyvenhat bukkális: négy három négy. Vissza a kezeléshez. Kérek két tampont.', '37: szuvas, tömés; 18: hiányzik; 46 bukkális: 4-3-4 mm; tampon 2', 'kezelési tétel + fogállapot + parodontális státusz + anyag', 'részben', 'a „tasakmérés” nem vált át, a mérés nem kerül a diagramra', 'v2.12c (11. pont)', { fogszám: ['18', '37', '46'], elvégzett: ['37:tomes'], állapot: ['37:szuvas', '18:hianyzik', '46:tasak-b-4-3-4'], anyag: ['tamp'], mennyiség: ['tamp=2'] }),
 ]
 /** v2.11c 14. pont: az elvárt összefoglaló-sor soronként (szakasz, tartalom, kulcsadatok – a Drive-lista „Elvárt összefoglaló-sor” oszlopa) */
 const E = 'Elvégzett kezelés', L = 'Lelet / státusz', D = 'Diagnózis', T = 'Tanács a páciensnek', P = 'Terv / következő teendő', M = 'Megjegyzés'
@@ -125,6 +131,10 @@ export const LF_SUM: Record<string, SumExpect> = {
   'LF-039': S(L, 'Parodontális státusz felvéve; legalább 4 mm-es tasak: 16', ['parodontalis statusz', 'tasak: 16']),
   'LF-040': S(L, 'Parodontális státusz felvéve; mozgathatóság: 31 (2)', ['parodontalis statusz', 'mozgathatosag: 31']),
   'LF-041': S(L, 'Parodontális státusz felvéve; legalább 4 mm-es tasak: 46', ['parodontalis statusz', 'tasak: 46']),
+  'LF-042': S(L, '18, 28: hiányzik; 16: korona', ['18', 'hianyzik', '16', 'korona']),
+  'LF-043': S(L, '13: ép … 23: ép', ['13', '23', 'ep']),
+  'LF-044': S(L, 'Parodontális státusz felvéve (16)', ['parodontalis statusz']),
+  'LF-045': S(L, 'Parodontális státusz felvéve; legalább 4 mm-es tasak: 46', ['parodontalis statusz', 'tasak: 46']),
 }
 LF_ROWS.forEach(r => { r.sum = LF_SUM[r.id] })
 export const LF_TAG = 'lefedettség'
@@ -179,13 +189,28 @@ export function mergeLf(cur: SetItem[], add: SetItem[]): { list: SetItem[]; adde
 /* ---------- a kinyert adatok a lefedettség kategóriáiban ---------- */
 export interface LfCtx { items: Item[]; types: TreatmentType[]; vocab?: Vocab; statusDict: StatusDef[] }
 const pairKey = rangePairKey
+/** v2.12c 11. pont: egy diktálás, három fajta tartalom – a kezelési rész és a parodontális rész szétosztva (a kétértelmű mondat a kezelési részben marad) */
+function lfRoute(text: string, c: LfCtx) {
+  const r = routeDictation(text, { types: c.types, items: c.items, statusDict: c.statusDict }, {})
+  return { treat: [r.treat, ...r.ask].filter(Boolean).join(' '), perio: r.perio }
+}
 export function lfFacts(text: string, c: LfCtx): LfFacts {
   // v2.12b 2. pont: a „parodontális státusz” parancs után parodontális diktálás következik (nem kezelési tétel)
-  if (hasPerioCommand(text)) return perioFacts(perioRun(text).teeth)
+  // v2.12c 11. pont: a parodontális mérés szóbeli jelzéssel (be és ki) vagy magától; a kezelési és a státusz-mondat a maga helyére
+  const rt = lfRoute(text, c)
+  if (!rt.perio) return lfFactsTreat(text, c)
+  const pf = perioFacts(perioRun(rt.perio).teeth)
+  if (!rt.treat.trim()) return pf
+  const f = lfFactsTreat(rt.treat, c)
+  return { ...f, fogszám: [...new Set([...(f.fogszám || []), ...pf.fogszám])], állapot: [...(f.állapot || []), ...pf.állapot] }
+}
+function lfFactsTreat(text: string, c: LfCtx): LfFacts {
   const st = { items: c.items, types: c.types }
   // v2.11c 13. pont: a későbbi pontosítás érvényes (ugyanaz a lépés, mint a kezelés feldolgozásában)
   const corr = corrections(preprocess(text, { vocab: c.vocab, contentFilter: false }).text, sentFacts(c))
-  const t = corr.text
+  // v2.12c 11. pont 3.: a státusz-mondat nem jelöl ki kezelést (a kezelési tételek a többi mondatból)
+  const sp = splitStatus(corr.text, { types: c.types, items: c.items, statusDict: c.statusDict })
+  const t = sp.treat
   const r = analyze(t, st)
   Object.assign(r.qty, corr.qty)
   const ip = analyzeItems(t, st)
@@ -194,6 +219,9 @@ export function lfFacts(text: string, c: LfCtx): LfFacts {
   ip.done = ip.done.map(p => ({ ...p, tooth: p.tooth ? sub(p.tooth) : p.tooth }))
   // v2.11 2. pont (b): a kezelési diktálás fogállapotai (leletszó a mondat előző fogára, a híd köztes tagja)
   const stat = treatStatus(t, c.statusDict, st)
+  Object.entries(statusOfSentences(sp.status, c.statusDict).teeth).forEach(([n, l]) => { stat[n] = [...new Set([...(stat[n] || []), ...l])] })
+  // a státusz-mondat fogai is elhangzott fogszámok
+  Object.keys(stat).forEach(n => { if (!r.teeth.includes(Number(n))) r.teeth.push(Number(n)) })
   const hasFacts = (s: string) => {
     const u = preprocess(s, { vocab: c.vocab, contentFilter: false }).text
     const a = analyze(u, st)
@@ -223,14 +251,21 @@ const sentFacts = (c: LfCtx) => (s: string) => { const a = analyze(preprocess(s,
 
 /* ---------- v2.11c 14. pont: az összefoglaló a kezelés összefoglalójával azonos lánccal (AI nélkül, a szöveges szimulátorhoz) ---------- */
 export function lfSummary(text: string, c: LfCtx): SummaryLine[] {
-  if (hasPerioCommand(text)) return [{ id: 'perio', section: 'Lelet / státusz', text: perioLine(perioRun(text).teeth), ai: false }]
+  const rt = lfRoute(text, c)
+  if (!rt.perio) return lfSummaryTreat(text, c)
+  const pl: SummaryLine = { id: 'perio', section: 'Lelet / státusz', text: perioLine(perioRun(rt.perio).teeth), ai: false }
+  return rt.treat.trim() ? [...lfSummaryTreat(rt.treat, c), pl] : [pl]
+}
+function lfSummaryTreat(text: string, c: LfCtx): SummaryLine[] {
   const st = { items: c.items, types: c.types }
   const facts = sentFacts(c)
   const corr = corrections(preprocess(text, { vocab: c.vocab, contentFilter: false }).text, facts)
   const sub = (n: number) => corr.toothSub[n] ?? n
-  const r = analyze(corr.text, st); Object.assign(r.qty, corr.qty)
-  const ip = analyzeItems(corr.text, st)
-  const stat = treatStatus(corr.text, c.statusDict, st)
+  const sp = splitStatus(corr.text, { types: c.types, items: c.items, statusDict: c.statusDict })
+  const r = analyze(sp.treat, st); Object.assign(r.qty, corr.qty)
+  const ip = analyzeItems(sp.treat, st)
+  const stat = treatStatus(sp.treat, c.statusDict, st)
+  Object.entries(statusOfSentences(sp.status, c.statusDict).teeth).forEach(([n, l]) => { stat[n] = [...new Set([...(stat[n] || []), ...l])] })
   const cf = contentFilter(text)
   const kept = corrections(cf.kept.join(' '), facts)
   const teethOf = (s: string) => [...new Set(analyze(preprocess(s, { vocab: c.vocab, contentFilter: false }).text, st).teeth.map(n => kept.toothSub[n] ?? n))]

@@ -210,13 +210,16 @@ const hasKw = (n: string, kws: string[]) => kws.some(k => k.includes(' ') ? n.in
  * v2.10 3. pont: a kezeléshez kapcsolódó szabad közlés is marad (gyógyszer / gyógyszer-javaslat – tanácsként is –, lefolyás és a páciens állapota, fogszín,
  * egyéb kezelési megjegyzés); a kétes mondat Megjegyzés-jelöltként marad; a rendeléstől egyértelműen független beszéd továbbra is kiesik.
  */
+const STATUS_SENT = /(tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan)(egy|ket|harom|negy|ot|hat|het|nyolc)[a-z]*(tol|tal|tul|ig)\b/
+const REST_W = /\b(tobbi|maradek)/, STATE_W = /\b(ep|epek|epp|hianyz|szuvas|tomott|koron|gyokerkezelt|implant)/
 export function contentFilter(text: string, extra?: (w: string) => boolean): FilterResult {
   const parts = String(text || '').split(/(?<=[.!?;])\s+|\n+/).map(s => s.trim()).filter(Boolean)
   const kept: string[] = [], removed: string[] = [], complaints: string[] = [], advice: string[] = [], free: string[] = [], doubtful: string[] = []
   parts.forEach(p => {
     const n = norm(p)
     // óvatos szűrés: a számot tartalmazó szakasz is marad (lehet mennyiség, pl. „Még kettőt kérek.”); a hibás eldobás súlyosabb, mint a felesleges megtartás
-    const d = dentalScore(p, extra).hits > 0 || canonTokens(n).some(k => /^\d+(\.\d+)?$/.test(k))
+    // v2.12c (11. pont): a kezelés közben elhangzó státusz-mondat („tizenháromtól huszonháromig ép”, „a többi ép”) is marad
+    const d = dentalScore(p, extra).hits > 0 || canonTokens(n).some(k => /^\d+(\.\d+)?$/.test(k)) || STATUS_SENT.test(n) || (REST_W.test(n) && STATE_W.test(n))
     const fk = freeKind(p)
     // a gyógyszer-javaslat szabályalapon is tanács (a „tömést javasoltam” jellegű kezelési javaslat nem: abban fogászati adat van, gyógyszernév nincs)
     const isMed = fk === 'med' && (!dentalScore(p, extra).hits || medNamed(n))
