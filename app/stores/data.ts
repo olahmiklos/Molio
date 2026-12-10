@@ -13,6 +13,7 @@ import { ensureV211 } from '~/utils/v211'
 import { ensureV211b } from '~/utils/v211b'
 import { ensureV211c } from '~/utils/v211c'
 import { ensureV212b } from '~/utils/v212b'
+import { ensureV213, markDueReminders } from '~/utils/v213b'
 
 export const useDataStore = defineStore('data', () => {
   const db = ref<DB>(null as unknown as DB)
@@ -39,6 +40,9 @@ export const useDataStore = defineStore('data', () => {
     ensureV211c(loaded)
     // v2.12b 2. pont: parodontális státuszok (demó: kitalált adatok) és a mód beállítása
     ensureV212b(loaded)
+    // v2.13 10. pont: értesítési kapcsolók (egyszeri migráció), emlékeztető-sablon; az esedékes emlékeztetők „kiküldve” jelölése (demó – valódi küldés nincs)
+    ensureV213(loaded)
+    markDueReminders(loaded)
     setSynonyms(loaded.settings.synonyms)
     db.value = loaded
     ready.value = true
@@ -55,7 +59,8 @@ export const useDataStore = defineStore('data', () => {
     const repo = useRepository()
     stopWatch?.()
     await repo.reset()
-    const fresh = ensureV212b(ensureV25(ensureV24(seed())))
+    const fresh = ensureV213(ensureV212b(ensureV25(ensureV24(seed()))))
+    markDueReminders(fresh)
     await repo.save(fresh)
     db.value = fresh
     setSynonyms(fresh.settings.synonyms)

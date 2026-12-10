@@ -1,6 +1,7 @@
 // PDF ügyfélkarton (spec 2.2.4): a lapok vászonra rajzolva, saját PDF-íróval, külső könyvtár nélkül,
 // így szerver nélkül is letölthető, és az ékezetes betűk helyesek.
 // A belső megjegyzés nem kerül a PDF-re, az egészségügyi figyelmeztetés kiemelve rákerül.
+import { AI_FOOTER, AI_PDF_META, markSentences } from './v213c'
 import { fmtBirth, fmtDate, fmtLong, norm } from './dates'
 import type { DB } from './types'
 import { doctorName, typeNames } from './logic'
@@ -85,6 +86,11 @@ export function pdfPages(db: DB, pid: string, date: string, imgs: Record<string,
     y += 8; text('Leírás', `bold 21px ${F}`, '#0f172a', 32, 16)
     text(r.text || '–', `22px ${F}`, '#0f172a', 32, 16)
     // v2.11c 10. pont 5.: a kezelési összefoglaló a PDF-ben is a szakmai rendben (Panasz → … → Megjegyzés)
+    // v2.13 9. és 2. pont: a jóváhagyott szakmai összefoglaló; AI-szövegnél a jelölő sor („AI segítségével készült, orvos által jóváhagyva.”)
+    if (r.summary?.pro?.text) {
+      y += 8; text('Szakmai összefoglaló', `bold 21px ${F}`, '#0f172a', 32, 16); text(r.summary.pro.text, `21px ${F}`, '#334155', 30, 16)
+      if (r.summary.pro.ai && markSentences(r.summary.pro.text, r.summary.pro.ai).some(x => x.ai)) text(AI_FOOTER, `italic 18px ${F}`, '#64748b', 28, 16)
+    }
     if (r.summary?.text) { y += 8; text('Kezelési összefoglaló', `bold 21px ${F}`, '#0f172a', 32, 16); r.summary.text.split('\n').forEach(l => text(l, `21px ${F}`, '#334155', 30, 16)) }
     y += 8; text('Felhasznált anyagok', `bold 21px ${F}`, '#0f172a', 34, 16)
     if (r.materials.length) {
@@ -126,12 +132,17 @@ export function pdfPages(db: DB, pid: string, date: string, imgs: Record<string,
 }
 
 function b64ToBytes(b64: string) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u }
-export function buildPdf(canvases: HTMLCanvasElement[]) {
+/** v2.13 2. pont: a PDF géppel olvasható jelölése (Info szótár), ha a dokumentum AI-segítséggel készült szöveget tartalmaz */
+export function pdfInfo(o: { title: string; ai: boolean }): string {
+  const esc = (t: string) => t.replace(/[\\()]/g, c => '\\' + c).replace(/[^\x20-\x7e]/g, '?')
+  return `<< /Title (${esc(o.title)}) /Producer (Molio demo)${o.ai ? ` /Subject (${AI_PDF_META}) /Keywords (${AI_PDF_META})` : ''} >>`
+}
+export function buildPdf(canvases: HTMLCanvasElement[], info?: { title: string; ai: boolean }) {
   const enc = (s: string) => new TextEncoder().encode(s)
   const parts: Uint8Array[] = [], offs: number[] = []; let len = 0
   const push = (b: Uint8Array) => { parts.push(b); len += b.length }
   push(enc('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'))
-  const n = canvases.length, nObj = 2 + n * 3
+  const n = canvases.length, nObj = 2 + n * 3 + (info ? 1 : 0)
   const obj = (id: number, body: Uint8Array[]) => { offs[id] = len; push(enc(`${id} 0 obj\n`)); body.forEach(push); push(enc('\nendobj\n')) }
   obj(1, [enc('<< /Type /Catalog /Pages 2 0 R >>')])
   const kids = canvases.map((_, i) => `${3 + i * 3} 0 R`).join(' ')
@@ -144,10 +155,11 @@ export function buildPdf(canvases: HTMLCanvasElement[]) {
     obj(im, [enc(`<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`), jpg, enc('\nendstream')])
     obj(ct, [enc(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`)])
   })
+  if (info) obj(nObj, [enc(pdfInfo(info))])
   const xref = len
   let t = `xref\n0 ${nObj + 1}\n0000000000 65535 f \n`
   for (let i = 1; i <= nObj; i++) t += String(offs[i]).padStart(10, '0') + ' 00000 n \n'
-  t += `trailer\n<< /Size ${nObj + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  t += `trailer\n<< /Size ${nObj + 1} /Root 1 0 R${info ? ` /Info ${nObj} 0 R` : ''} >>\nstartxref\n${xref}\n%%EOF\n`
   push(enc(t))
   return new Blob(parts as BlobPart[], { type: 'application/pdf' })
 }

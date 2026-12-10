@@ -46,7 +46,7 @@ const sugList = computed(() => (sugFilter.value === 'open' ? sugs.open : db.valu
 const signals = computed(() => ap.signals)
 /* egységes Teendők (spec v2.2, 8. pont): raktári teendők nélkül */
 /* v2.12b 3. pont F2–F3: típus-ikon a soronként ismétlődő mondat helyett; a szűrők egy gomb mögött */
-const TASK_ICON: Record<TaskKind, string> = { schedule: '📅', inform: '✉', recall: '🔁', cancel: '✖', reply: '💬', late: '⏰', conflict: '‼', offsched: '⛔', approve: '✍' }
+const TASK_ICON: Record<TaskKind, string> = { schedule: '📅', inform: '✉', recall: '🔁', cancel: '✖', reply: '💬', late: '⏰', conflict: '‼', offsched: '⛔', approve: '✍', phone: '📞' }
 const filterOpen = ref(false)
 const fKind = ref<'' | TaskKind>((Object.keys(TASK_KINDS) as string[]).includes(String(route.query.kind)) ? String(route.query.kind) as TaskKind : ''), fDoc = ref(''), fUrg = ref('')
 watch(() => route.query.kind, v => { if ((Object.keys(TASK_KINDS) as string[]).includes(String(v))) { fKind.value = String(v) as TaskKind; tab.value = 'tasks' } })
@@ -62,7 +62,10 @@ function intended(t: (typeof allTasks.value)[number]) {
   ids.forEach(id => { const a = ap.byId(id); if (a) a.overlapOk = [...(a.overlapOk || []), ...ids.filter(x => x !== id && !(a.overlapOk || []).some(o => o.id === x)).map(x => ({ id: x, at: new Date().toISOString(), by: 'asszisztens' }))] })
   ui.toast('Szándékos átfedésként lezárva – a naptárban halványabb jelzés marad')
 }
+/** v2.13 10. pont B: a telefonos megkeresés lezárása (a páciens értesítve) */
+function phoneDone(t: Task) { const pt = (db.value.phoneTasks || []).find(x => x.id === t.ref); if (pt) { pt.done = new Date().toISOString(); ui.toast('Telefonos megkeresés lezárva') } }
 function act(t: (typeof allTasks.value)[number]) {
+  if (t.kind === 'phone') { phoneDone(t); return }
   if (t.kind === 'conflict') { openConflict(t); return }
   if (t.kind === 'approve') { tab.value = 'info'; openRec.value = t.ref; return }
   if (t.refKind === 'suggestion') ui.open(BookingModal, { suggestionIds: [t.ref] })
@@ -71,6 +74,7 @@ function act(t: (typeof allTasks.value)[number]) {
   else ui.open(AppointmentModal, { id: t.ref.split('|')[0]! })
 }
 function detail(t: (typeof allTasks.value)[number]) {
+  if (t.kind === 'phone') return
   if (t.kind === 'conflict') { openConflict(t); return }
   if (t.kind === 'approve') { tab.value = 'info'; openRec.value = t.ref; return }
   if (t.refKind === 'suggestion') ui.open(SuggestionModal, { id: t.ref })
@@ -142,14 +146,14 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
                 <template v-if="t.kind === 'conflict'">
                   <button class="btn sm go" @click="openConflict(t)">Megnyitás</button>
                   <select class="inp auto" style="margin-left:4px" aria-label="Áthelyezés" @change="($event.target as HTMLSelectElement).value && ui.open(BookingModal, { editId: ($event.target as HTMLSelectElement).value }); ($event.target as HTMLSelectElement).value = ''"><option value="">Áthelyezés…</option><option v-for="id in t.appts" :key="id" :value="id">{{ pnm(id) }}</option></select>
-                  <select class="inp auto" style="margin-left:4px" aria-label="Értesítés kiküldése" @change="($event.target as HTMLSelectElement).value && ui.open(MessageModal, { id: ($event.target as HTMLSelectElement).value }); ($event.target as HTMLSelectElement).value = ''"><option value="">Értesítés kiküldése…</option><option v-for="id in t.appts" :key="id" :value="id">{{ pnm(id) }}</option></select>
+                  <select class="inp auto" style="margin-left:4px" aria-label="Emlékeztető előnézete" @change="($event.target as HTMLSelectElement).value && ui.open(MessageModal, { id: ($event.target as HTMLSelectElement).value }); ($event.target as HTMLSelectElement).value = ''"><option value="">Emlékeztető előnézete…</option><option v-for="id in t.appts" :key="id" :value="id">{{ pnm(id) }}</option></select>
                   <button class="btn sm" style="margin-left:4px" title="Az átfedés szándékos (pl. két szék, két asszisztens) – a feladat lezárul" @click="intended(t)">Szándékos átfedés</button>
                 </template>
                 <template v-else-if="t.kind === 'offsched'">
                   <button class="btn sm go" @click="ui.open(BookingModal, { editId: t.ref })">Áthelyezés</button>
-                  <button class="btn sm" style="margin-left:4px" @click="ui.open(MessageModal, { id: t.ref })">Értesítés</button>
+                  <button class="btn sm" style="margin-left:4px" @click="ui.open(MessageModal, { id: t.ref })">Emlékeztető</button>
                 </template>
-                <button v-else class="btn sm go" @click="act(t)">{{ t.kind === 'inform' ? 'Tájékoztató' : t.kind === 'approve' ? 'Elolvasás' : t.kind === 'cancel' || t.kind === 'reply' ? 'Megnyitás' : 'Időpont' }}</button>
+                <button v-else class="btn sm go" @click="act(t)">{{ t.kind === 'phone' ? 'Kész' : t.kind === 'inform' ? 'Tájékoztató' : t.kind === 'approve' ? 'Elolvasás' : t.kind === 'cancel' || t.kind === 'reply' ? 'Megnyitás' : 'Időpont' }}</button>
                 <button v-if="t.kind === 'schedule' || t.kind === 'late'" class="btn sm" style="margin-left:4px" title="Kézi, udvarias üzenet: egyeztessen időpontot" @click="coord(t.patientId)">Üzenet</button>
               </td>
             </tr>
@@ -270,14 +274,14 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
     <div class="kpis">
       <div class="kpi"><div class="kv-v" style="color:var(--green)">{{ list.length }}</div><div class="kv-l">időpont a következő 7 napban</div></div>
       <div class="kpi"><div class="kv-v" style="color:var(--blue)">{{ list.filter(x => x.ri.ch.length).length }}</div><div class="kv-l">kér emlékeztetőt</div></div>
-      <div class="kpi"><div class="kv-v" style="color:var(--orange)">{{ list.filter(x => x.ri.status === 'cancelled').length }}</div><div class="kv-l">lemondást jelzett</div></div>
+      <div class="kpi"><div class="kv-v" style="color:var(--orange)">{{ list.filter(x => !!x.a.cancelSignal).length }}</div><div class="kv-l">lemondást jelzett</div></div>
       <div class="kpi"><div class="kv-v" style="color:var(--red)">{{ high.length }}</div><div class="kv-l">magas kockázatú időpont</div></div>
       <div class="kpi"><div class="kv-v" style="color:var(--pink)">{{ fmtFt(atRisk) }}</div><div class="kv-l">bevételi kitettség (díj × kockázat)</div></div>
     </div>
     <InfoTip>
       A program minden időpontra megbecsüli, mekkora eséllyel marad el: a páciens korábbi kimaradásai, 24 órán belüli lemondásai és késései, a foglalás előtti idő,
-      valamint az emlékeztető alapján. Az emlékeztető csak akkor kér választ, ha a páciens <b>nem</b> tud jönni (válasz: NEM); „megerősítve” állapot nincs. A <b>magas kockázatú</b> pácienseket érdemes telefonon is megkeresni.
-      <span class="small">(Demó: szabályalapú becslés; az üzenetek nem mennek ki ténylegesen, csak az előnézet és a szimulált küldés látszik.)</span>
+      valamint az emlékeztető alapján. Az emlékeztető <b>automatikus</b>: 3 munkanappal a kezelés előtt 10:00-kor megy (SMS és / vagy e-mail a páciens kapcsolói szerint), csak az időpontot tartalmazza, választ nem kér – a lemondás telefonon történik. Kézi küldés nincs. A <b>magas kockázatú</b> pácienseket érdemes telefonon is megkeresni.
+      <span class="small">(Demó: szabályalapú becslés; az üzenetek nem mennek ki ténylegesen – az esedékes emlékeztető az alkalmazás megnyitásakor „kiküldve” jelölést kap.)</span>
     </InfoTip>
     <!-- v2.13 (v2.12 8/4): üres állapotban tömör, középre igazított kártya, nem teljes szélességű sor -->
     <div v-if="!list.length" class="card today-card" data-test="idopont-ures"><div class="small muted" style="text-align:center;margin:6px 0">Nincs időpont a következő 7 napban.</div></div>
@@ -290,11 +294,12 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
             <td><b>{{ pat(a.patientId)?.name }}</b><a v-if="pat(a.patientId)?.phone" class="tel" :href="'tel:' + pat(a.patientId)!.phone.replace(/\s/g, '')" :title="pat(a.patientId)!.phone" @click.stop>📞</a></td>
             <td class="small hide-m">{{ typeNames(db, a.typeIds) }}</td>
             <td class="nowrap hide-m">{{ fmtFt(price) }}</td>
-            <td class="small"><template v-if="ri.ch.length">{{ ri.ch.join(' + ') }}<div class="muted">{{ fmtDT(ri.send!) }}{{ ri.second ? ' + 2 órával előtte' : '' }}</div></template><span v-else class="muted">nem kér</span></td>
+            <td class="small"><template v-if="ri.ch.length">{{ ri.ch.join(' + ') }}<div v-if="ri.at" class="muted">{{ fmtDT(ri.at) }}</div></template><span v-else class="muted">nem kér</span></td>
             <td><span class="badge" :class="ri.cls">{{ ri.label }}</span></td>
             <td><RiskBadge :risk="rk" /><div v-if="rk.level === 'high'" class="small" style="color:var(--red);margin-top:3px">📞 telefonos megerősítés javasolt</div></td>
             <td class="nowrap" @click.stop>
-              <button v-if="ri.ch.length" class="btn sm" @click="ui.open(MessageModal, { id: a.id })">Üzenet</button>
+              <!-- v2.13 10. pont B: kézi emlékeztető-küldés nincs – csak az előnézet -->
+              <button v-if="ri.ch.length" class="btn sm" title="Az automatikus emlékeztető előnézete" @click="ui.open(MessageModal, { id: a.id })">Előnézet</button>
             </td>
           </tr>
         </tbody>

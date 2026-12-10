@@ -9,6 +9,7 @@ import { useUiStore } from '~/stores/ui'
 import { buildInfo, VERSION_LINE } from '~/utils/meta'
 import { localStamp } from '~/utils/labSet'
 import { uncertainWords2 as uncertainWords } from '~/utils/v26'
+import { AI_FN_LABEL, readAiLog, type AiLogEntry } from '~/utils/v213c'
 
 const props = defineProps<{ extra?: Record<string, unknown>; title?: string; pipe?: { steps: { kind: string; from: string; to: string }[]; text: string; cleaned: string; filteredOut: string[]; contentRemoved?: string[] } | null; interp?: Record<string, unknown> | null }>()
 const voice = useVoiceStore(), dict = useDictStore(), ui = useUiStore()
@@ -43,6 +44,9 @@ const report = computed(() => {
   L.push(`AI: ${dict.s.prefs.ai ? 'be' : 'ki'} · modell: ${dict.aiInfo.model || '–'} · mai keret: ${dict.aiInfo.leftPct === null ? 'nem ismert' : 'kb. ' + dict.aiInfo.leftPct + '%'}`)
   return L.join('\n')
 })
+/** v2.13 4. pont: AI-hívásnapló (tartalom nélkül) – csak a teszt ágon, a Fejlesztői részletekben; a legutóbbi 30 bejegyzés */
+const aiLog = ref<AiLogEntry[]>([])
+function loadAiLog() { aiLog.value = readAiLog().slice(-30).reverse() }
 async function copy() { try { await navigator.clipboard.writeText(report.value); ui.toast('A diagnosztika a vágólapra másolva') } catch { ui.toast('A másolás nem sikerült – jelöld ki a szöveget kézzel') } }
 function download() { if (!voice.lastWavUrl) return; const a = document.createElement('a'); a.href = voice.lastWavUrl; a.download = `molio-felvetel-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.wav`; a.click() }
 </script>
@@ -63,5 +67,15 @@ function download() { if (!voice.lastWavUrl) return; const a = document.createEl
     <slot />
     <div v-if="d?.worker?.segments" class="small"><b>Megbízhatósági adat a modelltől:</b> szakaszonként{{ hasWords ? ' és szavanként' : '' }} érkezett.</div>
     <pre>{{ report }}</pre>
+    <details class="small" data-test="ai-hivasnaplo" @toggle="loadAiLog">
+      <summary style="cursor:pointer"><b>AI-hívásnapló</b> (tartalom nélkül: idő, funkció, modell, felhasználó, siker / hiba, időtartam; a böngészőben, 1 évig)</summary>
+      <table class="t" style="margin-top:4px">
+        <thead><tr><th>Idő</th><th>Funkció</th><th>Modell</th><th>Felhasználó</th><th>Eredmény</th><th>ms</th></tr></thead>
+        <tbody>
+          <tr v-for="(e, i) in aiLog" :key="i"><td class="nowrap">{{ new Date(e.at).toLocaleString('hu-HU') }}</td><td>{{ AI_FN_LABEL[e.fn] || e.fn }}</td><td>{{ e.model || '–' }}</td><td>{{ e.user }}</td><td>{{ e.ok ? 'siker' : 'hiba: ' + (e.err || '') + (e.status ? ' (' + e.status + ')' : '') }}</td><td>{{ e.ms }}</td></tr>
+          <tr v-if="!aiLog.length"><td colspan="6" class="muted">Még nincs AI-hívás ezen az eszközön.</td></tr>
+        </tbody>
+      </table>
+    </details>
   </details>
 </template>

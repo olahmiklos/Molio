@@ -40,7 +40,7 @@ describe('B-056: meglévő kontroll-időpont mellé nem foglal újat', () => {
     expect(rows.find(r => r.kind === 'next')).toMatchObject({ text: 'dec. 18. 13:30 · már foglalt', checked: false, kept: true })
     expect(closingPick(rows, { 'next:k': true }).book).toEqual({ k: false })
   })
-  it('Horváth Júlia: meglévő dec. 18. kontroll → „már foglalt”, nincs második kontroll, a tájékoztató a megtartott időpontot írja', async () => {
+  it('Horváth Júlia: meglévő dec. 18. kontroll → „már foglalt”, nincs második kontroll (v2.13: a laikus e-mail időpontot nem tartalmaz)', async () => {
     const { t, data, p } = await setup({ days: 9, start: '13:30', typeIds: ['kontroll'] })
     const ex = addDays(today(), 9)
     const c = t.closing()!
@@ -48,16 +48,17 @@ describe('B-056: meglévő kontroll-időpont mellé nem foglal újat', () => {
     expect(next).toHaveLength(1)
     expect(next[0]).toMatchObject({ kept: true, checked: false })
     expect(next[0]!.text).toMatch(/13:30 · már foglalt$/)
-    expect(c.preview).toContain('13:30.')
+    // v2.13 10. pont C: a laikus kezelési összefoglaló (e-mail) időpontról nem tartalmaz információt
+    expect(c.preview).not.toContain('13:30')
     const res = t.approve(undefined, closingPick(c.rows, {})) as { booked: number; kept: number; recordId: string }
     expect(res.booked).toBe(0); expect(res.kept).toBe(1)
     expect(fut(data.db, p.id).map(a => a.date)).toEqual([ex])
     const sug = data.db.suggestions.find(s => s.patientId === p.id && s.typeId === 'kontroll')!
     expect(sug).toMatchObject({ status: 'booked', appointmentId: 'ex1' })
     const rec = data.db.records.find(r => r.id === res.recordId)!
-    expect(rec.patientInfo!.text).toMatch(/Következő időpontja: .* 13:30\./)
+    expect(rec.patientInfo!.text).not.toContain('Következő időpontja')
   })
-  it('meglévő időpont nélkül: új foglalás, és a tájékoztató ezt az új időpontot írja következőnek (egy forrásból az összesítővel)', async () => {
+  it('meglévő időpont nélkül: új foglalás; a tájékoztató (v2.13: laikus e-mail) időpontot nem tartalmaz', async () => {
     const { t, data, p } = await setup(null)
     const c = t.closing()!
     const row = c.rows.find(r => r.kind === 'next')!
@@ -69,7 +70,8 @@ describe('B-056: meglévő kontroll-időpont mellé nem foglal újat', () => {
     const a = fut(data.db, p.id)[0]!
     const rec = data.db.records.find(r => r.id === res.recordId)!
     const { fmtDate } = await import('../app/utils/dates')
-    expect(rec.patientInfo!.text).toContain(`Következő időpontja: ${fmtDate(a.date)} ${a.start}.`)
-    expect(c.preview).toContain(`Következő időpontja: ${fmtDate(a.date)} ${a.start}.`)
+    // v2.13 10. pont C: a laikus e-mail időpont nélkül; a foglalás megtörtént
+    expect(rec.patientInfo!.text).not.toContain(fmtDate(a.date))
+    expect(c.preview).not.toContain('Következő időpontja')
   })
 })

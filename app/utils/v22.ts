@@ -1,5 +1,6 @@
 // A specifikáció v2.2 üzleti szabályai: a páciens időpontjainak ellenőrzése, javasolt tételek forrása és ütemezése,
 // tájékoztató üzenet, egységes Teendők lista, diktálási piszkozat (tiszta függvények, tesztelhetők)
+import { emailOk } from './v213b'
 import { addDays, dayDiff, fmtDate, toMin, today } from './dates'
 import type { Appointment, DB, InformLog, PlannedItem, Suggestion } from './types'
 import { bufferFor, doctorName, recordForAppt, typeById, typeNames } from './logic'
@@ -184,7 +185,7 @@ export function pendingInform(db: DB, pid: string): { appts: Appointment[]; ctx:
 }
 
 /* ---------- 8. pont: egységes Teendők (asszisztens) ---------- */
-export type TaskKind = 'schedule' | 'inform' | 'recall' | 'cancel' | 'reply' | 'late' | 'conflict' | 'offsched' | 'approve'
+export type TaskKind = 'schedule' | 'inform' | 'recall' | 'cancel' | 'reply' | 'late' | 'conflict' | 'offsched' | 'approve' | 'phone'
 export const TASK_KINDS: Record<TaskKind, { label: string; cls: string }> = {
   schedule: { label: 'Időpontot kell egyeztetni', cls: 'b-yellow' },
   inform: { label: 'Tájékoztató küldése', cls: 'b-blue' },
@@ -195,6 +196,7 @@ export const TASK_KINDS: Record<TaskKind, { label: string; cls: string }> = {
   conflict: { label: 'Időpont-ütközés', cls: 'b-red' },
   offsched: { label: 'Időpont a beosztáson kívül', cls: 'b-red' },
   approve: { label: 'Tájékoztató jóváhagyásra vár', cls: 'b-blue' },
+  phone: { label: 'Telefonos megkeresés', cls: 'b-yellow' },
 }
 export interface Task {
   key: string
@@ -274,6 +276,10 @@ export function buildTasks(db: DB): Task[] {
   offSchedule(db, a => !!recordForAppt(db, a.id)).forEach(a => {
     out.push({ key: 'o:' + a.id, kind: 'offsched', patientId: a.patientId, doctorId: a.doctorId, title: `${fmtDate(a.date)} ${a.start} – ${typeNames(db, a.typeIds)}`, detail: notWorkingText(db, a.doctorId, a.date) + ' – helyezd át, vagy értesítsd a pácienst.', urgency: a.date <= addDays(today(), 1) ? 'urgent' : 'recommended', due: a.date, overdue: false, status: 'áthelyezendő', ref: a.id, refKind: 'appointment' })
   })
+  // 8. v2.13 10. pont B: telefonos megkeresés (a páciens nem kér e-mailt) – az e-mailes üzenetek helyett
+  ;(db.phoneTasks || []).filter(t => !t.done).forEach(t => out.push({ key: 'p:' + t.id, kind: 'phone', patientId: t.patientId, doctorId: pDoc(t.patientId), title: t.reason, detail: 'A páciens nem kér e-mail-értesítést (vagy nincs e-mail-címe) – SMS-ben csak időpont-emlékeztető megy, ezért telefonon kell értesíteni.', urgency: 'recommended', due: null, overdue: false, status: 'telefonon értesítendő', ref: t.id, refKind: 'appointment' }))
+  // v2.13 10. pont B: az e-mailes üzenetek (egyeztetés, tájékoztató, kontroll) – ha a páciens nem kér e-mailt, telefonos megkeresés
+  out.forEach(t => { if (['schedule', 'late', 'inform', 'recall'].includes(t.kind) && !emailOk(db.patients.find(p => p.id === t.patientId))) t.status = `${t.status} · 📞 telefonos megkeresés` })
   return out.sort((a, b) => URGENCY[a.urgency].rank - URGENCY[b.urgency].rank || Number(b.overdue) - Number(a.overdue) || (a.due || '9999').localeCompare(b.due || '9999'))
 }
 

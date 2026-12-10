@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// Emlékeztető előnézete – a demóban üzenet nem megy ki, csak a szimulált küldés látszik
+// Időpont-emlékeztető előnézete (v2.13 10–11. pont, demó): az emlékeztető automatikus – 3 munkanappal a kezelés előtt 10:00-kor, időpontonként egyszer.
+// Kézi küldés és „NEM” válaszos lemondás nincs (lemondás telefonon). A szöveg csak időpontot tartalmaz (cégnév, dátum, idő, orvos, lemondás módja),
+// a kezelés nevét nem. Az SMS-előnézetben a karakter- és a szegmensszám látszik. Demó: valódi SMS / e-mail nem megy ki.
 import { useDataStore } from '~/stores/data'
 import { useAppointmentStore } from '~/stores/appointment'
 import { useUiStore } from '~/stores/ui'
-import { fmtDT } from '~/utils/dates'
-import { fillTpl, remindInfo } from '~/utils/logic'
+import { fillRemind, reminderLine, reminderState, smsCountText, smsSegments } from '~/utils/v213b'
 
 const props = defineProps<{ id: string }>()
 const data = useDataStore()
@@ -14,42 +15,34 @@ const db = computed(() => data.db)
 const a = computed(() => ap.byId(props.id)!)
 const p = computed(() => db.value.patients.find(x => x.id === a.value.patientId)!)
 const n = computed(() => db.value.settings.notify)
-const ri = computed(() => remindInfo(a.value))
-const sms = computed(() => fillTpl(db.value, n.value.smsTpl, a.value))
-function send() { ap.sendNow(props.id); ui.close(); ui.toast('Emlékeztető elküldve (demó – ténylegesen nem ment ki)') }
-/** a páciens válasza (szimulált): csak a „NEM” jellegű válasz jelez, az „igen”/hallgatás nem igényel teendőt (9. pont) */
-const reply = ref('')
-function simulate() {
-  if (!reply.value.trim()) return
-  const r = ap.simulateReply(props.id, reply.value)
-  ui.toast(r === 'cancel' ? 'Lemondást jelzett – az asszisztens értesítve' : 'Üzenet rögzítve, nincs teendő')
-  reply.value = ''
-}
+const st = computed(() => reminderState(db.value, a.value))
+const text = computed(() => fillRemind(db.value, n.value.smsTpl, a.value))
+const seg = computed(() => smsSegments(text.value))
 </script>
 
 <template>
   <ModalShell :title="`Emlékeztető – ${p.name}`" wide>
     <div class="hint">
-      Demó: az üzenet nem megy ki ténylegesen. Az éles rendszer SMS-szolgáltatón és e-mail-szerveren keresztül, a beállított időben küldi.
-      Állapot: <span class="badge" :class="ri.cls">{{ ri.label }}</span>
-      <template v-if="ri.send"> · tervezett küldés: {{ fmtDT(ri.send) }}{{ ri.second ? ' és 2 órával a kezdés előtt' : '' }}</template>
+      {{ reminderLine(st) }} <span class="badge" :class="st.cls">{{ st.label }}</span>
+      <div class="small muted" style="margin-top:4px">Automatikus: 3 munkanappal a kezelés előtt 10:00-kor (hétvége és munkaszüneti nap kimarad). Lemondás telefonon. Demó: valódi SMS / e-mail nem megy ki, az esedékes emlékeztető az alkalmazás megnyitásakor „kiküldve” jelölést kap.</div>
     </div>
     <div class="grid2">
-      <div v-if="a.remind.sms"><label class="f">📱 SMS – {{ p.phone }}</label><div class="sms">{{ sms }}</div><div class="small muted">{{ sms.length }} karakter</div></div>
-      <div v-else class="muted">SMS-t nem kér.</div>
-      <div v-if="a.remind.email"><label class="f">✉ E-mail – {{ p.email }}</label><div class="mail"><b>{{ fillTpl(db, n.mailSubj, a) }}</b><hr><span style="white-space:pre-line">{{ fillTpl(db, n.mailTpl, a) }}</span></div></div>
-      <div v-else class="muted">E-mailt nem kér.</div>
+      <div v-if="st.ch.includes('SMS') || p.remind?.sms">
+        <label class="f">📱 SMS – {{ p.phone || 'nincs telefonszám' }}</label>
+        <div class="sms" data-test="sms-elonezet">{{ text }}</div>
+        <div class="small" :style="seg.level === 'over' ? 'color:var(--red)' : ''" data-test="sms-szegmens">{{ smsCountText(seg) }}</div>
+      </div>
+      <div v-else class="muted">SMS-értesítést nem kér.</div>
+      <div v-if="st.ch.includes('e-mail') || p.remind?.email">
+        <label class="f">✉ E-mail – {{ p.email || 'nincs e-mail-cím' }}</label>
+        <div class="mail"><b>{{ fillRemind(db, n.mailSubj, a) }}</b><hr><span style="white-space:pre-line">{{ text }}</span></div>
+      </div>
+      <div v-else class="muted">E-mail-értesítést nem kér.</div>
     </div>
-    <div class="hint" style="margin-top:12px">
-      <b>Válasz szimulálása (demó).</b> Az üzenet arra kéri a pácienst, hogy csak akkor válaszoljon <b>NEM</b>-mel, ha nem tud eljönni; a megerősítést nem kérjük.
-      Írd be egy válasz szövegét (pl. „nem”, „Nem tudok”, „sajnos nem megyek”):
-      <div class="row" style="margin-top:6px"><input v-model="reply" class="inp" style="max-width:320px" placeholder="Páciens válasza" @keyup.enter="simulate"><button class="btn sm" @click="simulate">Válasz szimulálása</button></div>
-      <div v-if="a.cancelSignal" class="warn" style="margin-top:8px">Lemondást jelzett: „{{ a.cancelSignal.text }}” – az asszisztens dönt (időpont lemondása vagy visszahívás). <button class="btn sm" @click="ap.clearSignal(a.id)">Jelzés törlése</button></div>
-    </div>
+    <div v-if="a.cancelSignal" class="warn" style="margin-top:10px">Korábbi „NEM” válasz (a v2.13 óta a lemondás csak telefonon): „{{ a.cancelSignal.text }}” <button class="btn sm" @click="ap.clearSignal(a.id)">Jelzés törlése</button></div>
     <template #foot>
       <div class="spacer" />
       <button class="btn" @click="ui.close()">Bezárás</button>
-      <button class="btn pri" @click="send">Küldés most (demó)</button>
     </template>
   </ModalShell>
 </template>

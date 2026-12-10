@@ -72,10 +72,11 @@ describe('záró összesítő – mi jelenik meg, mi nem', () => {
     expect(closingRows(base({ infoChannels: [] })).some(x => x.kind === 'info')).toBe(false)
     expect(closingRows(base({ editing: true })).some(x => x.kind === 'info')).toBe(false)
   })
-  it('a tájékoztató csatornái a páciens elérhetőségéből', () => {
-    expect(infoChannels({ phone: '+36 30 111 2222', email: '', remind: { sms: true, email: false } })).toEqual(['SMS'])
-    expect(infoChannels({ phone: '', email: 'a@b.hu', remind: { sms: false, email: false } })).toEqual(['e-mail'])
-    expect(infoChannels({ phone: '+36 30 111 2222', email: 'a@b.hu', remind: { sms: true, email: true } })).toEqual(['SMS', 'e-mail'])
+  it('a tájékoztató csatornái (v2.13 10. pont C: csak e-mail, csak ha a páciens e-mail-értesítést kér)', () => {
+    expect(infoChannels({ phone: '+36 30 111 2222', email: '', remind: { sms: true, email: false } })).toEqual([])
+    expect(infoChannels({ phone: '', email: 'a@b.hu', remind: { sms: false, email: false } })).toEqual([])
+    expect(infoChannels({ phone: '+36 30 111 2222', email: 'a@b.hu', remind: { sms: true, email: true } })).toEqual(['e-mail'])
+    expect(infoChannels({ phone: '', email: '', remind: { sms: true, email: true } })).toEqual([])
     expect(infoChannels({ phone: '', email: '' })).toEqual([])
     expect(infoChannels(null)).toEqual([])
   })

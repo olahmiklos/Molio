@@ -19,7 +19,9 @@ export function usePdf() {
       await new Promise(res => { im.onload = res; im.onerror = res; im.src = u })
       if (im.naturalWidth) imgs[a.id] = im
     }
-    const blob = buildPdf(pdfPages(db, pid, date, imgs))
+    // v2.13 2. pont: géppel olvasható jelölés (PDF Info: „AI-assisted, clinician-approved”), ha a napi kezelésekben AI-segítséggel készült, jóváhagyott szöveg van
+    const ai = db.records.some(r => recIds.has(r.id) && (!!r.summary?.pro?.ai || !!r.summary?.approval?.items.length))
+    const blob = buildPdf(pdfPages(db, pid, date, imgs), { title: pdfFileName(p.name, date).replace(/\.pdf$/, ''), ai })
     const el = document.createElement('a')
     el.href = URL.createObjectURL(blob)
     el.download = pdfFileName(p.name, date)

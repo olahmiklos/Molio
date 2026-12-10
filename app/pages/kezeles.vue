@@ -12,6 +12,8 @@ import { recordForAppt, typeNames } from '~/utils/logic'
 import { URGENCY } from '~/utils/suggest'
 import { DEMO_LABEL, DICTATION_LIMIT_S } from '~/utils/meta'
 import { matchType, NO_TYPE_MSG, takeAiNotice } from '~/utils/v213'
+import { AI_TIP, approvalLog } from '~/utils/v213c'
+import ProSummaryEdit from '~/components/sum/ProSummaryEdit.vue'
 import AiNoticeModal from '~/components/modals/AiNoticeModal.vue'
 import { selectTeeth } from '~/utils/teeth'
 import { surfaceStr, teethStr, toothLabel } from '~/utils/teeth'
@@ -118,7 +120,17 @@ const sumEditing = ref(''), sumDraft = ref('')
 // v2.10 3. pont: az eltérések mellett a szabad szövegű közlések is az AI-hoz mennek (ha be van kapcsolva); a még el nem küldött mondatoknál újra
 /** v2.13 3. pont: az első AI-összefoglalónál egyszeri tájékoztató (helyben tárolva, többé nem jelenik meg) */
 const aiNoticeNow = () => takeAiNotice(typeof localStorage !== 'undefined' ? localStorage : null, new Date().toISOString())
-function onSumToggle(o: boolean) { open.ksum = o; if (o && s.value && tx.sumNeedsAi && s.value.sumAi?.state !== 'run') { if (aiNoticeNow()) ui.open(AiNoticeModal); void tx.runSumAi() } }
+function onSumToggle(o: boolean) {
+  open.ksum = o
+  if (!o || !s.value) return
+  const need = (tx.sumNeedsAi && s.value.sumAi?.state !== 'run') || tx.proNeedsAi
+  if (need && aiNoticeNow()) ui.open(AiNoticeModal)
+  if (tx.sumNeedsAi && s.value.sumAi?.state !== 'run') void tx.runSumAi()
+  // v2.13 9. pont: az AI által írt szakmai összefoglaló
+  if (tx.proNeedsAi) void tx.runProSum()
+}
+// v2.13 2. pont: az AI-mondat egységes, kis jelölése; rámutatva „AI-javaslat”
+const MARK_TIP: Record<string, string> = { ai: AI_TIP, raw: 'nem feldolgozott diktálás', doubt: 'Megjegyzés-jelölt', event: 'rendkívüli esemény', corr: 'pontosítva (későbbi diktálás)' }
 const MARK_LABEL: Record<string, string> = { ai: '✦ AI-javaslat', raw: 'nem feldolgozott diktálás', doubt: 'Megjegyzés-jelölt', event: '⚠ rendkívüli esemény', corr: '✦ pontosítva (későbbi diktálás)' }
 /* v2.11c 1. pont: a main ágon (és a teszt ágon a „Main-nézet előnézete” kapcsolóval) egyszerű felület – kész szöveg szakaszcímekkel, jelölt mondatnál csak ✦ és ✕ */
 const simpleSum = computed(() => !ui.devView)
@@ -128,6 +140,16 @@ const sumSections = computed(() => {
   return out
 })
 const sumMarked = computed(() => tx.summaryLines.filter(l => l.ai).length)
+/** v2.13 2. pont: a mentéskor rögzülő jóváhagyási napló előnézete (az AI-szövegek eredetije és jelenlegi alakja) */
+const pendingApproval = computed(() => {
+  const x = s.value; if (!x) return []
+  const ids = [...new Set([...Object.keys(x.sumAi?.lines || {}), ...Object.keys(x.sumAi?.free || {})])]
+  const aiOf = (id: string) => (id.startsWith('dev:') ? x.sumAi?.lines[id] : tx.freeLines.find(l => l.id === id && l.mark === 'ai') ? x.sumAi?.free?.[id]?.text : undefined)
+  return approvalLog('', [
+    ...(x.pro?.ai ? [{ id: 'pro', kind: 'pro' as const, ai: x.pro.ai, final: x.pro.text?.trim() || null }] : []),
+    ...ids.map(id => ({ id, kind: 'line' as const, ai: aiOf(id), final: (x.sumDel || []).includes(id) ? null : tx.summaryLines.find(l => l.id === id)?.text ?? null })),
+  ]).items
+})
 function sumSave(id: string) { if (sumEditing.value === id) { tx.sumAct(id, 'edit', sumDraft.value); sumEditing.value = '' } }
 const confTitle = (h: { drug: string; group: string; warning: string }) => `${h.drug} (${h.group}) ↔ „${h.warning}” – csak jelzés (szemléltető lista), a döntés az orvosé`
 /* v2.11b 9. pont: a hiányzó adat pótlása (beírás vagy diktálás: „Fog 36, fogszín A2”) */
@@ -305,6 +327,9 @@ function approve(choice?: 'done' | 'notdone') {
     const pre = tx.precheck(choice)
     if (pre) { handlePre(pre); return }
     const c = tx.closing()
+    // v2.13 9. pont: ha a szakmai összefoglaló még nem készült el, most indul (a záró összesítőben látszik és szerkeszthető; AI nélkül a tételes kerül a kartonba)
+    if (c && tx.proNeedsAi) void tx.runProSum()
+    if (c) tx.setInfoEdit(undefined)
     if (c) { ui.open(ClosingModal, { rows: c.rows, preview: c.preview, previewFor: c.previewFor, onClose: (pick: ClosingPick) => finish(choice, pick) }); return }
   }
   finish(choice)
@@ -756,6 +781,8 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         <summary><span class="gi" style="background:var(--blue)"><AppIcon name="sparkle" :size="18" /></span><span class="gt">Kezelési összefoglaló{{ simpleSum ? '' : ' (tervezet)' }}</span><span class="gs">{{ simpleSum ? (sumMarked ? `${sumMarked} ✦` : 'kész') : tx.summaryLines.some(l => l.ai) ? '✦ AI-javaslat – ellenőrizd' : 'a jóváhagyott tételekből' }}</span>
           <span v-if="simpleSum" class="sum-info" title="A ✦ jelű mondat AI-javaslat vagy nem feldolgozott diktálás. Kattints a mondatra az átíráshoz; a ✕ töröl (néhány másodpercig visszavonható). Mentéskor a megmaradt mondatok elfogadottak." @click.stop.prevent>ⓘ</span><span class="chev">▾</span></summary>
         <div class="gb">
+          <!-- v2.13 9. pont: az AI által írt szakmai összefoglaló felül (folyó szöveg); alatta a tételes rész változatlanul, ellenőrzésre -->
+          <ProSummaryEdit />
           <!-- v2.11c 1. pont: egyszerű felület (main ág / Main-nézet előnézete) -->
           <div v-if="simpleSum" class="sum-doc" data-test="osszefoglalo-egyszeru">
             <div v-for="g in sumSections" :key="g.section" class="sum-blk">
@@ -765,7 +792,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                   <textarea v-model="sumDraft" class="inp sum-ed" rows="2" data-test="osszefoglalo-szerkeszt" @keydown.enter.prevent="sumSave(l.id)" @blur="sumSave(l.id)" />
                 </template>
                 <template v-else>
-                  <span v-if="l.ai" class="sum-star" :title="MARK_LABEL[l.mark || 'ai']" data-test="osszefoglalo-csillag">✦</span>
+                  <span v-if="l.ai" class="sum-star" :title="MARK_TIP[l.mark || 'ai']" data-test="osszefoglalo-csillag">✦</span>
                   <span class="sum-t" title="Kattints az átíráshoz" @click="startSumEdit(l)">{{ l.text }}</span>
                   <span v-for="h in tx.lineConf(l.text)" :key="h.key" class="badge b-red" :title="confTitle(h)" data-test="utkozes-mondat">⚠ {{ h.drug }}</span>
                   <button v-if="l.ai" class="sum-x" type="button" title="Törlés (visszavonható)" data-test="osszefoglalo-torol" @click="tx.sumAct(l.id, 'del')">✕</button>
@@ -827,6 +854,11 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <label class="switch" style="margin:4px 0 8px" :class="{ on: ui.mainPreview }" data-test="main-nezet-elonezet" @click.prevent="ui.mainPreview = !ui.mainPreview"><i />Main-nézet előnézete (a main ági egyszerű összefoglaló)</label>
           </component>
           <div v-if="s.sumAi?.state === 'run'" class="small muted">AI-megfogalmazás folyamatban…</div>
+          <!-- v2.13 2. pont: lenyitható „Jóváhagyás” sor – mentéskor (a Mentés egyben jóváhagyás) rögzül, ki, mikor hagyta jóvá, mit írt át -->
+          <details v-if="pendingApproval.length" class="small" style="margin-top:6px" data-test="jovahagyas-sor">
+            <summary style="cursor:pointer">Jóváhagyás: mentéskor ({{ pendingApproval.length }} AI-szöveg{{ pendingApproval.filter(i => i.edited).length ? `, ebből ${pendingApproval.filter(i => i.edited).length} átírva / törölve` : '' }})</summary>
+            <div v-for="i in pendingApproval.filter(x => x.edited)" :key="i.id" class="muted" style="border-left:2px solid #e2e8f0;padding:2px 8px;margin:4px 0">AI eredeti: {{ i.ai }}<br>{{ i.final === null ? 'törölve' : 'átírva: ' + i.final }}</div>
+          </details>
         </div>
       </details>
 

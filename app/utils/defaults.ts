@@ -2,6 +2,7 @@
 // Forrás: a 07_Demo/index.html defaultItems() és defaultTypes() része, a v1.9 specifikáció kiegészítéseivel
 // (felszínenkénti anyagok és díjak, ráhagyási idő, színkód).
 // A beszállítók kitaláltak, az egységárak és díjak becsült, bemutató célú értékek.
+import { REMIND_SUBJ, REMIND_TPL } from './v213b'
 import type { Item, MsgTemplate, NotifySettings, PackageLine, TreatmentType } from './types'
 
 export const SITE_ID = 'site-buda'
@@ -105,8 +106,9 @@ export function v211Types(): TreatmentType[] {
 }
 
 /** időpont-emlékeztető: a páciensnek alapesetben nem kell válaszolnia, csak ha nem tud jönni („NEM”) – spec v2.1, 9. pont */
-export const SMS_TPL = 'Kedves {név}! Emlékeztetjük, hogy {dátum} {idő}-kor időpontja van a {klinika} rendelőjében ({orvos}). Ha nem tud jönni, kérjük, válaszoljon NEM-mel, vagy hívja a {telefon} számot. Egyébként szeretettel várjuk!'
-export const MAIL_SUBJ = 'Emlékeztető: fogorvosi időpont – {dátum} {idő}'
+/** v2.13 10–11. pont: az időpont-emlékeztető (SMS és e-mail ugyanaz) – cégnév-előtag, csak időpont, kezelés neve nélkül; lemondás telefonon */
+export const SMS_TPL = REMIND_TPL
+export const MAIL_SUBJ = REMIND_SUBJ
 export const MAIL_TPL = 'Kedves {név}!\n\nEzúton emlékeztetjük, hogy {dátum} {idő}-kor {orvos} várja Önt a {klinika} rendelőjében ({cím}).\nKezelés: {kezelés}\n\nNincs teendője, ha jön. Ha nem tud eljönni, kérjük, válaszoljon erre a levélre „Nem tudok jönni” szöveggel (vagy kattintson a levélben a „Nem tudok jönni” gombra), illetve hívja a {telefon} telefonszámot.\n\nÜdvözlettel:\n{klinika}'
 export function defaultNotify(): NotifySettings {
   return { sms: true, email: false, timing: '24', smsTpl: SMS_TPL, mailSubj: MAIL_SUBJ, mailTpl: MAIL_TPL }
@@ -121,8 +123,8 @@ export function defaultRecallTemplates(): MsgTemplate[] {
 }
 /** „egyeztessen időpontot” üzenet (kézi indítás, udvarias, kérő hangnem – spec v2.2, 8. pont) */
 export const SUGGEST_TPL = 'Kedves {név}! A(z) {forras_kezeles} orvosunk néhány további kezelést javasolt ({javasolt_kezelések}). Szeretnénk segíteni az időpont egyeztetésében, ezért kérjük, szíves kényelmében keresse rendelőnket a {rendelo_telefon} telefonszámon, vagy válaszoljon erre az üzenetre, és munkatársunk felveszi Önnel a kapcsolatot. Köszönjük megértését, jó egészséget kívánunk! {klinika}'
-/** tájékoztató a rögzített időpontról és a javasolt kezelésekről (csak rögzített időponttal küldhető – spec v2.2, 8. pont) */
-export const INFORM_TPL = 'Kedves {név}! A(z) {forras_kezeles} javasolt kezelések ({javasolt_kezelések}) elvégzésére {kovetkezo_idopont} időpontja van a {klinika} rendelőjében ({orvos}). Ha nem tud jönni, kérjük, válaszoljon NEM-mel, vagy hívja a {rendelo_telefon} számot. Üdvözlettel: {klinika}'
+/** tájékoztató a rögzített időpontról és a javasolt kezelésekről (csak rögzített időponttal küldhető – spec v2.2, 8. pont; v2.13 10. pont: csak e-mailben, lemondás telefonon) */
+export const INFORM_TPL = 'Kedves {név}! A(z) {forras_kezeles} javasolt kezelések ({javasolt_kezelések}) elvégzésére {kovetkezo_idopont} időpontja van a {klinika} rendelőjében ({orvos}). Ha nem tud jönni, kérjük, jelezze a {rendelo_telefon} telefonszámon. Üdvözlettel: {klinika}'
 /** a v2.1-es (felszólító hangnemű) egyeztető sablon, amelyet a migráció udvariasra cserél */
 export const OLD_SUGGEST_TPL = 'Kedves {név}! A legutóbbi vizsgálaton javasolt kezelés: {kezelés}{fogak}. Kérjük, egyeztessen időpontot a {telefon} számon. Üdvözlettel: {klinika}'
 

@@ -5,7 +5,8 @@ import { useAppointmentStore } from '~/stores/appointment'
 import { useTreatmentStore } from '~/stores/treatment'
 import { useUiStore } from '~/stores/ui'
 import { esc, fmtBirth, fmtDate, fmtFt, fmtLong, fromMin, toMin, today } from '~/utils/dates'
-import { doctorName, recordForAppt, remindInfo, typeNames } from '~/utils/logic'
+import { doctorName, recordForAppt, typeNames } from '~/utils/logic'
+import { reminderLine, reminderState } from '~/utils/v213b'
 import { teethStr } from '~/utils/teeth'
 import BookingModal from './BookingModal.vue'
 import MessageModal from './MessageModal.vue'
@@ -25,7 +26,7 @@ const db = computed(() => data.db)
 const a = computed(() => ap.byId(props.id))
 const p = computed(() => db.value.patients.find(x => x.id === a.value?.patientId))
 const rec = computed(() => (a.value ? recordForAppt(db.value, a.value.id) : undefined))
-const ri = computed(() => (a.value ? remindInfo(a.value) : null))
+const ri = computed(() => (a.value ? reminderState(db.value, a.value) : null))
 const rk = computed(() => (a.value ? ap.risk(a.value) : null))
 const end = computed(() => (a.value ? toMin(a.value.start) + a.value.dur : 0))
 const maxBuf = computed(() => (a.value ? Math.max(0, db.value.settings.endHour * 60 - end.value) : 0))
@@ -110,8 +111,8 @@ function setBuf(v: string) { ap.setBuffer(props.id, Number(v)); ui.toast(Number(
       </template>
       <div>Emlékeztető</div>
       <div>
-        <template v-if="ri && ri.ch.length">{{ ri.ch.join(' + ') }} · {{ a.remind.timing === '48' ? '48' : '24' }} órával előtte{{ ri.second ? ' és 2 órával előtte' : '' }} <span class="badge" :class="ri.cls">{{ ri.label }}</span></template>
-        <span v-else class="badge b-gray">nem kér emlékeztetőt</span>
+        <template v-if="ri && ri.ch.length">{{ reminderLine(ri) }} <span class="badge" :class="ri.cls" data-test="emlekezteto-allapot">{{ ri.label }}</span></template>
+        <span v-else class="badge b-gray">nem kér értesítést</span>
       </div>
       <template v-if="!rec && a.status !== 'noshow' && rk">
         <div>Meg nem jelenés</div>
@@ -143,7 +144,7 @@ function setBuf(v: string) { ap.setBuffer(props.id, Number(v)); ui.toast(Number(
       <button v-if="futureApt && otherCount && a.items?.length" class="btn" @click="ui.open(ApptMergeModal, { id: a!.id, mode: 'move' })">Tételek áthelyezése</button>
       <button v-if="futureApt && a.items?.some(i => i.suggestionId)" class="btn" @click="ui.open(InformModal, { patientId: p!.id, apptIds: [a!.id] })">Tájékoztató</button>
       <div class="spacer" />
-      <button v-if="ri && ri.ch.length && !rec" class="btn" @click="ui.open(MessageModal, { id: a.id })">Emlékeztető</button>
+      <button v-if="ri && ri.ch.length && !rec" class="btn" @click="ui.open(MessageModal, { id: a.id })">Emlékeztető előnézete</button>
       <button class="btn" :disabled="!!rec" @click="edit">Módosítás</button>
       <button class="btn" @click="ui.closeAll(); navigateTo(`/paciensek/${p.id}`)">Karton</button>
       <button v-if="rec" class="btn pri" @click="openRecord">Kezelés megnyitása</button>

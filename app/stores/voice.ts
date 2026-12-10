@@ -3,6 +3,8 @@
 // v2.4 5. pont: ha a Whisper szövege láthatóan értelmetlen (a böngészőével vett közös szavak aránya < 30%, vagy a kitaláció-szűrők elbuktatják),
 // a program magától a böngésző szövegét használja, és ezt jelzi. v2.4 18. pont: hálózat nélkül a diktálás nem indul; kapcsolatvesztésnél
 // legfeljebb kb. 15 másodpercig, 3 alkalommal újrapróbálja; B-039: utána (és Worker-hibánál, időtúllépésnél is) a böngésző szövegét használja, ha van – „A kapcsolat megszakadt…” csak, ha egyik felismerő sem adott szöveget.
+import { aiErrOf, logAiCall } from '~/utils/v213c'
+import { useTreatmentStore } from './treatment'
 import { defineStore } from 'pinia'
 import { DICTATION_LIMIT_S, DEV_TOOLS } from '~/utils/meta'
 import { useUiStore } from '~/stores/ui'
@@ -314,6 +316,12 @@ export const useVoiceStore = defineStore('voice', () => {
     const t0 = Date.now()
     type WResp = { ok?: boolean; text?: string; limited?: boolean; exhausted?: boolean; tooShort?: boolean; model?: string; error?: string; diag?: DictDiag['worker']; call?: string; neurons?: number; neuronsExact?: boolean }
     let r: Response | null = null, j: WResp | null = null, tc = 0, rawBody = ''
+    // v2.13 4. pont: AI-hívásnapló tartalom nélkül (idő, funkció, modell, felhasználó, siker / hiba, időtartam) – a hang és a szöveg nem kerül bele
+    const aiLog = (ok: boolean, err?: Parameters<typeof aiErrOf>[0], model = 'Whisper large-v3-turbo') => {
+      let user = 'demó'
+      try { const tx = useTreatmentStore(); const id = tx.s?.doctorId; user = useDataStore().db.doctors.find(x => x.id === id)?.name || 'demó' } catch { /* nincs aktív kezelés */ }
+      logAiCall({ fn: 'diktalas-atiras', model, user, ok, ms: Date.now() - t0, ...(ok ? {} : { err: aiErrOf(err || {}), status: err?.status }) })
+    }
     // 1) a hálózati rész: csak a fetch és a válasz beolvasása (B-040: a feldolgozás hibája NEM számít kapcsolati hibának, és nem hív újra Whispert)
     for (let attempt = 1; attempt <= NET_RETRIES; attempt++) {
       d.attempts = attempt
@@ -332,6 +340,7 @@ export const useVoiceStore = defineStore('voice', () => {
         // B-039: ha a böngésző felismerője adott szöveget, azt használjuk (rövid jelzéssel); újradiktálás csak, ha egyik sem adott szöveget
         const why = clientFailReason(kind, e, attempt)
         d.error = why
+        aiLog(false, { aborted: kind !== 'network', offline: !online() })
         if (failOutcome(browserNow()) === 'browser') return { ...fallbackResult(seconds, d, why, SERVER_FALLBACK_NOTE), serverFail: true, failReason: why }
         d.fallbackReason = `${why} – ${NET_FAIL_MSG}`
         return { text: '', recognizer: 'none', live: live.value, seconds, noSpeech: false, fallback: false, differs: false, netFail: true, failReason: why }
@@ -339,6 +348,7 @@ export const useVoiceStore = defineStore('voice', () => {
     }
     if (!r) { const why = 'ismeretlen hiba (nem indult hívás)'; d.error = why; return { ...fallbackResult(seconds, d, why, SERVER_FALLBACK_NOTE), serverFail: true, failReason: why } }
     d.worker = j?.diag
+    aiLog(!!(r.ok && j?.ok), { status: r.status, exhausted: !!j?.exhausted, limited: !!j?.limited, parse: !j }, j?.model || undefined)
     if (!r.ok || !j?.ok) {
       // B-040: a pontos ok (HTTP-állapot, a Worker szövege) a Fejlesztői részletekbe
       const why = workerFailReason(r.status, j, rawBody)

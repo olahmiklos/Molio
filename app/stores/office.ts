@@ -1,5 +1,6 @@
 // Rendelői adminisztráció (spec v2.0): kontroll-meghívók, páciens-tájékoztató orvosi jóváhagyással,
 // beleegyező nyilatkozat, EESZT-jelentés és számla (a demóban szemléltetés), sterilizációs napló
+import { withAiFooter } from '~/utils/v213c'
 import { defineStore } from 'pinia'
 import { useDataStore } from './data'
 import { today, uid } from '~/utils/dates'
@@ -58,7 +59,7 @@ export const useOfficeStore = defineStore('office', () => {
   }
   function sendInfo(rid: string, channels: string[]) {
     const r = recById(rid); if (!r?.patientInfo || r.patientInfo.status !== 'approved') return false
-    Object.assign(r.patientInfo, { status: 'sent', sentAt: today(), channels })
+    Object.assign(r.patientInfo, { text: withAiFooter(r.patientInfo.text), status: 'sent', sentAt: today(), channels })
     return true
   }
   const pendingInfos = computed(() => db.value.records.filter(r => r.patientInfo?.status === 'draft' || r.patientInfo?.status === 'approved'))

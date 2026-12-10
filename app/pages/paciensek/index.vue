@@ -35,6 +35,9 @@ const dName = (id?: string | null) => data.db.doctors.find(d => d.id === id)?.na
               <!-- v2.12b 3. pont C: szöveges címke helyett kis ikon, rámutatásra a szöveggel -->
               <span v-if="p.dentition === 'primary'" class="badge b-gray" style="margin-left:4px" title="tejfogazat" data-test="ikon-tejfog">🍼</span>
               <span v-if="p.needsBuffer" class="badge b-buf" style="margin-left:4px" title="ráhagyást igényel" data-test="ikon-rahagyas">⏱</span>
+              <!-- v2.13 10. pont A: bekapcsolt értesítési csatornák -->
+              <span v-if="p.remind?.sms && p.phone" class="badge b-gray" style="margin-left:4px" title="SMS-értesítést kér" data-test="ikon-sms">📱</span>
+              <span v-if="p.remind?.email && p.email" class="badge b-gray" style="margin-left:4px" title="E-mail-értesítést kér" data-test="ikon-email">✉</span>
             </td>
             <td class="nowrap">{{ fmtBirth(p.birth) }}</td>
             <td class="hide-m nowrap">{{ dName(p.doctorId) || '–' }}</td>

@@ -176,6 +176,8 @@ export interface Patient {
   doctorId?: string | null
   /** a kezelő orvos módosításainak naplója */
   doctorLog?: { at: string; by: string; from: string | null; to: string; reason: string }[]
+  /** v2.13 10. pont A: az értesítési kapcsolók (remind.sms / remind.email) módosításainak naplója – a páciens kérését rögzíti */
+  notifyLog?: import('./v213b').NotifyLogEntry[]
 }
 
 export interface Planned { teeth: number[]; surfaces: SurfaceMap }
@@ -212,6 +214,10 @@ export interface Appointment {
   log?: { at: string; by: string; note: string }[]
   /** v2.4 21. pont: sürgős eset – a beosztáson kívüli foglalás indoklással felülbírálva */
   urgent?: { reason: string; by: string; at: string }
+  /** v2.13 10. pont: a foglalás / utolsó áthelyezés ideje (ISO) – 3 munkanapnál rövidebb idővel foglalt időpontra nem megy emlékeztető */
+  bookedAt?: string
+  /** v2.13 10. pont: a kiküldött (demóban: kiküldöttnek jelölt) emlékeztetők naplója (időpont-kulcsonként egyszer) */
+  reminders?: import('./v213b').SentReminder[]
 }
 
 /** foglalt tétel: fog, művelet, felszín; javasolt eredetű tételnél a javaslat azonosítója és a végző orvos (spec v2.2, 6–7. pont) */
@@ -303,7 +309,7 @@ export interface TreatmentRecord {
   /** v2.4 8. pont: a tervezett, de szándékosan el nem végzett tételek („Nem történt meg”) – a következő alkalom „következő lépése” */
   notDone?: { tooth: number | null; typeId: string; note: string }[]
   /** v2.6 8. pont: a véglegesített kezelési összefoglaló (az orvos jóváhagyásával, jelölés nélkül); hány eltérés-mondat került bele; a laikus változatba bekerült-e */
-  summary?: { text: string; aiLines: number; layDev: boolean }
+  summary?: { text: string; aiLines: number; layDev: boolean; /** v2.13 9. pont: az AI által írt (orvos által jóváhagyott) szakmai összefoglaló */ pro?: import('./v213c').ProSummarySaved; /** v2.13 2. pont: jóváhagyási napló */ approval?: import('./v213c').ApprovalLog }
 }
 
 export interface PatientInfo {
@@ -528,4 +534,8 @@ export interface DB {
   conflicts?: import('./v211c').ConflictRow[]
   /** v2.12b (gyűjtő v2.12 2. pont): parodontális státuszok (páciensenként időrendben; a régi adatoknál hiányzik – betöltéskor pótlódik) */
   perio?: import('./perio').PerioExam[]
+  /** v2.13 10. pont B: telefonos megkeresés az asszisztensnek (e-mail-értesítés nélkül) */
+  phoneTasks?: import('./v213b').PhoneTask[]
+  /** v2.13: az egyszeri migráció megtörtént (értesítési kapcsolók, emlékeztető-sablon) */
+  v213?: boolean
 }

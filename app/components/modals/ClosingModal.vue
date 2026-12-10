@@ -5,20 +5,29 @@
 import { useUiStore } from '~/stores/ui'
 import ModalShell from '~/components/ModalShell.vue'
 import { closingPick, type ClosingPick, type ClosingRow } from '~/utils/v212'
+import { useTreatmentStore } from '~/stores/treatment'
+import ProSummaryEdit from '~/components/sum/ProSummaryEdit.vue'
 const props = defineProps<{ rows: ClosingRow[]; preview: string; previewFor?: (p: ClosingPick) => string; onClose: (p: ClosingPick) => void }>()
 const ui = useUiStore()
+const tx = useTreatmentStore()
+// v2.13 9. pont: a záró összesítőben a szakmai összefoglaló látszik és szerkeszthető (a Lezárás egyben jóváhagyás); 10. pont C: a laikus e-mail szövege is
+const hasPro = computed(() => !!tx.s && !tx.s.recordId)
+const infoDraft = ref<string | null>(null)
+function editInfo() { infoDraft.value = tx.s?.infoEdit ?? prevText.value; showPrev.value = true }
+function saveInfo() { if (infoDraft.value !== null) tx.setInfoEdit(infoDraft.value); infoDraft.value = null }
 const checked = reactive<Record<string, boolean>>(Object.fromEntries(props.rows.map(r => [r.id, r.checked])))
-const showPrev = ref(false)
+const showPrev = ref(props.rows.some(r => r.kind === 'info'))
 const goBtn = ref<HTMLButtonElement | null>(null)
 onMounted(() => goBtn.value?.focus())
 function toggle(r: ClosingRow) { if (!r.locked && !r.kept && !(r.kind === 'stock' && r.text === '–')) checked[r.id] = !checked[r.id] }
 // B-056: az előnézet a pipák szerint – a „Következő időpontja” a ténylegesen lefoglalt / megtartott időpont
-const prevText = computed(() => (props.previewFor ? props.previewFor(closingPick(props.rows, checked)) : props.preview))
-function close() { const p = closingPick(props.rows, checked); ui.close(); props.onClose(p) }
+const prevText = computed(() => tx.s?.infoEdit ?? (props.previewFor ? props.previewFor(closingPick(props.rows, checked)) : props.preview))
+function close() { if (infoDraft.value !== null) saveInfo(); const p = closingPick(props.rows, checked); ui.close(); props.onClose(p) }
 </script>
 
 <template>
   <ModalShell title="Lezárás" class="closing">
+    <ProSummaryEdit v-if="hasPro" compact />
     <ul class="cl-rows" data-test="zaro-osszesito">
       <li v-for="r in rows" :key="r.id" class="cl-row" :class="{ off: !r.locked && !r.kept && !checked[r.id], kept: r.kept }" :data-test="'zaro-' + r.kind">
         <label class="cl-lab">
@@ -29,7 +38,15 @@ function close() { const p = closingPick(props.rows, checked); ui.close(); props
         <button v-if="r.kind === 'info' && preview" class="btn sm" type="button" data-test="zaro-elonezet" @click="showPrev = !showPrev">{{ showPrev ? 'Elrejtés' : 'Előnézet' }}</button>
       </li>
     </ul>
-    <pre v-if="showPrev" class="cl-prev" data-test="zaro-elonezet-szoveg">{{ prevText }}</pre>
+    <template v-if="showPrev">
+      <textarea v-if="infoDraft !== null" v-model="infoDraft" class="inp cl-prev" rows="12" data-test="zaro-email-szerkeszt" />
+      <pre v-else class="cl-prev" data-test="zaro-elonezet-szoveg">{{ prevText }}</pre>
+      <div class="row" style="margin-top:4px">
+        <span class="small muted">A betegnek szóló e-mail (időpont nélkül) – a Lezárás egyben jóváhagyás és küldés.</span><div class="spacer" />
+        <button v-if="infoDraft === null" class="btn sm" type="button" data-test="zaro-email-atir" @click="editInfo">Szerkesztés</button>
+        <button v-else class="btn sm pri" type="button" @click="saveInfo">Kész</button>
+      </div>
+    </template>
     <template #foot>
       <button class="btn" type="button" @click="ui.close()">Vissza</button>
       <div class="spacer" />

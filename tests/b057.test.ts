@@ -34,7 +34,8 @@ describe('B-057: a lezárással elküldött tájékoztató után nincs „Tájé
     const log = data.db.informs.filter(i => i.patientId === p.id)
     expect(log).toHaveLength(1)
     expect(log[0]).toMatchObject({ kind: 'sent' })
-    expect(log[0]!.text).toContain('Következő időpontja')
+    // v2.13 10. pont C: a laikus e-mail időpontot nem tartalmaz – a napló az egyeztetés tényét rögzíti
+    expect(log[0]!.text).toContain('a kezelés lezárásakor egyeztetve')
   })
   it('megtartott meglévő időpont + bepipált tájékoztató → sincs teendő', async () => {
     const { t, informTasks } = await setup(true)

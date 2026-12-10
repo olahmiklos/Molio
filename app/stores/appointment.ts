@@ -4,7 +4,8 @@ import { useDataStore } from './data'
 import { addDays, dow, fromYmd, today, uid, ymd } from '~/utils/dates'
 import type { Appointment, DeletedAppt, PlannedItem } from '~/utils/types'
 import { canRestore, recalcAppt } from '~/utils/v22'
-import { apptPrice, apptStartDate, isCancelReply, recordForAppt, remindInfo, riskFor } from '~/utils/logic'
+import { apptPrice, apptStartDate, isCancelReply, recordForAppt, riskFor } from '~/utils/logic'
+import { apptKey, changeNotice, reminderState } from '~/utils/v213b'
 import { ROOM_ID } from '~/utils/defaults'
 
 export type CalMode = 'day' | 'week' | 'month'
@@ -32,13 +33,21 @@ export const useAppointmentStore = defineStore('appointment', () => {
 
   function create(a: Omit<Appointment, 'id' | 'created' | 'roomId'>) {
     // v2.5 3. pont: az időpont a kezelő orvos rendelőjét kapja (ha nincs, az alap rendelőt)
-    const na: Appointment = { ...a, id: uid(), created: today(), roomId: db.value.doctors.find(d => d.id === a.doctorId)?.roomId || ROOM_ID }
+    // v2.13 10. pont: a foglalás ideje – 3 munkanapnál rövidebb idővel foglalt időpontra nem megy emlékeztető
+    const na: Appointment = { ...a, id: uid(), created: today(), bookedAt: new Date().toISOString(), roomId: db.value.doctors.find(d => d.id === a.doctorId)?.roomId || ROOM_ID }
     db.value.appointments.push(na)
     return na
   }
   function update(id: string, patch: Partial<Appointment>) {
     const a = byId(id); if (!a) return
-    if ((patch.date && patch.date !== a.date) || (patch.start && patch.start !== a.start)) { delete a.sentAt; delete a.cancelSignal }
+    if ((patch.date && patch.date !== a.date) || (patch.start && patch.start !== a.start)) {
+      // v2.13 10. pont: áthelyezés a kiküldött emlékeztető után → e-mailes módosítási értesítő (ha kér), különben telefonos megkeresés;
+      // az új időpontra a szabály szerint új emlékeztető jár (ha még van legalább 3 munkanap) – az áthelyezés ideje az új „foglalási idő”
+      const wasSent = (a.reminders || []).some(r => r.for === apptKey(a))
+      if (wasSent) changeNotice(db.value, a, 'módosítás')
+      delete a.sentAt; delete a.cancelSignal
+      a.bookedAt = new Date().toISOString()
+    }
     Object.assign(a, patch)
   }
   /** törlés / lemondás (spec v2.2, 2. pont): az időpont „törölve” állapotban 30 napig megmarad és visszaállítható; a tételek sorsa: nyitott javaslatként visszakerülnek a Teendőkbe, vagy átkerülnek egy másik időpontra */
@@ -140,7 +149,7 @@ export const useAppointmentStore = defineStore('appointment', () => {
     const t0 = today(), end = addDays(t0, 7)
     return db.value.appointments.filter(a => a.date >= t0 && a.date <= end && !recordForAppt(db.value, a.id) && a.status !== 'noshow')
       .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
-      .map(a => ({ a, rk: riskFor(db.value, a), ri: remindInfo(a), price: apptPrice(db.value, a) }))
+      .map(a => ({ a, rk: riskFor(db.value, a), ri: reminderState(db.value, a), price: apptPrice(db.value, a) }))
   })
   const defaultBookingDate = () => (dow(today()) <= 5 ? today() : addDays(today(), 8 - dow(today())))
 

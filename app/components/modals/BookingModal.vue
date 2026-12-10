@@ -5,7 +5,8 @@ import { useAppointmentStore } from '~/stores/appointment'
 import { usePatientStore } from '~/stores/patient'
 import { useUiStore } from '~/stores/ui'
 import { DAYS, dayDiff, dow, esc, fmtBirth, fmtDate, fmtLong, fmtShort, fromMin, norm, toMin, today } from '~/utils/dates'
-import type { Appointment, Planned, PlannedItem, RemindChoice } from '~/utils/types'
+import type { Appointment, Patient, Planned, PlannedItem, RemindChoice } from '~/utils/types'
+import { apptKey, changeNotice, reminderLine, reminderState } from '~/utils/v213b'
 import { useSuggestionStore } from '~/stores/suggestion'
 import NearApptModal from './NearApptModal.vue'
 import ApptSameModal, { type SameChoice } from './ApptSameModal.vue'
@@ -51,12 +52,21 @@ const note = ref(ed?.note || '')
 const plannedText = ref(ed?.planned ? teethStr(ed.planned.teeth, ed.planned.surfaces) : sgList.filter(g => g.tooth).map(g => g.tooth + ' ' + g.surfaces.join('')).join(', '))
 const warnedKey = ref('')
 const msgEl = ref<HTMLElement | null>(null)
-const rem = ref<RemindChoice>(ed ? { ...ed.remind } : { sms: db.value.settings.notify.sms, email: db.value.settings.notify.email, timing: db.value.settings.notify.timing })
+// v2.13 10. pont: az emlékeztető a páciens két kapcsolójából számolódik (3 munkanappal előtte, 10:00) – foglaláskor nincs külön választás
+const rem = ref<RemindChoice>(ed ? { sms: !!ed.remind?.sms, email: !!ed.remind?.email } : { sms: true, email: false })
 const msg = ref('')
 
 const patient = computed(() => (patientId.value ? patients.byId(patientId.value) : null))
-watch(patientId, id => { if (!id || ed) return; const p = patients.byId(id); if (p) rem.value = { ...p.remind, timing: db.value.settings.notify.timing } })
-if (patientId.value && !ed) { const p = patients.byId(patientId.value); if (p) rem.value = { ...p.remind, timing: db.value.settings.notify.timing } }
+watch(patientId, id => { if (!id) return; const p = patients.byId(id); if (p) rem.value = { sms: !!p.remind?.sms, email: !!p.remind?.email } })
+if (patientId.value) { const p = patients.byId(patientId.value); if (p) rem.value = { sms: !!p.remind?.sms, email: !!p.remind?.email } }
+/** az emlékeztető előnézete a választott időpontra (új foglalásnál a foglalás ideje most) */
+const remPreview = computed(() => {
+  if (!date.value) return ''
+  const p = patientId.value ? patients.byId(patientId.value) : null
+  const fake = { id: ed?.id || '_', patientId: p?.id || '_', doctorId: doctorId.value, roomId: '', date: date.value, start: start.value, dur: 0, buffer: 0, typeIds: [], note: '', remind: rem.value, created: today(), bookedAt: ed && ed.date === date.value && ed.start === start.value ? ed.bookedAt : new Date().toISOString(), reminders: ed?.reminders } as Appointment
+  const pl = p ? [p] : [{ id: '_', phone: draft.value.phone, email: draft.value.email, remind: { sms: !!draft.value.phone.trim(), email: false } } as unknown as Patient]
+  return reminderLine(reminderState({ patients: pl }, fake))
+})
 
 const hits = computed(() => {
   const s = norm(q.value.trim()); if (s.length < 2) return []
@@ -214,7 +224,8 @@ async function mergeInto(id: string): Promise<boolean> {
   Object.assign(a, { items: plan.items, typeIds: plan.typeIds, dur: plan.dur, buffer: plan.buffer, doctorId: docId, start: st, planned: teeth.length ? { teeth, surfaces } : a.planned, note: [a.note, note.value.trim()].filter(Boolean).join(' · ') })
   sugs.book(picked.value, a.id, docId)
   logAppt(a, 'asszisztens', `összevonás: ${types.value.map(typeById2).join(', ')} hozzáadva (${snap.dur} → ${a.dur} perc)`)
-  if (a.sentAt && await ui.confirm('A páciens erről az időpontról már kapott értesítést. Küldjünk értesítést a módosításról? <span class="small">(Demó: tényleges küldés nélkül.)</span>', 'Értesítés küldése', false, 'Nem')) { a.sentAt = new Date().toISOString(); logAppt(a, 'asszisztens', 'módosításról szóló értesítés kiküldve (szimulált)') }
+  // v2.13 10. pont: a kiküldött emlékeztető utáni módosításról e-mailes értesítő (ha a páciens kér), különben telefonos megkeresés; új időpontra új emlékeztető
+  if ((snap.reminders || []).some(r => r.for === apptKey(snap)) && apptKey(snap) !== apptKey(a)) { const how = changeNotice(db.value, a, 'módosítás'); a.bookedAt = new Date().toISOString(); delete a.sentAt; ui.toast(how === 'email' ? 'Módosítási értesítő e-mailben (demó)' : 'Telefonos értesítés a Teendők közé került') }
   ap.calDate = a.date
   ui.close()
   ui.toast(`Összevonva: ${fmtDate(a.date)} ${a.start} (${docName(docId)}), új időtartam ${a.dur} perc`, { label: 'Visszavonás', fn: () => {
@@ -236,14 +247,13 @@ async function save() {
     const dup = patients.findDuplicate(d.name, d.birth)
     if (dup) { msg.value = `Már van ilyen páciens: ${dup.name} (szül. ${fmtBirth(dup.birth)}). Válaszd ki a keresőből.`; return }
     if (!d.doctorId) { msg.value = 'Új páciensnél a kezelő orvos megadása kötelező.'; return }
-    if (rem.value.email && !d.email.trim()) { msg.value = 'E-mail emlékeztetőhöz add meg az e-mail címet, vagy kapcsold ki az e-mailt.'; return }
-    const np = patients.create({ ...d, name: d.name.trim(), phone: d.phone.trim(), email: d.email.trim(), remind: { sms: rem.value.sms, email: rem.value.email } })
+    // v2.13 10. pont A: új páciensnél SMS be (ha van telefonszám), e-mail ki – a kapcsolók a páciens adatlapján állíthatók
+    const np = patients.create({ ...d, name: d.name.trim(), phone: d.phone.trim(), email: d.email.trim() })
     pid = np.id; patientId.value = pid; newP.value = false
   }
   const pp = patients.byId(pid)!
   if (!pp.doctorId) pp.doctorId = doctorId.value
-  if (rem.value.email && !pp.email) { msg.value = 'E-mail emlékeztetőhöz add meg a páciens e-mail címét (karton → Adatok szerkesztése), vagy kapcsold ki az e-mailt.'; return }
-  pp.remind = { sms: rem.value.sms, email: rem.value.email }
+  rem.value = { sms: !!pp.remind?.sms, email: !!pp.remind?.email }
   if (!types.value.length) { msg.value = 'Válassz legalább egy kezelést.'; return }
   if (!date.value) { msg.value = 'Add meg a dátumot.'; return }
   if (offWork.value && !urgent.value) { msg.value = `${offText.value}.${nextFree.value ? ` Legközelebbi rendelési idő szabad hellyel: ${fmtDate(nextFree.value[0])} ${nextFree.value[1]}.` : ''} Sürgős esetben a tiltás indoklással felülbírálható.`; return }
@@ -342,13 +352,9 @@ async function save() {
       <button class="btn sm" @click="flagPatient">Bekapcsolom</button>
     </div>
     <div class="field">
-      <label class="f">Emlékeztetőt kér? <span class="n">(kérdezd meg a pácienst)</span></label>
+      <label class="f">Emlékeztető <span class="n">(automatikus, 3 munkanappal előtte 10:00-kor; az SMS / e-mail kapcsoló a páciens adatlapján)</span></label>
       <div class="row">
-        <label class="chip" :class="{ on: rem.sms }" @click.prevent="rem.sms = !rem.sms">📱 SMS</label>
-        <label class="chip" :class="{ on: rem.email }" @click.prevent="rem.email = !rem.email">✉ E-mail</label>
-        <select v-model="rem.timing" class="inp auto">
-          <option value="24">24 órával előtte</option><option value="48">48 órával előtte</option><option value="24+2">24 és 2 órával előtte</option>
-        </select>
+        <span class="small" data-test="foglalas-emlekezteto">{{ remPreview || '–' }}</span>
       </div>
     </div>
     <div class="field">

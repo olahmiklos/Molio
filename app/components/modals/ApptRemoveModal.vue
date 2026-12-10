@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apptKey, changeNotice } from '~/utils/v213b'
 // Jövőbeli időpont törlése / lemondása (spec v2.2, 2. pont; v2.4 11. pont, B-012): megerősítés (páciens, időpont, tételek), ok, a tételek sorsa
 // (másik időpontba / vissza az egyeztetendők közé / törlés a tételekkel együtt), értesítés kérdése, 30 napos visszaállítás, „Visszavonás”
 import { useDataStore } from '~/stores/data'
@@ -34,8 +35,11 @@ async function go() {
   if (!rs) { msg.value = 'Add meg az okot.'; return }
   if (fate.value === 'move' && allItems.value.length && !target.value) { msg.value = 'Válaszd ki, melyik időpontra kerüljenek a tételek.'; return }
   const when = `${fmtDate(a.value.date)} ${a.value.start}`
-  // v2.4 11. pont 7.: ha a páciens már kapott értesítést, a program rákérdez (a demóban tényleges küldés nélkül)
-  const notified = a.value.sentAt ? await ui.confirm('A páciens erről az időpontról már kapott értesítést. Küldjünk értesítést a ' + (props.kind === 'cancel' ? 'lemondásról' : 'törlésről') + '? <span class="small">(Demó: tényleges küldés nélkül.)</span>', 'Értesítés küldése', false, 'Nem') : false
+  // v2.13 10. pont: ha a páciens már kapott emlékeztetőt, a törlésről / lemondásról e-mailes értesítő megy (ha e-mail-értesítést kér), különben telefonos megkeresés kerül a Teendők közé
+  const sent = !!a.value.sentAt || (a.value.reminders || []).some(r => r.for === apptKey(a.value!))
+  const how = sent ? changeNotice(db.value, a.value, props.kind === 'cancel' ? 'lemondás' : 'törlés') : null
+  const notified = how === 'email'
+  if (how === 'phone') ui.toast('A páciens nem kér e-mailt – telefonos értesítés a Teendők közé került')
   const d = ap.remove(props.id, { kind: props.kind, reason: rs, by: 'asszisztens', moveTo: fate.value === 'move' && allItems.value.length ? target.value : null, drop: fate.value === 'drop', notified })
   ui.close(); ui.close()
   ui.toast(`Időpont ${props.kind === 'cancel' ? 'lemondva' : 'törölve'}: ${when}`, d ? { label: 'Visszavonás', fn: () => { const r = ap.restore(d.id); ui.toast(r.ok ? 'Időpont visszaállítva' : 'Nem állítható vissza: ' + r.why) } } : undefined)

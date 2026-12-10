@@ -1,4 +1,5 @@
 // Páciensek: nyilvántartás, keresés, fogazat, gyors betegösszefoglaló
+import { defaultNotifyChoice } from '~/utils/v213b'
 import { defineStore } from 'pinia'
 import { useDataStore } from './data'
 import { ageOn, fmtDate, norm, today, uid } from '~/utils/dates'
@@ -33,7 +34,8 @@ export const usePatientStore = defineStore('patient', () => {
 
   function create(p: Omit<Patient, 'id' | 'created' | 'dentitionHistory' | 'statuses' | 'remind'> & Partial<Patient>) {
     const np: Patient = {
-      remind: { sms: db.value.settings.notify.sms, email: db.value.settings.notify.email },
+      // v2.13 10. pont A: új páciensnél SMS be (ha van telefonszám), e-mail ki (csak kifejezett kérésre)
+      remind: defaultNotifyChoice(p),
       ...p, id: uid(), created: today(), statuses: [],
       dentitionHistory: [{ date: today(), to: p.dentition }],
     } as Patient

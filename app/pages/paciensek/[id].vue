@@ -28,6 +28,9 @@ import { apptPrice } from '~/utils/logic'
 import InformModal from '~/components/modals/InformModal.vue'
 import ApptRemoveModal from '~/components/modals/ApptRemoveModal.vue'
 import { INFO_ARCH_TEXT, infoState } from '~/utils/v24'
+import { reminderLine, reminderState } from '~/utils/v213b'
+import ProSummaryView from '~/components/sum/ProSummaryView.vue'
+import NotifySwitches from '~/components/NotifySwitches.vue'
 import { usePerioStore } from '~/stores/perio'
 import PerioChart from '~/components/PerioChart.vue'
 import { perioCompare, perioLine, trendCounts } from '~/utils/perio'
@@ -128,6 +131,9 @@ const statusSummary = (teeth: Record<string, string[]>) => {
     <div class="pagehead">
       <NuxtLink to="/paciensek" class="btn">‹ Páciensek</NuxtLink>
       <h1>{{ p.name }}</h1>
+      <!-- v2.13 10. pont A: a bekapcsolt értesítési csatornák kis ikonja -->
+      <span v-if="p.remind?.sms && p.phone" class="badge b-gray" title="SMS-értesítést kér (időpont-emlékeztető)" data-test="ikon-sms">📱</span>
+      <span v-if="p.remind?.email && p.email" class="badge b-gray" title="E-mail-értesítést kér" data-test="ikon-email">✉</span>
       <HealthWarning :text="p.healthWarning" />
       <div class="spacer" />
       <button class="btn" @click="ui.open(PatientFormModal, { id: p.id })">Adatok szerkesztése</button>
@@ -157,6 +163,8 @@ const statusSummary = (teeth: Record<string, string[]>) => {
           <div>TAJ-szám</div><div>{{ p.taj || '–' }}</div>
           <div>Telefon</div><div>{{ p.phone }}</div>
           <div>E-mail</div><div>{{ p.email || '–' }}</div>
+          <!-- v2.13 10. pont A: két értesítési kapcsoló (naplóval) -->
+          <div>Értesítés</div><div><NotifySwitches :patient-id="p.id" /></div>
           <div>Lakcím</div><div>{{ p.address || '–' }}</div>
           <div>Belső megjegyzés</div><div><InternalNote :text="p.internalNote" /></div>
           <div>Ráhagyás</div>
@@ -235,6 +243,8 @@ const statusSummary = (teeth: Record<string, string[]>) => {
           <button class="btn sm go" title="Kezelés indítása" @click.stop="startFrom({ apptId: a.id })">Indítás</button>
         </div>
         <div class="small" style="margin-top:4px">{{ plannedLine(a) }}</div>
+        <!-- v2.13 10. pont D: az emlékeztető állapota (ütemezve + dátum + csatorna → kiküldve) -->
+        <div class="small muted" data-test="karton-emlekezteto">{{ reminderLine(reminderState(db, a)) }}</div>
         <div v-for="i in (a.items || []).filter(x => x.suggestionId)" :key="i.suggestionId" class="small muted">↳ {{ tname(i.typeId) }}{{ i.tooth ? ' · ' + i.tooth : '' }}: {{ db.suggestions.find(x => x.id === i.suggestionId) ? sugSourceText(db, db.suggestions.find(x => x.id === i.suggestionId)!) : '' }}</div>
       </div>
       <div v-for="g in pending" :key="g.id" class="rec" style="cursor:pointer;border-left:3px solid var(--orange)" @click="ui.open(SuggestionModal, { id: g.id })">
@@ -289,6 +299,8 @@ const statusSummary = (teeth: Record<string, string[]>) => {
             </div>
             <div v-if="sugsOfRecord(db, r.id).length" class="small" style="margin-top:4px;color:var(--orange)" :title="sugsOfRecord(db, r.id).map(x => tname(x.s.typeId) + (x.s.tooth ? ' · ' + x.s.tooth : '') + ' – ' + x.where).join('\n')">↳ <a v-for="x in sugsOfRecord(db, r.id)" :key="x.s.id" style="cursor:pointer;margin-right:8px" @click="ui.open(SuggestionModal, { id: x.s.id })">{{ tname(x.s.typeId) }}{{ x.s.tooth ? ' · ' + x.s.tooth : '' }}</a></div>
             <div v-for="(n, k) in (r.notDone || [])" :key="'nd' + k" class="small" style="color:#a1241a">Nem történt meg: {{ tname(n.typeId) }}{{ n.tooth ? ' (' + n.tooth + ')' : '' }}{{ n.note ? ' – ' + n.note : '' }}</div>
+            <!-- v2.13 9. pont: a jóváhagyott szakmai összefoglaló (AI-jelöléssel) felül; alatta a tételes összefoglaló; 2. pont: jóváhagyási napló -->
+            <ProSummaryView v-if="r.summary?.pro || r.summary?.approval" :pro="r.summary.pro" :approval="r.summary.approval" />
             <div v-if="r.summary?.text" class="small" style="white-space:pre-line;background:#f6f9fb;border-radius:8px;padding:6px 10px;margin:4px 0" data-test="kezelesi-osszefoglalo-karton">{{ r.summary.text }}</div>
             <p v-else-if="r.text">{{ r.text }}</p>
             <!-- v2.12b 3. pont D7: állapotok ikonsorban (rámutatásra szöveg); csak a teendőt igénylő kiemelve -->

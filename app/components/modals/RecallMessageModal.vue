@@ -5,6 +5,7 @@ import { useOfficeStore } from '~/stores/office'
 import { useUiStore } from '~/stores/ui'
 import { fmtDate } from '~/utils/dates'
 import { recallText } from '~/utils/office'
+import { emailOk } from '~/utils/v213b'
 
 const props = defineProps<{ patientId: string; typeId: string }>()
 const data = useDataStore()
@@ -18,8 +19,11 @@ const text = ref('')
 const edited = ref(false)
 watch([tplId, row], () => { if (row.value && !edited.value) text.value = recallText(db.value, row.value, tplId.value) }, { immediate: true })
 const p = computed(() => row.value?.patient)
-const useMail = ref(!!p.value?.email), useSms = ref(!!p.value?.phone)
+// v2.13 10. pont B: a kontroll-esedékesség értesítése csak e-mailben (ha a páciens kér); különben telefonos megkeresés
+const mailOk = computed(() => emailOk(p.value))
+const useMail = ref(mailOk.value), useSms = ref(false)
 const chans = computed(() => [useSms.value && 'SMS', useMail.value && 'e-mail'].filter(Boolean) as string[])
+function phoned() { if (!row.value) return; office.invite(props.patientId, props.typeId, ['telefon']); ui.close(); ui.toast(`Telefonos megkeresés rögzítve: ${row.value.patient.name}`) }
 function send() {
   if (!row.value || !chans.value.length) return
   office.invite(props.patientId, props.typeId, chans.value)
@@ -41,13 +45,14 @@ function send() {
     </div>
     <div class="field">
       <label class="f">Csatorna</label>
-      <ChannelPicker v-model:sms="useSms" v-model:email="useMail" :phone="p.phone" :mail="p.email" />
+      <ChannelPicker v-model:sms="useSms" v-model:email="useMail" :phone="p.phone" :mail="p.email" email-only :wants-mail="mailOk" />
     </div>
     <div class="field"><label class="f">Üzenet szövege <span class="n">(küldés előtt javítható)</span></label><textarea v-model="text" class="inp" rows="5" @input="edited = true" /></div>
     <div class="hint">Demó: az üzenet ténylegesen nem megy ki, csak a kiküldés ténye és időpontja rögzül a listán.</div>
     <template #foot>
       <div class="spacer" />
       <button class="btn" @click="ui.close()">Mégse</button>
+      <button v-if="!mailOk && p.phone" class="btn" @click="phoned">📞 Telefonon megkerestem</button>
       <button class="btn pri" :disabled="row.noContact || !chans.length" :title="chans.length ? '' : 'Válasszon csatornát'" @click="send">Küldés (demó)</button>
     </template>
   </ModalShell>

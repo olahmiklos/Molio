@@ -3,6 +3,8 @@
 //   POST /api/diktalas/atiras        – hang → szöveg (Workers AI: Whisper large-v3-turbo, magyar, szakszó-szöveggel); a válasz a fejlesztői nézethez diagnosztikát is ad
 //                                      fejlécek: x-molio-vad, x-molio-prompt, x-molio-device (a v2.9 5. pont óta nincs beam / prefix / változat fejléc)
 //   POST /api/diktalas/ertelmezes    – szöveg → strukturált tételek (Workers AI nyelvi modell), csak a Molio kódkészleteiből választva
+//   POST /api/osszefoglalo/javaslat  – v2.6 8. / v2.10 3. pont: eltérés- és szabad mondatok megfogalmazása (szakmai + laikus)
+//   POST /api/osszefoglalo/szakmai   – v2.13 9. pont: AI által írt szakmai kezelési összefoglaló (a kartonba, orvosi jóváhagyás után); v2.13 1. pont: AI_BOUNDARY
 //   POST /api/diktalas/naplo         – anonimizált javítási napló központi gyűjtése (Cloudflare KV, ha be van kötve)
 //   GET  /api/diktalas/keret         – a napi ingyenes AI-keret becsült állapota
 //   POST /api/diktalas/tanult-javitas – v2.4 6., 15. pont, v2.5 4. pont: tanult (szó- és értelmezési) javítások és rövidítések központi mentése ágak szerint (egy kötegben egy írás)
@@ -204,7 +206,9 @@ async function interpret(req: Request, env: Env): Promise<Response> {
 /* ---------- v2.6 8. pont: az eltérés-mondatok megfogalmazása az összefoglalóba (csak a rögzített adatokból, óvatosan, diagnózis nélkül) ----------
  * v2.10 3. pont: a szabad szövegű közlések (tanács / gyógyszer, lefolyás / megjegyzés, egyéb) rövid szakmai mondata és laikus változata;
  * a számellenőrzést a kliens végzi (az AI-mondat minden száma a forrásmondatban is szerepeljen), a tokenszám a Workers AI usage-éből, különben becslés. */
-export const SUM_SYSTEM = 'Fogorvosi kezelési összefoglaló magyar nyelvű, szakmailag óvatos mondatait írod. Minden megadott tényből EGY rövid mondatot írj. Csak a megadott tényt használd, ne találj ki adatot, ne állíts diagnózist; ha következtetés, azt lehetőségként fogalmazd („lehetett”, „utalhat”). ' +
+/** v2.13 1. pont: az AI-összefoglaló határa – csak a diktált / rögzített tartalom; új diagnózis, kezelési javaslat, prognózis nélkül (a Molio nem orvostechnikai eszköz) */
+export const AI_BOUNDARY = 'Szigorú határ: csak az orvos által diktált / rögzített tartalmat foglald össze. Nem tehetsz hozzá új diagnózist, kezelési javaslatot, prognózist, leletértékelést vagy saját tanácsot; nem írhatsz olyan fogszámot, számot, anyagot vagy kezelést, amely a bemenetben nem szerepel. Betegazonosító adatot (név, TAJ, születési dátum, cím, telefon, e-mail) ne írj.'
+export const SUM_SYSTEM = 'Fogorvosi kezelési összefoglaló magyar nyelvű, szakmailag óvatos mondatait írod. Minden megadott tényből EGY rövid mondatot írj. Csak a megadott tényt használd, ne találj ki adatot, ne állíts diagnózist; ha következtetés, azt lehetőségként fogalmazd („lehetett”, „utalhat”). ' + AI_BOUNDARY + ' ' +
   'A „free” fajtájú tétel az orvos szó szerint diktált közlése (tanács / gyógyszer, a beavatkozás lefolyása, szövődmény / rendkívüli esemény, megjegyzés, fogszín): csak az elhangzott tartalmat fogalmazd meg rövid, szakmai mondatban; ne tégy hozzá adatot, ne változtass számot (fogszám, adag, gyakoriság, mennyiség) – minden szám pontosan úgy szerepeljen, ahogy elhangzott. ' +
   'Válasz: JSON objektum, kulcs = a tény azonosítója, érték = { "text": a szakmai mondat, "lay": ugyanez közérthető, szakszó és rövidítés nélküli nyelven a páciensnek (csak ha kérik) }.'
 export interface SumFact { id: string; text: string; kind: 'dev' | 'free'; cat?: string }
@@ -249,6 +253,48 @@ async function summarize(req: Request, env: Env): Promise<Response> {
     const tokens = u && typeof u.prompt_tokens === 'number' && typeof u.completion_tokens === 'number' ? { in: u.prompt_tokens, out: u.completion_tokens, exact: true } : { in: Math.ceil((SUM_SYSTEM.length + user.length) / 4), out: Math.ceil(raw.length / 4), exact: false }
     return json({ ok: true, model, lines, lay, tokens })
   } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }, 502) }
+}
+
+/* ---------- v2.13 9. pont: AI által írt szakmai kezelési összefoglaló (a kartonba, orvosi jóváhagyás után) ----------
+ * Bemenet: a diktált szöveg (a kliens már kiszűrte a betegazonosítókat) és a rögzített tények (tételek, anyagok, tényrész-mondatok).
+ * Kimenet: néhány mondatos, folyó szöveg szakmai nyelven. A kliens ellenőrző szabálya veti össze a tételekkel (szám, fog, új klinikai tartalom). */
+export const PRO_SYSTEM = 'Fogorvosi kezelési összefoglalót írsz a beteg kartonjába, magyarul, szakmai nyelven, folyó szövegben, 2–5 mondatban, múlt időben. ' +
+  'Forrás: a diktált szöveg és a rögzített tények (fog, felszín, kezelés, anyag, mennyiség, lelet, panasz, érzéstelenítés, tájékoztatás). Sorrend: panasz, lelet, elvégzett kezelés (fog, felszín, anyag), érzéstelenítés, tájékoztatás, következő teendő – ami a bemenetben nincs, azt hagyd ki. ' +
+  'Minden számot (fogszám, mennyiség, adag) pontosan úgy írj, ahogy a bemenetben szerepel. ' + AI_BOUNDARY + ' ' +
+  'Válasz: JSON objektum: {"text": "az összefoglaló"}.'
+export interface ProBody { dictated: string; facts: string[]; teeth: number[] }
+export function proBody(raw: unknown): ProBody | null {
+  const b = (raw || {}) as { dictated?: unknown; facts?: unknown; teeth?: unknown }
+  const dictated = typeof b.dictated === 'string' ? b.dictated.slice(0, 2500) : ''
+  const facts = Array.isArray(b.facts) ? b.facts.filter(f => typeof f === 'string').map(f => String(f).slice(0, 300)).slice(0, 40) : []
+  const teeth = Array.isArray(b.teeth) ? b.teeth.filter(n => Number.isInteger(n)).slice(0, 32) as number[] : []
+  if (!dictated.trim() && !facts.length) return null
+  return { dictated, facts, teeth }
+}
+/** a modell válaszából a szöveg (JSON {"text"} vagy nyers szöveg) */
+export function proText(raw: string): string {
+  const m = raw.match(/\{[\s\S]*\}/)
+  if (m) { try { const j = JSON.parse(m[0]) as { text?: unknown }; if (typeof j.text === 'string') return j.text.trim().slice(0, 1500) } catch { /* nem JSON */ } }
+  return ''
+}
+async function proSummary(req: Request, env: Env): Promise<Response> {
+  let raw: unknown
+  try { raw = await req.json() } catch { return json({ ok: false, error: 'hibás kérés' }, 400) }
+  const body = proBody(raw)
+  if (!body) return json({ ok: false, error: 'nincs tartalom' }, 400)
+  const used = await quotaGet(env)
+  if (used !== null && used >= DAILY_NEURONS) return json({ ok: false, error: 'a mai AI-keret elfogyott', exhausted: true }, 429)
+  const model = env.AI_MODEL || DEFAULT_LLM
+  const user = JSON.stringify({ diktalas: body.dictated, tenyek: body.facts, fogak: body.teeth })
+  const t0 = Date.now()
+  try {
+    const out = await withTimeout(env.AI.run(model, { messages: [{ role: 'system', content: PRO_SYSTEM }, { role: 'user', content: user }], max_tokens: 600, temperature: 0, response_format: { type: 'json_object' } }), 12_000)
+    await quotaAdd(env, COST.llm)
+    const r = typeof out?.response === 'string' ? out.response : JSON.stringify(out?.response ?? out)
+    const text = proText(r)
+    if (!text) return json({ ok: false, error: 'a modell válasza nem értelmezhető' }, 502)
+    return json({ ok: true, model, text, ms: Date.now() - t0 })
+  } catch (e) { return json({ ok: false, error: String((e as Error).message || e).slice(0, 120) }, 502) }
 }
 
 async function logEntries(req: Request, env: Env): Promise<Response> {
@@ -370,9 +416,9 @@ async function route(req: Request, env: Env): Promise<Response> {
     if (p === '/api/diktalas/naplo') return logEntries(req, env)
     if (p === '/api/diktalas/tanult-javitas') return learnSave(req, env, host)
     if (p === '/api/diktalas/proba') return test ? trialSave(req, env) : json({ ok: false, error: 'ismeretlen végpont' }, 404)
-    if (p === '/api/osszefoglalo/javaslat') {
+    if (p === '/api/osszefoglalo/javaslat' || p === '/api/osszefoglalo/szakmai') {
       if (!(await rateLimit(env, device))) return json({ ok: false, error: 'eszközönként legfeljebb 60 kérés / óra', limited: true }, 429)
-      return summarize(req, env)
+      return p.endsWith('szakmai') ? proSummary(req, env) : summarize(req, env)
     }
     if (p === '/api/diktalas/atiras' || p === '/api/diktalas/ertelmezes') {
       if (!(await rateLimit(env, device))) return json({ ok: false, error: 'eszközönként legfeljebb 60 kérés / óra', limited: true }, 429)

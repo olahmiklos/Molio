@@ -122,13 +122,11 @@ export function keptAppt<A extends { date: string; start: string; typeIds: strin
   const lo = addDays(due, -KEEP_DAYS), hi = addDays(due, KEEP_DAYS)
   return appts.filter(a => a.date <= hi && (a.typeIds.includes(typeId) || a.date >= lo)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0] || null
 }
-/** a tájékoztató csatornái a páciens elérhetősége és értesítési beállítása szerint (SMS, ha van telefon; e-mail, ha van cím és kéri) */
+/**
+ * A tájékoztató (laikus kezelési összefoglaló) csatornái. v2.13 10. pont C: csak e-mailben megy, és csak ha a páciens e-mail-értesítést kér és van e-mail-címe
+ * (SMS-ben nem – az SMS kizárólag időpont-emlékeztető). Üres: a záró összesítőben nincs tájékoztató-sor.
+ */
 export function infoChannels(p?: { phone?: string; email?: string; remind?: { sms?: boolean; email?: boolean } } | null): string[] {
   if (!p) return []
-  const ch: string[] = []
-  const phone = !!p.phone?.trim(), mail = !!p.email?.trim()
-  if (phone && (p.remind?.sms || !mail)) ch.push('SMS')
-  if (mail && (p.remind?.email || !phone)) ch.push('e-mail')
-  if (!ch.length && phone) ch.push('SMS')
-  return ch
+  return p.remind?.email && p.email?.trim() ? ['e-mail'] : []
 }

@@ -6,6 +6,7 @@ import { useUiStore } from '~/stores/ui'
 import { useTreatmentStore } from '~/stores/treatment'
 import { fmtDate, fmtFt, fmtPrice, parseKw, today } from '~/utils/dates'
 import { defaultNotify } from '~/utils/defaults'
+import { fillRemind, remindTplIssues, smsCountText, smsSegments } from '~/utils/v213b'
 import { fillTpl, futureAppts } from '~/utils/logic'
 import { APP_VERSION, SPEC } from '~/utils/meta'
 import { CONSENT_TPL } from '~/utils/office'
@@ -43,6 +44,7 @@ const saved = () => ui.toast('Mentve')
 
 const sample = computed(() => futureAppts(db.value)[0] || { patientId: db.value.patients[0]!.id, doctorId: db.value.doctors[0]!.id, date: today(), start: '10:00', typeIds: [db.value.types[0]!.id] })
 function resetTpl() { const d = defaultNotify(); Object.assign(st.value.notify, { smsTpl: d.smsTpl, mailSubj: d.mailSubj, mailTpl: d.mailTpl }); saved() }
+void fillTpl
 
 function addRecallTpl() { st.value.recallTemplates.push({ id: uid(), name: 'Új sablon', text: 'Kedves {név}! ' }); saved() }
 function delRecallTpl(id: string) { if (st.value.recallTemplates.length <= 1) { ui.toast('Legalább egy sablon kell.'); return } st.value.recallTemplates = st.value.recallTemplates.filter(x => x.id !== id); saved() }
@@ -130,27 +132,25 @@ async function resetDemo() {
     <!-- értesítések -->
     <template v-else-if="tab === 'notify'">
       <div class="card">
-        <h2>Alapértelmezett emlékeztető</h2>
-        <InfoTip>Új páciensnél ez a kiinduló beállítás; a recepciós a foglaláskor megkérdezi a pácienst, és átállíthatja. A páciens választását a program megjegyzi.</InfoTip>
-        <div class="row">
-          <label class="chip" :class="{ on: st.notify.sms }" @click.prevent="st.notify.sms = !st.notify.sms; saved()">📱 SMS</label>
-          <label class="chip" :class="{ on: st.notify.email }" @click.prevent="st.notify.email = !st.notify.email; saved()">✉ E-mail</label>
-          <select v-model="st.notify.timing" class="inp auto" @change="saved"><option value="24">24 órával előtte</option><option value="48">48 órával előtte</option><option value="24+2">24 és 2 órával előtte</option></select>
-        </div>
+        <h2>Időpont-emlékeztető</h2>
+        <!-- v2.13 10–11. pont: automatikus, 3 munkanappal előtte 10:00-kor; a csatornát a páciens két kapcsolója dönti el -->
+        <InfoTip>Az emlékeztető <b>automatikus</b>: a tervezett kezelés előtt <b>3 munkanappal, 10:00-kor</b> megy ki, időpontonként egyszer (a hétvége és a munkaszüneti napok kimaradnak, az áthelyezett szombati munkanap munkanapnak számít). 3 munkanapnál rövidebb idővel foglalt időpontra nem megy. A csatornát a páciens adatlapján lévő két kapcsoló dönti el (SMS-értesítést kér / e-mail-értesítést kér); új páciensnél SMS be (ha van telefonszám), e-mail ki. Az SMS csak időpont-emlékeztető; a szöveg a cég nevével kezdődik, a kezelés nevét nem tartalmazza, lemondás telefonon. <span class="small">(Demó: valódi SMS / e-mail nem megy ki.)</span></InfoTip>
       </div>
       <div class="card">
-        <h2>Üzenetsablonok</h2>
-        <InfoTip>Behelyettesíthető mezők: {név} {dátum} {idő} {orvos} {kezelés} {klinika} {cím} {telefon}</InfoTip>
+        <h2>Üzenetsablon – emlékeztető</h2>
+        <InfoTip>Mezők: {cégnév} {dátum} (évvel) {dátum rövid} (év nélkül) {nap} {idő} {orvos} {telefon} {cím}. A {kezelés} (egészségügyi adat) nem használható – a kitöltés üresen hagyja.</InfoTip>
         <div class="grid2">
           <div>
-            <div class="field"><label class="f">SMS szövege <span class="n">({{ fillTpl(db, st.notify.smsTpl, sample).length }} karakter a mintával)</span></label><textarea v-model.lazy="st.notify.smsTpl" class="inp" rows="4" @change="saved" /></div>
+            <div class="field"><label class="f">Emlékeztető szövege (SMS és e-mail) <span class="n">({{ smsCountText(smsSegments(fillRemind(db, st.notify.smsTpl, sample))) }} a mintával)</span></label><textarea v-model.lazy="st.notify.smsTpl" class="inp" rows="4" data-test="emlekezteto-sablon" @change="saved" /></div>
+            <div v-if="remindTplIssues(st.notify.smsTpl).length" class="warn">A sablonban egészségügyi adat mező van: {{ remindTplIssues(st.notify.smsTpl).map(k => '{' + k + '}').join(', ') }} – az emlékeztető csak időpontot tartalmazhat, ezért ez üresen marad.</div>
+            <div v-if="smsSegments(fillRemind(db, st.notify.smsTpl, sample)).level === 'over'" class="warn" data-test="sms-tul-hosszu">Több mint 2 SMS-szegmens – rövidítsd a szöveget (cél 1, legfeljebb 2 szegmens).</div>
             <div class="field"><label class="f">E-mail tárgya</label><input v-model.lazy="st.notify.mailSubj" class="inp" @change="saved"></div>
-            <div class="field"><label class="f">E-mail szövege</label><textarea v-model.lazy="st.notify.mailTpl" class="inp" rows="9" @change="saved" /></div>
           </div>
           <div>
             <label class="f">Előnézet (a következő időpont adataival)</label>
-            <div class="sms">{{ fillTpl(db, st.notify.smsTpl, sample) }}</div>
-            <div class="mail" style="margin-top:12px"><b>{{ fillTpl(db, st.notify.mailSubj, sample) }}</b><hr><span style="white-space:pre-line">{{ fillTpl(db, st.notify.mailTpl, sample) }}</span></div>
+            <div class="sms">{{ fillRemind(db, st.notify.smsTpl, sample) }}</div>
+            <div class="small muted">{{ smsCountText(smsSegments(fillRemind(db, st.notify.smsTpl, sample))) }}</div>
+            <div class="mail" style="margin-top:12px"><b>{{ fillRemind(db, st.notify.mailSubj, sample) }}</b><hr><span style="white-space:pre-line">{{ fillRemind(db, st.notify.smsTpl, sample) }}</span></div>
           </div>
         </div>
         <div class="row"><div class="spacer" /><button class="btn sm" @click="resetTpl">Sablonok visszaállítása</button></div>

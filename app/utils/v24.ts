@@ -4,6 +4,7 @@
 // – a „Mai feladat” összefoglaló és az elvégzett tételek jelölése (8. pont);
 // – két kezelés összevonása egy időponttá (9. pont, B-011);
 // – a Teendők jelvénye (7., 10., 21. pont).
+import { withAiFooter } from './v213c'
 import { addDays, fmtDate, today, uid } from './dates'
 import type { Appointment, DB, Patient, PlannedItem, TreatmentRecord } from './types'
 import { recordForAppt, typeById } from './logic'
@@ -75,6 +76,8 @@ export function approveAndSend(db: DB, recordId: string, doctorName: string): bo
   const r = db.records.find(x => x.id === recordId), i = r?.patientInfo
   if (!r || !i || infoState(r) !== 'pending') return false
   const now = new Date().toISOString()
+  // v2.13 2. pont: a kiküldött üzenet alján is „AI segítségével készült, orvos által jóváhagyva.”
+  i.text = withAiFooter(i.text)
   i.status = 'sent'; i.approvedBy = doctorName; i.approvedAt = now; i.sentAt = now; i.channels = ['e-mail']
   i.log = [...(i.log || []), { at: now, by: doctorName, what: `jóváhagyva és e-mailben elküldve${i.edited ? ' (a szöveg módosítva)' : ''}` }]
   return true

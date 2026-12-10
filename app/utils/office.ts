@@ -5,6 +5,7 @@ import type { DB, Patient, TreatmentRecord } from './types'
 import { doctorName, typeById } from './logic'
 import { isPrimary, quadrant } from './teeth'
 import { laySurfaces } from './v210'
+import { withAiFooter } from './v213c'
 
 /* ---------- közérthető fogmegnevezés ---------- */
 /** v2.10 3. pont 6.: a fog közérthető neve – „bal alsó első nagyőrlőfog (36)”, tejfognál „bal alsó második tejőrlőfog (75)” */
@@ -122,15 +123,10 @@ export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' 
   ;(extra.advice || []).forEach(c => { if (c.trim() && !care.includes(c.trim())) care.push(c.trim()) })
   if (care.length) { lines.push('', 'Otthoni teendők:'); care.forEach(c => lines.push('• ' + c)) }
   if (extra.notes?.length) lines.push('', `Megjegyzés a kezelésről: ${extra.notes.join(' ')}`)
-  const next = [...db.appointments.filter(a => a.patientId === rec.patientId && a.date > rec.date && a.status !== 'noshow').map(a => ({ date: a.date, start: a.start })),
-    ...(extra.book || []).filter(b => b.date > rec.date).map(b => ({ date: b.date, start: b.time }))].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0]
-  if (next) lines.push('', `Következő időpontja: ${fmtDate(next.date)} ${next.start}.`)
-  else {
-    const rc = nextRecall(db, rec.patientId)
-    if (rc) lines.push('', `Javasolt következő ellenőrzés: ${fmtDate(rc.due)} körül (${rc.typeName.toLowerCase()}).`)
-  }
+  // v2.13 10. pont C: a laikus kezelési összefoglaló e-mailje időpontról nem tartalmaz információt (a következő időpontról az emlékeztető szól)
   lines.push('', `Ha kérdése van, hívjon minket: ${db.settings.phone}.`, '', 'Üdvözlettel:', doctorName(db, rec.doctorId), db.settings.clinic)
-  return lines.join('\n')
+  // v2.13 2. pont: a betegnek szóló laikus összefoglaló alján a jelölés
+  return withAiFooter(lines.join('\n'))
 }
 
 /* ---------- beleegyező nyilatkozat ---------- */
