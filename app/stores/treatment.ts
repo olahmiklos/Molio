@@ -45,7 +45,7 @@ import { fillPlan, fixLaySurfaces, planAskText, type PlanAsk } from '~/utils/v21
 import { fixSurfaceTerms, nextPlanType, proSignature, startView, surfaceFacts, typeVisitKind, viewAfter, visitKinds, visitMismatch, visitLine, type VisitKind } from '~/utils/v214b'
 import { mentionLine, perioMentions } from '~/utils/perio'
 import { perioOn } from '~/utils/v212b'
-import { classifySentence, nextStatusCtx, restTeeth, rmWarnIds, routeDictation, splitSentences, splitStatus, statusOfSentences, type RouteResult } from '~/utils/v212c'
+import { classifySentence, dropViewCmds, nextStatusCtx, restTeeth, rmWarnIds, routeDictation, splitSentences, splitStatus, statusOfSentences, type RouteResult } from '~/utils/v212c'
 import { acceptPkgUpdate, applyChoice, assembleItems, matchesPlan, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
 export type { SItem, SItemState } from '~/utils/v27d'
 
@@ -919,7 +919,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
   }
   // v2.11b 11. pont: a tájékoztatás és a diagnózis saját szakaszba kerül (nem szabad közlésként, nem kétszer)
   // v2.11c 13. pont 2.: azonos tartalmú szabad közlés (azonos kategória, lényegében azonos szöveg) egyszer; eltérő számnál a későbbi érvényes, jelölve
-  const freeAll = computed(() => freeStatements((pipe.value.contentKept || []).filter(k => !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts: sentenceHasFacts, complaints: pipe.value.complaints, advice: pipe.value.advice }))
+  // v2.16 (B-081): a nézetváltó mondat („Most a kezelés.”) nem szabad közlés (nem Megjegyzés-jelölt, nem kerül a páciens-változatba és az AI-hívásba)
+  const freeAll = computed(() => freeStatements((pipe.value.contentKept || []).filter(k => !(pipe.value.commands || []).includes(k) && !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts: sentenceHasFacts, complaints: pipe.value.complaints, advice: pipe.value.advice }))
   const freeStmts = computed(() => dedupeStmts(freeAll.value))
   /** v2.11b 11. pont 3.: szövődmény / rendkívüli esemény – Megjegyzés, jelölve (a tényt is tartalmazó mondat is) */
   const isEvent = (t: string) => EVENT_RE.test(norm(t))
@@ -1162,7 +1163,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const surf: Record<number, Surface[]> = {}
     doneItems.value.forEach(i => { if (i.tooth && i.surfaces.length) surf[i.tooth] = SURFACE_ORDER.filter(v => i.surfaces.includes(v) || surf[i.tooth!]?.includes(v)) })
     // v2.14 6. pont: lezárt kezelés szerkesztésekor a mentett diktált szöveg a forrás (a kifejezett ↻-hez és az ellenőrzéshez)
-    return { dictated: x.recordId ? x.text : keptText(x), facts: [...summaryLines.value.map(l => `${l.section}: ${l.text}`), ...surfaceFacts(surf)], teeth: [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b), surfaces: surf }
+    // v2.16 (B-081): a nézetváltó mondatok nélkül (az AI-hívás szövegébe nem kerülnek)
+    return { dictated: dropViewCmds(x.recordId ? x.text : keptText(x)), facts: [...summaryLines.value.map(l => `${l.section}: ${l.text}`), ...surfaceFacts(surf)], teeth: [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b), surfaces: surf }
   })
   /** v2.14 7. pont (B-075): a lenyomat csak a diktálásból, a tételekből és az anyagokból – a megfogalmazott mondatok (AI-mondatok) elkészülte nem indít újragenerálást */
   const proSig = computed(() => {
@@ -1224,6 +1226,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
       // v2.11c 13. pont: a több diktálásból felismert pontosítások (a későbbi érvényes)
       pontositasok: corrs.value.map(c => (c.kind === 'tooth' ? `fog ${c.from} → ${c.to}` : `${c.item} → ${c.to}`) + ` („${c.src}”)`),
       utkozesek: conflicts.value.map(h => `${h.drug} (${h.group}) ↔ ${h.warning} [${h.sens}; ${h.via}]`),
+      // v2.16 (B-081): a váltószóként kiszűrt (csak a nézetet váltó) mondatok
+      valtoszokentKiszurve: pipe.value.commands || [],
       szabadKozlesek: freeLines.value.map(l => ({ mondat: l.src, kategoria: l.cat, sor: l.section, jeloles: l.mark, ai: a?.free?.[l.id]?.text || null, szamellenorzes: l.check ? (l.check.ok ? 'rendben' : `elvetve – hiányzó szám: ${l.check.missing.join(', ')}`) : 'nem volt AI-mondat', laikus: l.lay, laikusSzakszo: l.layFlag })),
       hivasok: (a?.calls || []).map(c => ({ ido: c.at, mondatok: c.sentences, bemenoToken: c.tokens.in, kimenoToken: c.tokens.out, tokenszam: c.tokens.exact ? 'a Workers AI usage-e' : 'becslés karakterszámból (kb. 4 karakter / token)', siker: c.ok, hiba: c.error || null, szamellenorzes: c.checks })),
     }

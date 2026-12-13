@@ -48,7 +48,26 @@ export type SentKind = 'treat' | 'status' | 'perio' | 'perioAmb' | 'perioIn' | '
 export const STATUS_IN_RE = /^(?:es\s+)?(?:most\s+)?(?:pedig\s+)?(?:jon\s+)?(?:a\s+)?(?:fogazati\s+)?statusz(?:\s*felvetel(?:e)?)?(?:\s+kovetkezik|\s+jon)?$/
 /** v2.15 1. pont: a kezelés szóbeli jelzése („Most a kezelés.”) */
 export const TREAT_IN_RE = /^(?:es\s+)?(?:most\s+)?(?:pedig\s+)?(?:jon\s+)?(?:a\s+)?kezeles(?:\s+kovetkezik|\s+jon)?$/
-const cmdKey = (sent: string) => norm(sent).replace(/[.!?;,:]+/g, ' ').replace(/\s+/g, ' ').trim()
+/** v2.16 (B-081): a státuszfelvétel vége („Státusz vége.”, „Státuszfelvétel kész.”) – a kezelés szóbeli jelzése */
+export const STATUS_OUT_RE = /^(?:es\s+)?(?:a\s+)?(?:fogazati\s+)?statusz(?:\s*felvetel(?:e|nek)?)?\s+(?:vege|kesz|befejez[a-z]*|lezar[a-z]*)$/
+// v2.16 (B-081): a kötőjeles alak („Paro-státusz”) is jelzés
+const cmdKey = (sent: string) => norm(sent).replace(/[.!?;,:]+/g, ' ').replace(/-/g, ' ').replace(/\s+/g, ' ').trim()
+const CMD_PRE = '^(?:es\\s+)?(?:most\\s+)?(?:pedig\\s+)?(?:a\\s+)?'
+const PERIO_IN_ONLY = new RegExp(`${CMD_PRE}(?:${PERIO_IN_RE.source})$`)
+const PERIO_OUT_ONLY = new RegExp(`${CMD_PRE}(?:${PERIO_OUT_RE.source})$`)
+/**
+ * v2.16 (B-081): nézetváltó / szerkezeti mondat („Státuszfelvétel.”, „Most a kezelés.”, „Kezelés következik.”, „Paro-státusz.”, „Státusz vége.”, „Paro kész.”):
+ * önálló mondatként csak a nézetet / jelvényt váltja – nem szabad közlés (Megjegyzés, Lefolyás), nem kerül a páciensnek küldött változatba és az AI-hívás szövegébe.
+ */
+export function isViewCmd(sent: string): boolean {
+  const k = cmdKey(sent)
+  if (!k) return false
+  return STATUS_IN_RE.test(k) || TREAT_IN_RE.test(k) || STATUS_OUT_RE.test(k) || PERIO_IN_ONLY.test(k) || PERIO_OUT_ONLY.test(k)
+}
+/** v2.16 (B-081): a szöveg a nézetváltó mondatok nélkül (az AI-hívás forrásszövegéhez) */
+export function dropViewCmds(text: string): string {
+  return splitSentences(text).filter(s => !isViewCmd(s)).join(' ')
+}
 /** a v2.15 1. pont kontextusa: a nézet (az utolsó felismert mondat fajtája) státusz-e – a következő mondatra */
 export function nextStatusCtx(k: SentKind, cur: boolean): boolean {
   if (k === 'status' || k === 'statusIn') return true
@@ -110,13 +129,14 @@ function sentInfo(sent: string, c: RouteCtx, statusCtx = false): SentInfo {
 
 /** egy mondat fajtája; perio: a parodontális mód aktív-e (ott minden mérés-jellegű mondat a diagramra megy) */
 export function classifySentence(sent: string, c: RouteCtx, perio = false, o: { status?: boolean } = {}): SentKind {
-  const n = norm(sent)
+  // v2.16 (B-081): a kötőjeles alak („Paro-státusz.”) is jelzés
+  const n = norm(sent).replace(/-/g, ' ')
   if (PERIO_OUT_RE.test(n)) return 'perioOut'
   if (PERIO_IN_RE.test(n)) return 'perioIn'
   // v2.15 1. pont: a státusz / kezelés szóbeli jelzése (önálló mondat)
   const ck = cmdKey(sent)
   if (!perio && STATUS_IN_RE.test(ck)) return 'statusIn'
-  if (TREAT_IN_RE.test(ck)) return 'treatIn'
+  if (TREAT_IN_RE.test(ck) || STATUS_OUT_RE.test(ck)) return 'treatIn'
   const sh = perioShape(sent)
   const info = sentInfo(sent, c, !perio && !!o.status)
   const perioWords = sh.side || sh.tasak || sh.bleed || sh.mob || sh.back || sh.redo || sh.missing

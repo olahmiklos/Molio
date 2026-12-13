@@ -11,7 +11,7 @@ import { localStamp } from '~/utils/labSet'
 import { uncertainWords2 as uncertainWords } from '~/utils/v26'
 import { AI_FN_LABEL, readAiLog, type AiLogEntry } from '~/utils/v213c'
 
-const props = defineProps<{ extra?: Record<string, unknown>; title?: string; pipe?: { steps: { kind: string; from: string; to: string }[]; text: string; cleaned: string; filteredOut: string[]; contentRemoved?: string[] } | null; interp?: Record<string, unknown> | null }>()
+const props = defineProps<{ extra?: Record<string, unknown>; title?: string; pipe?: { steps: { kind: string; from: string; to: string }[]; text: string; cleaned: string; filteredOut: string[]; contentRemoved?: string[]; commands?: string[] } | null; interp?: Record<string, unknown> | null }>()
 const voice = useVoiceStore(), dict = useDictStore(), ui = useUiStore()
 const d = computed(() => voice.diag)
 const b = buildInfo()
@@ -35,7 +35,7 @@ const report = computed(() => {
     if (x.error) L.push(`Hiba: ${x.error}`)
   } else L.push('Még nincs felvétel ebben a munkamenetben.')
   if (props.pipe) {
-    L.push('-- Feldolgozási lánc --', `Kiszűrve: ${props.pipe.filteredOut.join(' · ') || '–'}`, `Nem rendeléshez kapcsolódó szakaszok (v2.6 4. pont, csak teszt ág, nem mentődik): ${props.pipe.contentRemoved?.join(' · ') || '–'}`)
+    L.push('-- Feldolgozási lánc --', `Kiszűrve: ${props.pipe.filteredOut.join(' · ') || '–'}`, `Nem rendeléshez kapcsolódó szakaszok (v2.6 4. pont, csak teszt ág, nem mentődik): ${props.pipe.contentRemoved?.join(' · ') || '–'}`, `Váltószóként kiszűrve (csak a nézetet váltja; nem szabad közlés, nem kerül az AI-hívásba): ${props.pipe.commands?.join(' · ') || '–'}`)
     props.pipe.steps.forEach(s => L.push(`  [${s.kind}] ${s.from}${s.to ? ' → ' + s.to : ''}`))
     L.push(`Értelmezett szöveg: ${props.pipe.text}`)
   }

@@ -11,6 +11,7 @@ import { canonTokens, sameWord, whisperVerdict, type WhisperVerdict } from './di
 import { factCount, factSummary, lostAgreed, type FactsFn } from './facts'
 import { freeKind, medNamed } from './v210'
 import { extraKinds } from './v211b'
+import { isViewCmd } from './v212c'
 
 /* ---------- közös: fogászati szavak ---------- */
 const SURF = new Set(['mezialis', 'mesialis', 'disztalis', 'distalis', 'okkluzalis', 'occlusalis', 'incizalis', 'incisalis', 'vesztibularis', 'bukkalis', 'buccalis', 'labialis', 'lingualis', 'palatinalis', 'mo', 'mod', 'do', 'mid', 'nyaki'])
@@ -203,7 +204,7 @@ export function decideText(o: { runs: string[]; browser: string; method: MergeMe
 /* ---------- 4. pont: tartalmi szűrés ---------- */
 export const COMPLAINT_KW = ['faj', 'fajdalm', 'erzekeny', 'verzik', 'verzes', 'duzzad', 'dagad', 'luktet', 'nyomas', 'rag', 'hideg', 'meleg', 'edes', 'kellemetlen', 'gyulladt', 'gennyes', 'panasz']
 export const ADVICE_KW = ['ne egyen', 'ne igyon', 'ne dohanyozzon', 'oblitsen', 'oblites', 'vegyen be', 'szedje', 'jojjon vissza', 'jelentkezzen', 'borogas', 'hutse', 'fajdalomcsillapit', 'kerulje', 'ne ragjon', 'oraig', 'napig ne', 'fogmosas', 'fogkefe', 'fogselyem']
-export interface FilterResult { text: string; kept: string[]; removed: string[]; complaints: string[]; advice: string[]; /** v2.10 3. pont: a megtartott szabad közlések (gyógyszer, lefolyás, fogszín, megjegyzés) */ free: string[]; /** v2.10 3. pont 4b: kétes – Megjegyzés-jelöltként megtartva */ doubtful: string[] }
+export interface FilterResult { text: string; kept: string[]; removed: string[]; complaints: string[]; advice: string[]; /** v2.10 3. pont: a megtartott szabad közlések (gyógyszer, lefolyás, fogszín, megjegyzés) */ free: string[]; /** v2.10 3. pont 4b: kétes – Megjegyzés-jelöltként megtartva */ doubtful: string[]; /** v2.16 (B-081): nézetváltó mondatok – a szövegben maradnak (a nézetet váltják), de nem szabad közlések */ commands: string[] }
 const hasKw = (n: string, kws: string[]) => kws.some(k => k.includes(' ') ? n.includes(k) : new RegExp(`(?<![a-z])${k}`).test(n))
 /**
  * a szöveg szakaszokra (mondatokra) bontva; csak a rendeléshez kapcsolódó szakasz marad meg (kezelési adat, panasz, tanács); a többi azonnal eldobódik.
@@ -214,8 +215,11 @@ const STATUS_SENT = /(tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan)
 const REST_W = /\b(tobbi|maradek)/, STATE_W = /\b(ep|epek|epp|hianyz|szuvas|tomott|koron|gyokerkezelt|implant)/
 export function contentFilter(text: string, extra?: (w: string) => boolean): FilterResult {
   const parts = String(text || '').split(/(?<=[.!?;])\s+|\n+/).map(s => s.trim()).filter(Boolean)
-  const kept: string[] = [], removed: string[] = [], complaints: string[] = [], advice: string[] = [], free: string[] = [], doubtful: string[] = []
+  const kept: string[] = [], removed: string[] = [], complaints: string[] = [], advice: string[] = [], free: string[] = [], doubtful: string[] = [], commands: string[] = []
   parts.forEach(p => {
+    // v2.16 (B-081): a nézetváltó / szerkezeti mondat („Most a kezelés.”, „Státuszfelvétel.”) a szövegben marad (a nézetet váltja),
+    // de nem panasz, nem tanács, nem szabad közlés és nem Megjegyzés-jelölt
+    if (isViewCmd(p)) { kept.push(p); commands.push(p); return }
     const n = norm(p)
     // óvatos szűrés: a számot tartalmazó szakasz is marad (lehet mennyiség, pl. „Még kettőt kérek.”); a hibás eldobás súlyosabb, mint a felesleges megtartás
     // v2.12c (11. pont): a kezelés közben elhangzó státusz-mondat („tizenháromtól huszonháromig ép”, „a többi ép”) is marad
@@ -235,7 +239,7 @@ export function contentFilter(text: string, extra?: (w: string) => boolean): Fil
       if (fk === 'doubt' && !d && !isC && !isA) doubtful.push(p)
     } else removed.push(p)
   })
-  return { text: kept.join(' '), kept, removed, complaints, advice, free, doubtful }
+  return { text: kept.join(' '), kept, removed, complaints, advice, free, doubtful, commands }
 }
 
 /* ---------- 6. pont: el nem hangzott csomag-anyag ---------- */

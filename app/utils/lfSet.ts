@@ -92,6 +92,9 @@ export const LF_ROWS: LfRow[] = [
   R('LF-049', 'Vizit fajtája (eltérés a tervezettől)', 'Tizennyolc hiányzik. Fog harminchat, okkluzális tömés.', 'időpont: Státuszfelvétel; 18 hiányzik; nézetváltás → 36 O tömés; „Ez a vizit: Státuszfelvétel + Kezelés” ⚠ eltér a tervezettől', 'fogállapot + kezelési tétel, vizit fajtája, összesítő-jelzés', '✗', 'eltérés-jelzés nincs', 'v2.14 (8. pont)', { fogszám: ['18', '36'], felszín: ['36O'], elvégzett: ['36:tomes'], állapot: ['18:hianyzik'] }),
   // v2.15 1. pont (B-076): a „<fogszám>-as fog <állapot>” alak státusz után fogállapot (a „korona” nem koronaelőkészítés), a kezelés a „Most a kezelés” után
   R('LF-050', 'Státusz és kezelés (fogszám + „fog” + állapot)', '18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. 36-os fog, meziális okkluzális kompozit tömés.', 'állapot: 18 hiányzik, 17 tömött, 16 ép, 46 korona; 36 MO kompozit tömés (koronaelőkészítés nincs)', 'fogállapot (vázlat) + kezelési tétel', 'téves', 'a „46-os fog korona” koronaelőkészítés lett (a 36-os fogra is), a státusz nem rögzült', 'v2.15 (1. pont)', { fogszám: ['16', '17', '18', '36', '46'], felszín: ['36M', '36O'], elvégzett: ['36:tomes'], állapot: ['18:hianyzik', '17:tomott', '16:ep', '46:korona'] }),
+  // v2.16 (B-081): a nézetváltó szavak („Státuszfelvétel.”, „Most a kezelés.”) csak a nézetet váltják – nem Megjegyzés-jelölt, nem kerül a páciens-változatba;
+  // időpont nélkül a kimondott „Státuszfelvétel” „Állapotfelmérés, kontroll” tétel (B-082)
+  R('LF-051', 'Státusz és kezelés (váltószavakkal)', 'Státuszfelvétel. 18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. 36-os fog, meziális okkluzális kompozit tömés.', 'állapot: 18 hiányzik, 17 tömött, 16 ép, 46 korona; 36 MO kompozit tömés; időpont nélkül Állapotfelmérés; a „Most a kezelés.” nem Megjegyzés', 'fogállapot (vázlat) + kezelési tétel', '✓', 'a tételek rendben; az összefoglalóban a „Most a kezelés.” Megjegyzés-jelölt lett, a páciens-változatban AI-átírással „Most kezdődik a kezelése.”', 'v2.16 (B-081)', { fogszám: ['16', '17', '18', '36', '46'], felszín: ['36M', '36O'], elvégzett: ['kontroll', '36:tomes'], állapot: ['18:hianyzik', '17:tomott', '16:ep', '46:korona'] }),
 ]
 /** v2.11c 14. pont: az elvárt összefoglaló-sor soronként (szakasz, tartalom, kulcsadatok – a Drive-lista „Elvárt összefoglaló-sor” oszlopa) */
 const E = 'Elvégzett kezelés', L = 'Lelet / státusz', D = 'Diagnózis', T = 'Tanács a páciensnek', P = 'Terv / következő teendő', M = 'Megjegyzés'
@@ -147,6 +150,7 @@ export const LF_SUM: Record<string, SumExpect> = {
   'LF-048': S(L, '16: korona', ['16', 'korona']),
   'LF-049': S(E, '36 O: tömés', ['36', '(o)', 'tomes']),
   'LF-050': S(L, '16: ép; 17: tömött; 18: hiányzik; 46: korona', ['18', 'hianyzik', '17', 'tomott', '46', 'korona']),
+  'LF-051': S(L, '16: ép; 17: tömött; 18: hiányzik; 46: korona', ['18', 'hianyzik', '17', 'tomott', '46', 'korona'], ['kezeles']),
 }
 LF_ROWS.forEach(r => { r.sum = LF_SUM[r.id] })
 export const LF_TAG = 'lefedettség'
@@ -241,7 +245,7 @@ function lfFactsTreat(text: string, c: LfCtx): LfFacts {
   }
   const cf = contentFilter(text)
   // v2.11b 11. pont: a tájékoztatás és a diagnózis saját szakaszba kerül (a kezelés összefoglalójával azonosan)
-  const free = freeStatements(cf.kept.filter(k => !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts, complaints: cf.complaints, advice: cf.advice })
+  const free = freeStatements(cf.kept.filter(k => !cf.commands.includes(k) && !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts, complaints: cf.complaints, advice: cf.advice })
   // v2.11b 11. pont: diagnózis fogszámmal, érzéstelenítés részletei, szövődmény, tájékoztatás (a tartalmi szűrőn átment mondatokból)
   const teethOf = (s: string) => analyze(preprocess(s, { vocab: c.vocab, contentFilter: false }).text, st).teeth
   const keptText = cf.kept.join(' ')
@@ -286,7 +290,7 @@ function lfSummaryTreat(text: string, c: LfCtx): SummaryLine[] {
     const a = analyze(u, st)
     return !!(a.teeth.length || a.types.length || Object.keys(a.qty).length || (a.typeMat || []).length || Object.keys(analyzeStatus(u, c.statusDict, 'permanent', { explicitOnly: true }).teeth).length || analyzeItems(u, st).suggested.length)
   }
-  const freeAll = freeStatements(cf.kept.filter(k => !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts, complaints: cf.complaints, advice: cf.advice })
+  const freeAll = freeStatements(cf.kept.filter(k => !cf.commands.includes(k) && !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts, complaints: cf.complaints, advice: cf.advice })
   const free = dedupeStmts(freeAll)
   // a szabad közlésként kezelt (az ismétlés-szűréssel kiesett) mondat sem kerül vissza tanácsként
   const freeTexts = new Set(freeAll.map(f => f.text))
