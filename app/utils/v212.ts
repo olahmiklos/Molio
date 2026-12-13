@@ -7,7 +7,7 @@ import { surfaceStr } from './teeth'
 import { shortType } from './v211c'
 import type { Surface } from './types'
 
-export type ClosingKind = 'chart' | 'status' | 'perio' | 'stock' | 'next' | 'recall' | 'info'
+export type ClosingKind = 'chart' | 'visit' | 'status' | 'perio' | 'stock' | 'next' | 'recall' | 'info'
 export interface ClosingRow {
   /** egyedi azonosító: „chart”, „stock”, „next:<javaslatkulcs>”, „recall:<típus>”, „info” */
   id: string
@@ -23,6 +23,8 @@ export interface ClosingRow {
   held?: string
   /** v2.12c 11. pont: ellentmondó korábbi státusz – ⚠ (a sor jóváhagyható, de ellenőrizendő) */
   warn?: number
+  /** v2.14 8. pont: a vizit fajtája eltér a tervezettől – jelzés */
+  note?: string
   /** B-056: a páciensnek már van megfelelő jövőbeli időpontja – azt tartjuk meg, új foglalás nem történik (nem pipálható) */
   kept?: boolean
 }
@@ -49,6 +51,8 @@ export interface ClosingInput {
   perio?: { teeth: number }
   /** a tájékoztató a mentéskor már az orvosi jóváhagyási sorba kerülne / már elküldött – ilyenkor is megjelenik */
   editing?: boolean
+  /** v2.14 8. pont: a vizit fajtája egy sorban („Ez a vizit: Státuszfelvétel + Kezelés”), eltérésnél jelzéssel */
+  visit?: { text: string; warn?: string }
 }
 
 /** „dec. 23.” (a felületen rövid dátum) */
@@ -76,6 +80,8 @@ export function closingRows(i: ClosingInput): ClosingRow[] {
   const out: ClosingRow[] = []
   const ct = chartText(i.done)
   out.push({ id: 'chart', kind: 'chart', icon: '🦷', text: ct || (i.summary ? 'kezelési bejegyzés' : 'bejegyzés'), checked: true, locked: true })
+  // v2.14 8. pont: a vizit fajtája (a karton bejegyzésének fajtája) – a sor a lezárással rögzül, a záró összesítőben javítható
+  if (i.visit) out.push({ id: 'visit', kind: 'visit', icon: '🩺', text: i.visit.text, checked: true, locked: true, ...(i.visit.warn ? { note: i.visit.warn } : {}) })
   // v2.12c 11. pont 4.: a felismert státusz és parodontális adat egy-egy sorként – külön „Státusz jóváhagyása” lépés nélkül
   if (i.status && i.status.teeth > 0) out.push({ id: 'status', kind: 'status', icon: '🦷', text: `Státusz: ${i.status.teeth} fog`, checked: true, ...(i.status.warn ? { warn: i.status.warn } : {}) })
   if (i.perio && i.perio.teeth > 0) out.push({ id: 'perio', kind: 'perio', icon: '📏', text: `Paro: ${i.perio.teeth} fog`, checked: true })

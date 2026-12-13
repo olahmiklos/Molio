@@ -41,6 +41,7 @@ import { conflictHits, correctedLine, corrections, dedupeStmts, dedupeTexts, DEM
 import { closingRows, infoChannels, keptAppt, type ClosingPick, type ClosingRow } from '~/utils/v212'
 import { aiErrOf, approvalLog, checkProSummary, logAiCall, proInput, stripIds, withAiFooter } from '~/utils/v213c'
 import { usePerioStore } from './perio'
+import { fixSurfaceTerms, nextPlanType, proSignature, startView, surfaceFacts, typeVisitKind, viewAfter, visitKinds, visitMismatch, visitLine, type VisitKind } from '~/utils/v214b'
 import { mentionLine, perioMentions } from '~/utils/perio'
 import { perioOn } from '~/utils/v212b'
 import { restTeeth, rmWarnIds, routeDictation, splitStatus, statusOfSentences, type RouteResult } from '~/utils/v212c'
@@ -144,7 +145,14 @@ interface Session {
   /** v2.12c 11. pont: a kétértelmű (lehet parodontális mérés) mondatok – egy koppintásos megerősítésig */
   perioAsk?: string[]
   /** v2.13 9. pont: az AI által írt szakmai összefoglaló (ai: az eredeti AI-szöveg; text: a szerkesztett / jóváhagyandó szöveg; sig: a bemenet lenyomata) */
-  pro?: { state: 'idle' | 'run' | 'done' | 'err'; ai: string | null; text: string | null; model?: string; error?: string; sig?: string; edited?: boolean }
+  pro?: { state: 'idle' | 'run' | 'done' | 'err'; ai: string | null; text: string | null; model?: string; error?: string; sig?: string; edited?: boolean
+    /** v2.14 3. pont: a tételből vett hivatalos alakra cserélt elírt szakkifejezések */ fixes?: { from: string; to: string }[]
+    /** v2.14 7. pont: a korábban elkészült összefoglaló a módosult diktálás / tételek miatt újra elkészült (a Lezárás ablakban látszik) */ refreshed?: boolean
+    /** v2.14 6. pont: a lezárt kezelésből betöltött (mentett) összefoglaló */ saved?: boolean }
+  /** v2.14 8. pont: a záró összesítőben kézzel javított vizit-fajta (üres: a rögzített tartalomból adódik) */
+  visitKinds?: VisitKind[]
+  /** v2.14 8. pont: az aktuális nézet (kiindulás a tervezett kezelésből, a diktálás mondatonként átváltja) */
+  view?: VisitKind
   /** v2.13 10. pont C: a záró összesítőben szerkesztett laikus e-mail szöveg */
   infoEdit?: string
 }
@@ -224,6 +232,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     prefill(s.value)
     resetParse()
     restoreDraft()
+    initView(planItems.map(i => i.typeId))
   }
   /** v2.4 8. pont 9.: indítás a páciens előjegyzett (javasolt) kezelési tételéből: a „Mai feladat” a tételből készül */
   function startFromSuggestion(sid: string) {
@@ -232,13 +241,26 @@ export const useTreatmentStore = defineStore('treatment', () => {
     prefill(s.value)
     resetParse()
     restoreDraft()
+    initView([g.typeId])
   }
   function startNew(pid: string) {
     const pdoc = patients.byId(pid)?.doctorId
     s.value = base({ patientId: pid, doctorId: pdoc || db.value.doctors[0]!.id, date: today(), time: nowSlot() })
     resetParse()
     restoreDraft()
+    // időpont nélkül: a kezelési terv következő tétele (ha van), különben kezelési nézet (váratlan / sürgős páciens)
+    const nt = nextPlanType(db.value.suggestions, pid)
+    initView(nt ? [nt] : [])
   }
+  /** v2.14 8. pont: a kiinduló nézet a tervezett kezelésből – mód-választó lépés nélkül, a képernyő azonnal diktálható.
+   * Paro-státusznál a parodontális diagram eleve nyitva (bekapcsolt funkcióval); a diktálás bármikor átváltja. */
+  function initView(planTypeIds: string[]) {
+    const x = s.value; if (!x) return
+    x.view = startView(planTypeIds, db.value.types, perioOn(db.value))
+    if (x.view === 'perio') usePerioStore().start(x.patientId)
+  }
+  /** a nézet kézi váltása (a kicsi, másodlagos gombokkal – csak a kézi rögzítéshez) */
+  function setView(v: VisitKind) { const x = s.value; if (x) x.view = v }
   /* ---------- diktálási piszkozat (spec v2.2, 4. pont): 7 napig megmarad, készletet nem von le ---------- */
   const draftOf = (pid: string, apptId: string | null) => liveDrafts(db.value).find(d => d.patientId === pid && d.appointmentId === apptId)
   const restored = ref(false)
@@ -268,6 +290,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const saved: Record<string, number> = {}; r.materials.forEach(m => { saved[m.item] = m.qty })
     rows.value.forEach(row => { if (!(row.id in saved)) s.value!.unchecked.push(row.id) })
     Object.entries(saved).forEach(([k, q]) => { s.value!.overrides[k] = q; if (!s.value!.extra.includes(k)) s.value!.extra.push(k) })
+    // v2.14 6. pont (B-074): a mentett szakmai összefoglaló betöltődik (a ✦ jelölés az eredeti AI-szövegből), „Átír” gombbal javítható; AI-hívás nincs
+    const sp = r.summary?.pro
+    if (sp?.text) s.value.pro = { state: 'done', ai: sp.ai, text: sp.text, edited: sp.edited, saved: true, ...(sp.model ? { model: sp.model } : {}) }
+    // v2.14 8. pont: a mentett vizit-fajta
+    if (r.visitKinds?.length) s.value.visitKinds = [...r.visitKinds]
   }
   const active = computed(() => !!s.value)
 
@@ -885,6 +912,36 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const restLine = (): string[] => { const r = statusChanges.value.filter(c => c.rest); return r.length ? [`A többi fog (${r.length}): ${r[0]!.to.map(statusName).join(', ')}${r.some(c => c.warn) ? ` – ellentmond a korábbi státusznak: ${r.filter(c => c.warn).map(c => c.tooth).join(', ')}` : ''}.`] : [] }
   /** v2.12c 11. pont 4.: a parodontális felvétel mért fogai (a záró összesítő sorához) */
   const perioCount = () => { const pe = usePerioStore(); return pe.patientId === s.value?.patientId && pe.hasData ? { teeth: Object.values(pe.state.teeth).filter(t => t.pd.some(v => v !== null)).length } : undefined }
+  /* ---------- v2.14 8. pont: a vizit fajtája – a tervezett kezelésből és a ténylegesen rögzített tartalomból ---------- */
+  const kindOfType = (id: string) => typeVisitKind(db.value.types.find(t => t.id === id))
+  /** a tervezett fajták (az időpont / a terv tételeiből, a tervezett sorrendben) */
+  const planKinds = computed<VisitKind[]>(() => [...new Set((s.value?.planItems || []).map(p => kindOfType(p.typeId)))])
+  /** a ténylegesen rögzített tartalom: státusz (diktált / kézi fogállapot), parodontális mérés, kezelés (elvégzett, nem státusz-típusú tétel) */
+  const recordedKinds = computed<VisitKind[]>(() => {
+    const x = s.value; if (!x) return []
+    const pc = perioCount()
+    return visitKinds({
+      status: statusChanges.value.length > 0 || (x.mode === 'status' && Object.keys(statusDraft.value).length > 0) || doneItems.value.some(i => kindOfType(i.typeId) === 'status'),
+      perio: !!pc && pc.teeth > 0 || doneItems.value.some(i => kindOfType(i.typeId) === 'perio'),
+      treat: doneItems.value.some(i => kindOfType(i.typeId) === 'treat'),
+    })
+  })
+  /** a vizit fajtája: a záró összesítőben javított, vagy a rögzített tartalomból adódó */
+  const visitNow = computed<VisitKind[]>(() => (s.value?.visitKinds?.length ? s.value.visitKinds : recordedKinds.value))
+  /** eltérés a tervezettől (pl. státuszfelvételre jött, de kezelés is történt) – az összesítő jelzi */
+  const visitDiff = computed(() => visitMismatch(planKinds.value, visitNow.value))
+  function setVisitKinds(k: VisitKind[] | undefined) { const x = s.value; if (x) x.visitKinds = k?.length ? [...k] : undefined }
+  /** a tervezett státuszfelvétel / paro-státusz tétel a rögzített tartalommal egyezve elvégzett; eltérésnél tervezett marad (megerősítésig) */
+  function autoConfirmVisit() {
+    const x = s.value; if (!x || x.recordId) return 0
+    const rec = new Set(recordedKinds.value)
+    let n = 0
+    items.value.filter(i => i.origin === 'planned' && i.state === 'planned').forEach(i => {
+      const k = kindOfType(i.typeId)
+      if (k !== 'treat' && rec.has(k)) { x.itemState[pairKey(i.tooth, i.typeId)] = 'done'; delete x.notDone[pairKey(i.tooth, i.typeId)]; n++ }
+    })
+    return n
+  }
   /* ---------- v2.12c 11. pont: egy diktálás, három fajta tartalom – mondatonként kezelés / státusz / parodontális mérés, kattintás nélkül ---------- */
   const lastRoute = ref<RouteResult | null>(null)
   /** a diktálás végén: a most elhangzott rész (tail) szétosztása; fromPerio: a felvétel a parodontális módban indult.
@@ -894,7 +951,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const pe = usePerioStore()
     const r = routeDictation(tail, routeCtx(), { perio: fromPerio, perioOn: perioOn(db.value) })
     // csak kezelési (és státusz) tartalom: a szöveg változatlan marad
-    if (!fromPerio && r.segs.every(g => g.to === 'treat')) { lastRoute.value = r; return r }
+    if (!fromPerio && r.segs.every(g => g.to === 'treat')) { lastRoute.value = r; x.view = viewAfter(r.segs, false, x.view || 'treat'); return r }
     const t = tail.trim()
     const cut = (cur: string) => { const pos = cur.lastIndexOf(t); return pos >= 0 ? (cur.slice(0, pos) + cur.slice(pos + t.length)).replace(/\s+$/, '') : cur }
     const join = (a: string, b: string) => (a.trim() ? a.trim().replace(/([^.!?])$/, '$1.') + ' ' : '') + b
@@ -904,6 +961,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     if (r.ask.length) x.perioAsk = [...(x.perioAsk || []), ...r.ask]
     if (r.endPerio) { if (!pe.active || pe.patientId !== x.patientId) pe.start(x.patientId) } else if (pe.active && pe.patientId === x.patientId) pe.hide()
     lastRoute.value = r
+    // v2.14 8. pont: a nézet a diktálás szerint magától vált (jelvény: „🦷 Státusz”, „Paro ▸ …”, „Kezelés”)
+    x.view = viewAfter(r.segs, r.endPerio, x.view || 'treat')
     setText(x.text, 0)
     return r
   }
@@ -1046,10 +1105,18 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const docName = (id: string) => db.value.doctors.find(d => d.id === id)?.name || 'demó'
   /** a bemenet: a diktált (megtartott) szöveg és a rögzített tények (a tételes összefoglaló sorai); a fogak az elvégzett tételekből */
   const proSrc = computed(() => {
-    const x = s.value; if (!x) return { dictated: '', facts: [] as string[], teeth: [] as number[] }
-    return { dictated: x.recordId ? '' : keptText(x), facts: summaryLines.value.map(l => `${l.section}: ${l.text}`), teeth: [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b) }
+    const x = s.value; if (!x) return { dictated: '', facts: [] as string[], teeth: [] as number[], surfaces: {} as Record<number, Surface[]> }
+    // v2.14 3. pont (B-071): a felszín a tételből, hivatalos alakban („meziális-okkluzális (MO)”) – az AI ezt használja, az ellenőrző szabály ezzel veti össze
+    const surf: Record<number, Surface[]> = {}
+    doneItems.value.forEach(i => { if (i.tooth && i.surfaces.length) surf[i.tooth] = SURFACE_ORDER.filter(v => i.surfaces.includes(v) || surf[i.tooth!]?.includes(v)) })
+    // v2.14 6. pont: lezárt kezelés szerkesztésekor a mentett diktált szöveg a forrás (a kifejezett ↻-hez és az ellenőrzéshez)
+    return { dictated: x.recordId ? x.text : keptText(x), facts: [...summaryLines.value.map(l => `${l.section}: ${l.text}`), ...surfaceFacts(surf)], teeth: [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b), surfaces: surf }
   })
-  const proSig = computed(() => JSON.stringify(proSrc.value))
+  /** v2.14 7. pont (B-075): a lenyomat csak a diktálásból, a tételekből és az anyagokból – a megfogalmazott mondatok (AI-mondatok) elkészülte nem indít újragenerálást */
+  const proSig = computed(() => {
+    const x = s.value; if (!x) return ''
+    return proSignature({ dictated: x.recordId ? x.text : keptText(x), items: doneItems.value, mats: rows.value.filter(r => r.checked && r.qty > 0).map(r => ({ item: r.id, qty: r.qty })) })
+  })
   /** az ellenőrző szabály: az aktuális (szerkesztett) szöveg a tételekkel és a diktálással összevetve; eltérésnél jelzés */
   const proCheck = computed(() => {
     const t = s.value?.pro?.text
@@ -1057,12 +1124,14 @@ export const useTreatmentStore = defineStore('treatment', () => {
   })
   const proNeedsAi = computed(() => !!s.value && !s.value.recordId && (proSrc.value.facts.length > 0 || !!proSrc.value.dictated.trim()) && (!s.value.pro || (s.value.pro.state !== 'run' && !s.value.pro.edited && s.value.pro.sig !== proSig.value)))
   async function runProSum(force = false) {
-    const x = s.value, d = dictStore(); if (!x || x.recordId) return
+    // v2.14 6. pont: lezárt kezelésnél csak kifejezett ↻-re (force) – a szerkesztés mentése nem generál újra
+    const x = s.value, d = dictStore(); if (!x || (x.recordId && !force)) return
     if (!force && !proNeedsAi.value) return
+    const prevAi = x.pro?.ai || null
     // AI kikapcsolva / offline: nincs AI-szöveg – a kartonba a tételes (sablonos) összefoglaló kerül, nincs blokkoló hiba
     if (!d.s.prefs.ai || typeof navigator === 'undefined' || !navigator.onLine) { x.pro = { state: 'err', ai: null, text: null, error: 'az AI nem elérhető', sig: proSig.value }; return }
     const sig = proSig.value
-    x.pro = { state: 'run', ai: x.pro?.ai ?? null, text: x.pro?.text ?? null, sig }
+    x.pro = { ...(x.pro?.saved ? { saved: true } : {}), state: 'run', ai: x.pro?.ai ?? null, text: x.pro?.text ?? null, sig }
     const t0 = Date.now(), user = docName(x.doctorId)
     try {
       const r = await fetch('/api/osszefoglalo/szakmai', { method: 'POST', headers: { 'content-type': 'application/json', 'x-molio-device': d.s.deviceId }, body: JSON.stringify(proInput(proSrc.value, patient.value)) })
@@ -1070,19 +1139,23 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const ok = !!(r.ok && j?.ok && j.text?.trim())
       logAiCall({ fn: 'szakmai-osszefoglalo', model: j?.model || '', user, ok, ms: Date.now() - t0, ...(ok ? {} : { err: aiErrOf({ status: r.status, exhausted: !!j?.exhausted, limited: !!j?.limited, parse: !j }), status: r.status }) })
       if (s.value !== x) return
-      if (!ok) { x.pro = { state: 'err', ai: null, text: null, error: j?.exhausted ? 'a mai AI-keret elfogyott' : 'az AI nem érhető el', sig }; return }
-      const t = j!.text!.trim().slice(0, 1500)
-      x.pro = { state: 'done', ai: t, text: t, model: j!.model || '', sig }
+      // lezárt kezelésnél (↻) hibánál a mentett szöveg marad
+      if (!ok) { x.pro = x.recordId && prevAi !== null ? { ...x.pro!, state: 'done', error: 'az AI nem érhető el' } : { state: 'err', ai: null, text: null, error: j?.exhausted ? 'a mai AI-keret elfogyott' : 'az AI nem érhető el', sig }; return }
+      // v2.14 3. pont (B-071): az elírt / ismeretlen felszín-szakkifejezés a tételből vett hivatalos alakra cserélődik (a csere látszik)
+      const fx = fixSurfaceTerms(j!.text!.trim().slice(0, 1500), proSrc.value.surfaces)
+      const t = fx.text
+      // v2.14 7. pont: ha már volt elkészült összefoglaló, és most a módosult bemenet miatt újra elkészült, az látható jelölést kap
+      x.pro = { ...(x.pro?.saved ? { saved: true } : {}), state: 'done', ai: t, text: t, model: j!.model || '', sig, ...(fx.fixes.length ? { fixes: fx.fixes } : {}), ...(prevAi && prevAi !== t ? { refreshed: true } : {}) }
     } catch {
       logAiCall({ fn: 'szakmai-osszefoglalo', model: '', user, ok: false, ms: Date.now() - t0, err: 'other' })
-      if (s.value === x) x.pro = { state: 'err', ai: null, text: null, error: 'az AI nem érhető el', sig }
+      if (s.value === x) x.pro = x.recordId && prevAi !== null ? { ...x.pro!, state: 'done', error: 'az AI nem érhető el' } : { state: 'err', ai: null, text: null, error: 'az AI nem érhető el', sig }
     }
   }
   /** az orvos szerkeszti a szakmai összefoglalót (mentés előtt); az átírt mondat orvosi szövegnek számít */
   function setProText(t: string) {
     const x = s.value; if (!x) return
     const base = x.pro || { state: 'done' as const, ai: null, text: null }
-    x.pro = { ...base, text: t, edited: (t || '').trim() !== (base.ai || '').trim() }
+    x.pro = { ...base, text: t, edited: (t || '').trim() !== (base.ai || '').trim(), refreshed: false }
   }
   /** az AI-szöveg visszaállítása (az orvosi módosítás elvetése) */
   function resetProText() { const x = s.value; if (x?.pro?.ai) x.pro = { ...x.pro, text: x.pro.ai, edited: false } }
@@ -1353,6 +1426,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /** v2.12 1. pont: a mentés előtti ellenőrzések (a záró összesítő csak ezek után nyílik meg); hiba / kérdés, vagy null, ha menthető */
   function precheck(choice?: PlanChoice): { error: string; scroll?: string } | { ask: NonNullable<ReturnType<typeof saveQuestion>> } | null {
     const x = s.value; if (!x) return { error: 'Nincs folyamatban lévő kezelés.' }
+    // v2.14 8. pont: a rögzített tartalommal egyező tervezett státuszfelvétel / paro-státusz elvégzett (eltérésnél megerősítés kell)
+    autoConfirmVisit()
     // v2.8 3. pont: megválaszolatlan fogszám-kérdés mellett nincs mentés (más bizonytalanság ezt nem érinti)
     if (pendingToothQs.value.length) return { error: `${pendingToothQs.value.length} fogszám-kérdés megválaszolatlan`, scroll: 'fogszam-kerdes' }
     // v2.7d (6. alpont): ha maradt megerősítetlen tervezett tétel, a mentés előtt egyszer összesítő kérdés („Egyenként” az alapértelmezett)
@@ -1415,6 +1490,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
       // v2.12c 11. pont 4.: a felismert státusz és parodontális adat egy-egy sorként
       status: { teeth: statusChanges.value.length, warn: statusChanges.value.filter(c => c.warn).length },
       perio: perioCount(),
+      // v2.14 8. pont: a vizit fajtája egy sorban, eltérésnél jelzéssel
+      visit: { text: visitLine(visitNow.value), ...(visitDiff.value ? { warn: visitDiff.value.text } : {}) },
     })
     const rec = { patientId: x.patientId, doctorId: x.doctorId, date: x.date, typeIds, teeth, surfaces: surf }
     const previewFor = (p: ClosingPick) => (x.recordId ? '' : layFor(rec, next.filter(n => !n.kept && n.date && p.book[n.key]).map(n => ({ date: n.date, time: n.time }))).lay)
@@ -1453,7 +1530,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     let infoText = ''
     // v2.4 8. pont: a „Nem történt meg” jelölés a kezelés rögzítését nem módosítja; a megjegyzés a következő alkalom „következő lépése”
     const notDone = Object.entries(x.notDone).map(([k, note]) => { const [t, typeId] = k.split(':'); return { tooth: Number(t) || null, typeId: typeId!, note } })
-    const common = { reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => i.state === 'done' || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: keptText(x), fee: fee.value, sterBatch: x.sterBatch }
+    const common = { reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => i.state === 'done' || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: keptText(x), fee: fee.value, sterBatch: x.sterBatch, visitKinds: [...visitNow.value] }
     const item = (id: string) => db.value.items.find(i => i.id === id)
     let recId: string
     if (x.recordId) {
@@ -1476,6 +1553,23 @@ export const useTreatmentStore = defineStore('treatment', () => {
       })
       rec.editLog = [...(rec.editLog || []), { at: today() + ' ' + fromMin(nowMin()), by: db.value.doctors.find(d => d.id === x.doctorId)?.name || '', note: 'Utólagos módosítás' }]
       Object.assign(rec, common, { materials: newMats.map(m => ({ ...m, lots: m.lots?.length ? m.lots : undefined, cost: m.qty * (item(m.item)?.price || 0) })) }); recId = rec.id
+      // v2.14 6. pont (B-074): az utólag átírt (vagy kifejezett ↻-re újraírt) szakmai összefoglaló a kartonba; az átírás a jóváhagyási naplóba
+      // (ki, mikor, az eredeti AI-szöveg, az előző és az új szöveg). Változatlan szövegnél a mentett összefoglaló érintetlen marad.
+      const proNew = x.pro?.state === 'done' ? x.pro.text?.trim() : ''
+      const proOld = rec.summary?.pro
+      if (proNew && proNew !== proOld?.text.trim()) {
+        const by = docName(x.doctorId), at = new Date().toISOString()
+        const ai = x.pro!.ai || null
+        const pro = { text: proNew, ai, edited: !!ai && proNew !== ai.trim(), ...(x.pro!.model ? { model: x.pro!.model } : {}), ...(proCheck.value && !proCheck.value.ok ? { flags: proCheck.value.flags } : {}) }
+        const later = { by, at, ai: ai || '', prev: proOld?.text || '', final: proNew }
+        if (rec.summary) {
+          rec.summary.pro = pro
+          rec.summary.approval = rec.summary.approval ? { ...rec.summary.approval, later: [...(rec.summary.approval.later || []), later] } : { ...approvalLog(by, ai ? [{ id: 'pro', kind: 'pro', ai, final: proNew }] : []), later: [later] }
+        } else {
+          const sl = summaryLines.value
+          rec.summary = { text: summaryText(sl), aiLines: 0, layDev: false, pro, approval: { ...approvalLog(by, ai ? [{ id: 'pro', kind: 'pro', ai, final: proNew }] : []), later: [later] } }
+        }
+      }
     } else {
       recId = uid()
       const used = mats.map(m => {
@@ -1682,7 +1776,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     items, doneItems, itemTotal, setItemState, removeItem, addItem, undoRemove, lastRemoved, routeTail, answerPerioAsk, lastRoute, statusSketch, dropRest, dictRest, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
     ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, answerLoose, sugSlot, isNextStep,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
-    pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, proSrc, proCheck, proNeedsAi, runProSum, setProText, resetProText, setInfoEdit, reqMissing, reqLine, dismissReq, fillReq, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,
+    planKinds, recordedKinds, visitNow, visitDiff, setVisitKinds, setView, autoConfirmVisit, pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, proSrc, proCheck, proNeedsAi, runProSum, setProText, resetProText, setInfoEdit, reqMissing, reqLine, dismissReq, fillReq, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,
     rows, toReview, rowsReview, flags, pendingFlags, resolveFlag, swapTooth, pipe, toothQs, pendingToothQs, answerTooth, promptText, runAi, setChecked, setQty, resetQty, addMaterial, fee, lotPreview, cost, consents,
     attachments, upload, cancel, hasUnsaved, approve, precheck, closing, finishDictation, confirmRow, saveDraft, restored, draftOf, dropDraft,
     setMode, setStatusText, statusDraft, setToothStatus, statusConflicts, approveStatus, discardStatus, isDoneAppt,

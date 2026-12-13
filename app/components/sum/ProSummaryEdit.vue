@@ -21,16 +21,23 @@ function save() { tx.setProText(draft.value); editing.value = false }
       <b class="small">Szakmai összefoglaló</b>
       <span v-if="pro?.state === 'run'" class="small muted">készül…</span>
       <span v-else-if="pro && !pro.text" class="small muted" data-test="szakmai-tartalek">AI nélkül – a kartonba a tételes összefoglaló kerül</span>
+      <!-- v2.14 7. pont (B-075): ha a módosult diktálás / tételek miatt újra elkészült, jól látható jelölés -->
+      <span v-if="pro?.refreshed && pro.state !== 'run'" class="badge b-yellow" data-test="szakmai-frissult" title="A korábbi összefoglaló elkészülte után a diktálás / a tételek / az anyagok módosultak – az AI újraírta. Ellenőrizd a szöveget a jóváhagyás előtt.">↻ frissült – ellenőrizd</span>
+      <!-- v2.14 6. pont (B-074): lezárt kezelés szerkesztésekor a kartonba mentett szöveg -->
+      <span v-if="pro?.saved && tx.s?.recordId" class="small muted" data-test="szakmai-mentett">a kartonba mentett szöveg</span>
       <div class="spacer" />
       <button v-if="pro?.text && !editing" class="btn sm ghost" type="button" data-test="szakmai-atir" @click="start">Átír</button>
       <button v-if="pro?.edited && pro.ai && !editing" class="btn sm ghost" type="button" title="Az AI eredeti szövegének visszaállítása" @click="tx.resetProText()">Eredeti</button>
-      <button v-if="!editing && pro?.state !== 'run' && !props.compact" class="btn sm ghost" type="button" title="Újraírás a mostani diktálásból és tételekből" @click="tx.runProSum(true)">↻</button>
+      <button v-if="!editing && pro?.state !== 'run' && !props.compact" class="btn sm ghost" type="button" title="Újraírás AI-val a mostani diktálásból és tételekből (csak erre a gombra – a mentés nem írja újra)" data-test="szakmai-ujrair" @click="tx.runProSum(true)">↻</button>
     </div>
     <template v-if="editing">
       <textarea v-model="draft" class="inp" rows="5" data-test="szakmai-szerkeszt" />
       <div class="row" style="margin-top:4px"><div class="spacer" /><button class="btn sm" type="button" @click="editing = false">Mégse</button><button class="btn sm pri" type="button" data-test="szakmai-kesz" @click="save">Kész</button></div>
     </template>
     <p v-else-if="pro?.text" class="pro-t" @click="start"><template v-for="(s, i) in parts" :key="i"><span v-if="s.ai" class="ai-mark" :title="AI_TIP" data-test="ai-jeloles">✦</span>{{ s.text }}{{ i < parts.length - 1 ? ' ' : '' }}</template></p>
+    <div v-if="pro?.fixes?.length && pro.text" class="small muted" data-test="szakmai-csere">
+      Szakkifejezés a tétel szerint javítva: {{ pro.fixes.map(f => `„${f.from}” → ${f.to}`).join('; ') }}
+    </div>
     <div v-if="tx.proCheck && !tx.proCheck.ok && pro?.text" class="small warn-l" data-test="szakmai-ellenorzes">
       ⚠ Eltérés a tételektől / a diktálástól – ellenőrizd: {{ tx.proCheck.flags.join('; ') }}
     </div>

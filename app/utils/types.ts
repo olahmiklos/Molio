@@ -304,6 +304,8 @@ export interface TreatmentRecord {
   items?: VisitItem[]
   /** utólagos módosítások naplója (ki, mikor) */
   editLog?: { at: string; by: string; note: string }[]
+  /** v2.14 8. pont: a karton bejegyzésének fajtája (Kezelés / Státuszfelvétel / Paro-státusz, vagy ezek együtt) – a rögzített tartalomból, a záró összesítőben javítható */
+  visitKinds?: import('./v214b').VisitKind[]
   /** v2.11 7. pont: megválaszolatlan kétértelműség – a legvalószínűbb jelölt került be, átnézésre jelölve */
   reviewMarks?: string[]
   /** v2.4 8. pont: a tervezett, de szándékosan el nem végzett tételek („Nem történt meg”) – a következő alkalom „következő lépése” */

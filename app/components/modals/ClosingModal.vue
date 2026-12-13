@@ -7,6 +7,7 @@ import ModalShell from '~/components/ModalShell.vue'
 import { closingPick, type ClosingPick, type ClosingRow } from '~/utils/v212'
 import { useTreatmentStore } from '~/stores/treatment'
 import ProSummaryEdit from '~/components/sum/ProSummaryEdit.vue'
+import { VISIT_KINDS, VISIT_LABEL, visitLine, visitMismatch, type VisitKind } from '~/utils/v214b'
 const props = defineProps<{ rows: ClosingRow[]; preview: string; previewFor?: (p: ClosingPick) => string; onClose: (p: ClosingPick) => void }>()
 const ui = useUiStore()
 const tx = useTreatmentStore()
@@ -22,6 +23,17 @@ onMounted(() => goBtn.value?.focus())
 function toggle(r: ClosingRow) { if (!r.locked && !r.kept && !(r.kind === 'stock' && r.text === '–')) checked[r.id] = !checked[r.id] }
 // B-056: az előnézet a pipák szerint – a „Következő időpontja” a ténylegesen lefoglalt / megtartott időpont
 const prevText = computed(() => tx.s?.infoEdit ?? (props.previewFor ? props.previewFor(closingPick(props.rows, checked)) : props.preview))
+// v2.14 8. pont: a vizit fajtája egy sorban, itt javítható (a karton bejegyzésének fajtája); eltérésnél jelzés
+const visitEdit = ref(false)
+const visitText = computed(() => visitLine(tx.visitNow))
+const visitWarn = computed(() => visitMismatch(tx.planKinds, tx.visitNow)?.text || '')
+function toggleKind(k: VisitKind) {
+  const cur = new Set(tx.visitNow)
+  if (cur.has(k)) cur.delete(k); else cur.add(k)
+  tx.setVisitKinds(VISIT_KINDS.filter(v => cur.has(v)))
+}
+// v2.14 7. pont: amíg a szakmai összefoglaló készül, a Lezárás vár – a kartonba pontosan az itt látott szöveg kerül
+const proRunning = computed(() => tx.s?.pro?.state === 'run')
 function close() { if (infoDraft.value !== null) saveInfo(); const p = closingPick(props.rows, checked); ui.close(); props.onClose(p) }
 </script>
 
@@ -33,11 +45,17 @@ function close() { if (infoDraft.value !== null) saveInfo(); const p = closingPi
         <label class="cl-lab">
           <input type="checkbox" class="cl-chk" :checked="r.locked || (!r.kept && checked[r.id])" :disabled="r.locked || r.kept || (r.kind === 'stock' && r.text === '–')" @change="toggle(r)">
           <span class="cl-ico" aria-hidden="true">{{ r.icon }}</span>
-          <span class="cl-txt">{{ r.text }}<span v-if="r.held" class="cl-held" data-test="zaro-jelzett" title="jelzett mennyiség – elfogadásig nem vonódik le"> · ⚠ {{ r.held }}</span><span v-if="r.warn" class="cl-held" data-test="zaro-statusz-jelzes" title="a korábbi státusszal ellentmondó fog – ellenőrizd"> · ⚠ {{ r.warn }}</span></span>
+          <span v-if="r.kind === 'visit'" class="cl-txt" data-test="zaro-vizit-szoveg">{{ visitText }}<span v-if="visitWarn" class="cl-held" data-test="zaro-vizit-elteres"> · ⚠ {{ visitWarn }}</span></span>
+          <span v-else class="cl-txt">{{ r.text }}<span v-if="r.held" class="cl-held" data-test="zaro-jelzett" title="jelzett mennyiség – elfogadásig nem vonódik le"> · ⚠ {{ r.held }}</span><span v-if="r.warn" class="cl-held" data-test="zaro-statusz-jelzes" title="a korábbi státusszal ellentmondó fog – ellenőrizd"> · ⚠ {{ r.warn }}</span></span>
         </label>
+        <button v-if="r.kind === 'visit'" class="btn sm ghost" type="button" data-test="zaro-vizit-javit" @click="visitEdit = !visitEdit">{{ visitEdit ? 'Kész' : 'Javít' }}</button>
         <button v-if="r.kind === 'info' && preview" class="btn sm" type="button" data-test="zaro-elonezet" @click="showPrev = !showPrev">{{ showPrev ? 'Elrejtés' : 'Előnézet' }}</button>
       </li>
     </ul>
+    <div v-if="visitEdit" class="row cl-kinds" data-test="zaro-vizit-valaszto">
+      <button v-for="k in VISIT_KINDS" :key="k" type="button" class="btn sm" :class="{ pri: tx.visitNow.includes(k) }" :data-test="'zaro-vizit-' + k" @click="toggleKind(k)">{{ VISIT_LABEL[k] }}</button>
+      <button v-if="tx.s?.visitKinds" type="button" class="btn sm ghost" title="Vissza a rögzített tartalomból adódó fajtára" @click="tx.setVisitKinds(undefined)">↺</button>
+    </div>
     <template v-if="showPrev">
       <textarea v-if="infoDraft !== null" v-model="infoDraft" class="inp cl-prev" rows="12" data-test="zaro-email-szerkeszt" />
       <pre v-else class="cl-prev" data-test="zaro-elonezet-szoveg">{{ prevText }}</pre>
@@ -50,7 +68,7 @@ function close() { if (infoDraft.value !== null) saveInfo(); const p = closingPi
     <template #foot>
       <button class="btn" type="button" @click="ui.close()">Vissza</button>
       <div class="spacer" />
-      <button ref="goBtn" class="btn go" type="button" data-test="lezaras" @click="close">Lezárás</button>
+      <button ref="goBtn" class="btn go" type="button" data-test="lezaras" :disabled="proRunning" :title="proRunning ? 'A szakmai összefoglaló készül – a kartonba az itt látott szöveg kerül' : ''" @click="close">{{ proRunning ? 'Összefoglaló készül…' : 'Lezárás' }}</button>
     </template>
   </ModalShell>
 </template>
@@ -65,6 +83,7 @@ function close() { if (infoDraft.value !== null) saveInfo(); const p = closingPi
 .cl-txt { flex: 1; min-width: 0 }
 .cl-held { color: #8a5a00 }
 .cl-row.kept .cl-txt { color: var(--slate) }
+.cl-kinds { gap: 6px; flex-wrap: wrap; margin: 6px 0 0 }
 .cl-prev { white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.5; background: #f6f8fa; border-radius: 8px; padding: 10px 12px; margin: 10px 0 0; max-height: 40vh; overflow: auto }
 @media (max-width: 700px) { .cl-lab { min-height: 52px } .cl-chk { width: 26px; height: 26px } }
 </style>

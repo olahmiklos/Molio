@@ -258,9 +258,13 @@ async function summarize(req: Request, env: Env): Promise<Response> {
 /* ---------- v2.13 9. pont: AI által írt szakmai kezelési összefoglaló (a kartonba, orvosi jóváhagyás után) ----------
  * Bemenet: a diktált szöveg (a kliens már kiszűrte a betegazonosítókat) és a rögzített tények (tételek, anyagok, tényrész-mondatok).
  * Kimenet: néhány mondatos, folyó szöveg szakmai nyelven. A kliens ellenőrző szabálya veti össze a tételekkel (szám, fog, új klinikai tartalom). */
+/** v2.14 3. pont (B-071): a fog, a felszín, a kezelés, az anyag és a mennyiség a tételből, a felszín hivatalos alakban */
+export const PRO_TERMS = 'A fogat, a felszínt, a kezelést, az anyagot és a mennyiséget a tényekből vedd át, változtatás nélkül. A felszínt pontosan a tényekben megadott hivatalos alakban írd („Felszín (hivatalos alak)” sor, pl. „meziális-okkluzális (MO)”); a diktált, esetleg hibásan felismert alakot ne használd, szakkifejezést ne alkoss és ne írj át.'
+/** v2.14 4. pont (B-072): a nem diktált elemek tilalma */
+export const PRO_NO_NEW = 'Panaszt, a jelentkezés okát, leletet, diagnózist vagy prognózist CSAK akkor írj, ha a diktálásban vagy a tényekben kifejezetten szerepel; ha nem szerepel, ne említsd, és ne is utalj rá (pl. ne írd, hogy „a beteg … miatt jelentkezett”, „lelete alapján”) – ilyenkor a szöveg közvetlenül az elvégzett kezeléssel kezdődjön.'
 export const PRO_SYSTEM = 'Fogorvosi kezelési összefoglalót írsz a beteg kartonjába, magyarul, szakmai nyelven, folyó szövegben, 2–5 mondatban, múlt időben. ' +
   'Forrás: a diktált szöveg és a rögzített tények (fog, felszín, kezelés, anyag, mennyiség, lelet, panasz, érzéstelenítés, tájékoztatás). Sorrend: panasz, lelet, elvégzett kezelés (fog, felszín, anyag), érzéstelenítés, tájékoztatás, következő teendő – ami a bemenetben nincs, azt hagyd ki. ' +
-  'Minden számot (fogszám, mennyiség, adag) pontosan úgy írj, ahogy a bemenetben szerepel. ' + AI_BOUNDARY + ' ' +
+  'Minden számot (fogszám, mennyiség, adag) pontosan úgy írj, ahogy a bemenetben szerepel. ' + PRO_TERMS + ' ' + PRO_NO_NEW + ' ' + AI_BOUNDARY + ' ' +
   'Válasz: JSON objektum: {"text": "az összefoglaló"}.'
 export interface ProBody { dictated: string; facts: string[]; teeth: number[] }
 export function proBody(raw: unknown): ProBody | null {

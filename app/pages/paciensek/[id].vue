@@ -30,6 +30,7 @@ import ApptRemoveModal from '~/components/modals/ApptRemoveModal.vue'
 import { INFO_ARCH_TEXT, infoState } from '~/utils/v24'
 import { reminderLine, reminderState } from '~/utils/v213b'
 import ProSummaryView from '~/components/sum/ProSummaryView.vue'
+import { visitLabel } from '~/utils/v214b'
 import NotifySwitches from '~/components/NotifySwitches.vue'
 import { usePerioStore } from '~/stores/perio'
 import PerioChart from '~/components/PerioChart.vue'
@@ -287,6 +288,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
               <b>{{ r.time }}</b><span>{{ doctorName(db, r.doctorId) }}</span>
               <span class="badge b-gray">{{ typeNames(db, r.typeIds) || 'kezelés' }}</span>
               <span v-for="t in r.teeth" :key="t" class="tchip">{{ teethStr([t], r.surfaces) }}</span>
+              <span v-if="r.visitKinds?.length && !(r.visitKinds.length === 1 && r.visitKinds[0] === 'treat')" class="badge b-purple" data-test="karton-vizit-fajta" title="A vizit fajtája (a rögzített tartalomból, a záró összesítőben jóváhagyva)">{{ visitLabel(r.visitKinds) }}</span>
               <span v-if="r.extended" class="badge b-yellow" :title="'kezelés közben bővítve' + (r.planned ? ' · tervezett: ' + teethStr(r.planned.teeth, r.planned.surfaces) : '')">＋</span>
               <div class="spacer" />
               <span v-if="r.fee" class="muted small">{{ fmtFt(r.fee) }}</span>

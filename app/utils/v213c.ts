@@ -7,7 +7,8 @@
 // – a betegnek szóló laikus összefoglaló záró sora és a PDF géppel olvasható jelölése (2. pont).
 import { norm } from './dates'
 import { numbersIn } from './v210'
-import type { Patient } from './types'
+import type { Patient, Surface } from './types'
+import { approvalUnits, checkSurfaces } from './v214b'
 
 /* ---------- 2. pont: jelölések ---------- */
 export const AI_FOOTER = 'AI segítségével készült, orvos által jóváhagyva.'
@@ -144,15 +145,19 @@ export const NEW_CLINICAL: [RegExp, string][] = [
   [/(?<![a-z])(javasol|javaslom|javasolt|javallt|ajanlott|ajanlom|indokolt|szukseges|erdemes|celszeru)/, 'kezelési javaslat'],
   [/(?<![a-z])(prognozis|varhato|valoszinu|feltehet|kilatas|gyogyul|esely)/, 'prognózis / következtetés'],
   [/(?<![a-z])(diagnozis|diagnosztiz|gyanu|gyanus|utalhat|arra utal)/, 'diagnózis / következtetés'],
+  // v2.14 4. pont (B-072): a nem diktált panasz, jelentkezési ok, lelet – csak ha a diktálásban / a tételekben sincs
+  [/(?<![a-z])(jelentkez|felkereste|kereste fel|megjelent a rendel)/, 'jelentkezés oka'],
+  [/(?<![a-z])(panasz|fajdalm|fajdalom|erzekenyseg)/, 'panasz'],
+  [/(?<![a-z])(lelet|megallapit|eszlelt|vizsgalat soran|vizsgalat alapjan|vizsgalata soran)/, 'lelet'],
 ]
-export interface ProCheck { ok: boolean; flags: string[]; newNumbers: number[]; missingTeeth: number[]; newTerms: string[] }
+export interface ProCheck { ok: boolean; flags: string[]; newNumbers: number[]; missingTeeth: number[]; newTerms: string[]; /** v2.14 3. pont: ismeretlen / elírt felszín-szakkifejezések */ badTerms: string[] }
 /**
  * Az AI szakmai összefoglalójának összevetése a tételekkel és a diktált szöveggel:
  * – minden szám (fogszám, mennyiség, adag) szerepeljen a forrásban (diktálás + tételek + tényrész);
  * – új klinikai tartalom (diagnózis, kezelési javaslat, prognózis) ne legyen, ha a forrásban nincs;
  * – az elvégzett tételek fogai szerepeljenek a szövegben. Eltérésnél jelzés (nem blokkol).
  */
-export function checkProSummary(text: string, src: { dictated: string; facts: string[]; teeth: number[] }): ProCheck {
+export function checkProSummary(text: string, src: { dictated: string; facts: string[]; teeth: number[]; /** v2.14 3. pont: a tételek felszínei (fogonként) */ surfaces?: Record<number, readonly Surface[]> }): ProCheck {
   const source = [src.dictated, ...src.facts].join(' ')
   const srcNums = new Set(numbersIn(source))
   src.teeth.forEach(n => srcNums.add(n))
@@ -163,12 +168,15 @@ export function checkProSummary(text: string, src: { dictated: string; facts: st
   const missingTeeth = [...new Set(src.teeth)].filter(n => !has.has(n))
   const nt = norm(text), ns = norm(source)
   const newTerms = NEW_CLINICAL.filter(([re]) => re.test(nt) && !re.test(ns)).map(([, l]) => l)
+  // v2.14 3. pont (B-071): a felszín is – ismeretlen / elírt szakkifejezés, a tételtől eltérő vagy kimaradt felszín
+  const sc = src.surfaces ? checkSurfaces(text, src.surfaces) : { flags: [], bad: [] }
   const flags = [
     ...newNumbers.map(n => `a forrásban nem szereplő szám: ${n}`),
     ...missingTeeth.map(n => `hiányzó fog: ${n}`),
-    ...newTerms.map(l => `új klinikai tartalom (${l}) – a diktálásban nem hangzott el`),
+    ...sc.flags,
+    ...newTerms.map(l => `új klinikai tartalom (${l}) – a diktálásban és a tételekben nem szerepel`),
   ]
-  return { ok: !flags.length, flags, newNumbers, missingTeeth, newTerms }
+  return { ok: !flags.length, flags, newNumbers, missingTeeth, newTerms, badTerms: sc.bad }
 }
 
 /* ---------- 2. és 9. pont: mondatonkénti jelölés, jóváhagyási napló ---------- */
@@ -189,7 +197,7 @@ export interface ProSummarySaved {
   flags?: string[]
 }
 export interface ApprovalItem { id: string; kind: 'pro' | 'line'; ai: string; final: string | null; edited: boolean }
-export interface ApprovalLog { by: string; at: string; items: ApprovalItem[] }
+export interface ApprovalLog { by: string; at: string; items: ApprovalItem[]; /** v2.14 6. pont: a lezárt kezelés utólagos átírásai (ki, mikor, az eredeti AI-szöveg és az új) */ later?: { by: string; at: string; ai: string; prev: string; final: string }[] }
 /**
  * A jóváhagyási napló (a Mentés egyben jóváhagyás): ki, mikor; minden AI-szövegről az eredeti, a végleges és hogy átírták-e
  * (törölt AI-mondatnál a végleges üres). Az átírt mondat orvosi szövegnek számít, a napló megőrzi az eredetit.
@@ -202,8 +210,10 @@ export function approvalLog(by: string, items: { id: string; kind: 'pro' | 'line
 }
 /** rövid összegzés a lenyitható „Jóváhagyás” sorhoz */
 export function approvalText(l: ApprovalLog): string {
-  const ed = l.items.filter(i => i.edited).length
-  return `${l.by}, ${new Date(l.at).toLocaleString('hu-HU', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${l.items.length} AI-szöveg${ed ? `, ebből ${ed} átírva / törölve` : ', változtatás nélkül'}`
+  // v2.14 7. pont (B-075): egyértelmű egységek – a szakmai összefoglaló AI-mondatai és a tételes összefoglaló AI-javaslat sorai külön
+  const when = (at: string) => new Date(at).toLocaleString('hu-HU', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const later = l.later?.length ? ` · utólag átírva: ${l.later.length}× (${l.later[l.later.length - 1]!.by}, ${when(l.later[l.later.length - 1]!.at)})` : ''
+  return `${l.by}, ${when(l.at)} · ${approvalUnits(l.items)}${later}`
 }
 
 /* ---------- 9. pont: a Workerhez küldött bemenet (azonosító nélkül) ---------- */

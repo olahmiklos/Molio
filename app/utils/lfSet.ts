@@ -85,6 +85,11 @@ export const LF_ROWS: LfRow[] = [
   R('LF-043', 'Státusz kezelés közben', 'Tizenháromtól huszonháromig ép.', 'állapot: 13–23 ép (vázlat)', 'fogállapot (vázlat)', '✓', 'a szimulátorban ✓; a Kezelés képernyőn a tartalmi szűrő eldobta', 'v2.12c (11. pont)', { fogszám: ['11', '12', '13', '21', '22', '23'], állapot: ['11:ep', '12:ep', '13:ep', '21:ep', '22:ep', '23:ep'] }),
   R('LF-044', 'Parodontológia (szóbeli jelzés)', 'Most a paro. Tizenhat bukkális: három kettő három. Paro kész. Fog harminchat, okkluzális tömés.', '16 bukkális: 3-2-3 mm; vissza a kezeléshez: 36 O tömés', 'parodontális státusz + kezelési tétel', 'részben', 'a „most a paro” nem vált át, a mérés nem kerül a diagramra', 'v2.12c (11. pont)', { fogszám: ['16', '36'], felszín: ['36O'], elvégzett: ['36:tomes'], állapot: ['16:tasak-b-3-2-3'] }),
   R('LF-045', 'Vegyes diktálás', 'Harminchét szuvas, tömés. Tizennyolc hiányzik. Tasakmérés. Negyvenhat bukkális: négy három négy. Vissza a kezeléshez. Kérek két tampont.', '37: szuvas, tömés; 18: hiányzik; 46 bukkális: 4-3-4 mm; tampon 2', 'kezelési tétel + fogállapot + parodontális státusz + anyag', 'részben', 'a „tasakmérés” nem vált át, a mérés nem kerül a diagramra', 'v2.12c (11. pont)', { fogszám: ['18', '37', '46'], elvégzett: ['37:tomes'], állapot: ['37:szuvas', '18:hianyzik', '46:tasak-b-4-3-4'], anyag: ['tamp'], mennyiség: ['tamp=2'] }),
+  // v2.14 (gyűjtő v2.14 8. pont 6.): a vizit fajtájának felismerése gombnyomás nélkül – kiinduló nézet a tervezett kezelésből, nézetváltás a diktálásból
+  R('LF-046', 'Vizit fajtája (időpontból)', 'Tizennyolc és huszonnyolc hiányzik, harminchat tömött.', 'időpont: Státuszfelvétel → státusz-nézet gombnyomás nélkül; állapot: 18, 28 hiányzik, 36 tömött; „Ez a vizit: Státuszfelvétel”', 'fogállapot (vázlat), vizit fajtája', '✗', 'a státuszfelvételhez a gombot kellett megnyomni; vizit-fajta nincs', 'v2.14 (8. pont)', { fogszám: ['18', '28', '36'], állapot: ['18:hianyzik', '28:hianyzik', '36:tomott'] }),
+  R('LF-047', 'Vizit fajtája (időpontból)', 'Tizenhat bukkális: három kettő három, vérzik.', 'időpont: Paro-státusz → parodontális diagram nyitva gombnyomás nélkül; 16 bukkális: 3-2-3 mm, vérzés; „Ez a vizit: Paro-státusz”', 'parodontális státusz, vizit fajtája', '✗', 'a parodontális diagramhoz a gombot kellett megnyomni; vizit-fajta nincs', 'v2.14 (8. pont)', { fogszám: ['16'], állapot: ['16:tasak-b-3-2-3', '16:verzes'] }),
+  R('LF-048', 'Vizit fajtája (időpont nélkül)', 'Tizenhat korona, a többi ép.', 'időpont nélkül: kezelési nézet → a diktálásra státusz-nézet; állapot: 16 korona, a többi ép; „Ez a vizit: Státuszfelvétel”', 'fogállapot (vázlat), vizit fajtája', '✗', 'nézetváltás és vizit-fajta nincs', 'v2.14 (8. pont)', { fogszám: ['16'], állapot: ['16:korona'] }),
+  R('LF-049', 'Vizit fajtája (eltérés a tervezettől)', 'Tizennyolc hiányzik. Fog harminchat, okkluzális tömés.', 'időpont: Státuszfelvétel; 18 hiányzik; nézetváltás → 36 O tömés; „Ez a vizit: Státuszfelvétel + Kezelés” ⚠ eltér a tervezettől', 'fogállapot + kezelési tétel, vizit fajtája, összesítő-jelzés', '✗', 'eltérés-jelzés nincs', 'v2.14 (8. pont)', { fogszám: ['18', '36'], felszín: ['36O'], elvégzett: ['36:tomes'], állapot: ['18:hianyzik'] }),
 ]
 /** v2.11c 14. pont: az elvárt összefoglaló-sor soronként (szakasz, tartalom, kulcsadatok – a Drive-lista „Elvárt összefoglaló-sor” oszlopa) */
 const E = 'Elvégzett kezelés', L = 'Lelet / státusz', D = 'Diagnózis', T = 'Tanács a páciensnek', P = 'Terv / következő teendő', M = 'Megjegyzés'
@@ -135,6 +140,10 @@ export const LF_SUM: Record<string, SumExpect> = {
   'LF-043': S(L, '13: ép … 23: ép', ['13', '23', 'ep']),
   'LF-044': S(L, 'Parodontális státusz felvéve (16)', ['parodontalis statusz']),
   'LF-045': S(L, 'Parodontális státusz felvéve; legalább 4 mm-es tasak: 46', ['parodontalis statusz', 'tasak: 46']),
+  'LF-046': S(L, '18, 28: hiányzik; 36: tömött', ['18', '28', 'hianyzik', '36', 'tomott']),
+  'LF-047': S(L, 'Parodontális státusz felvéve; vérzés: 3 ponton', ['parodontalis statusz']),
+  'LF-048': S(L, '16: korona', ['16', 'korona']),
+  'LF-049': S(E, '36 O: tömés', ['36', '(o)', 'tomes']),
 }
 LF_ROWS.forEach(r => { r.sum = LF_SUM[r.id] })
 export const LF_TAG = 'lefedettség'

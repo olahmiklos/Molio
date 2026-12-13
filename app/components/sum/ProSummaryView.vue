@@ -17,6 +17,11 @@ const parts = computed(() => (props.pro ? markSentences(props.pro.text, props.pr
         <span class="muted">AI eredeti:</span> {{ it.ai }}<br>
         <span class="muted">{{ it.final === null ? 'törölve' : 'átírva:' }}</span> {{ it.final ?? '' }}
       </div>
+      <!-- v2.14 6. pont (B-074): a lezárt kezelés utólagos átírásai -->
+      <div v-for="(l, k) in approval.later || []" :key="'l' + k" class="appr-it" data-test="jovahagyas-utolag">
+        <span class="muted">Utólag átírva ({{ l.by }}, {{ new Date(l.at).toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}):</span> {{ l.final }}<br>
+        <span v-if="l.ai" class="muted">AI eredeti:</span> {{ l.ai }}
+      </div>
     </details>
   </div>
 </template>

@@ -13,6 +13,7 @@ import { URGENCY } from '~/utils/suggest'
 import { DEMO_LABEL, DICTATION_LIMIT_S } from '~/utils/meta'
 import { matchType, NO_TYPE_MSG, takeAiNotice } from '~/utils/v213'
 import { AI_TIP, approvalLog } from '~/utils/v213c'
+import { approvalUnits, viewBadge } from '~/utils/v214b'
 import ProSummaryEdit from '~/components/sum/ProSummaryEdit.vue'
 import AiNoticeModal from '~/components/modals/AiNoticeModal.vue'
 import { selectTeeth } from '~/utils/teeth'
@@ -175,6 +176,9 @@ const recKind = computed(() => {
   return last ? classifySentence(last, { types: db.value.types, items: db.value.items, statusDict: db.value.settings.statusDict }) : null
 })
 const recLabel = computed(() => (s.value?.mode !== 'treat' ? '' : recBadge(recKind.value, perioMode.value ? pe.state.cur : null)))
+/** v2.14 8. pont: az aktuális nézet (kiindulás a tervezett kezelésből, a diktálás átváltja) – a jelvény felvétel nélkül is mutatja („Kezelés” is) */
+const curView = computed(() => (perioMode.value ? 'perio' : s.value?.view || 'treat'))
+const viewLabel = computed(() => (s.value?.mode !== 'treat' || s.value?.recordId ? '' : viewBadge(curView.value)))
 function startPerio(initial = '') { if (!p.value) return; voice.stop(); pe.start(p.value.id, initial); open.perio = true; nextTick(() => document.querySelector('[data-test="paro"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }
 function endPerio() { voice.stop(); pe.hide() }
 async function discardPerio() { voice.stop(); if (!pe.hasData || await ui.confirm('Elveted a parodontális felvételt?', 'Elvetés', true)) pe.discard() }
@@ -402,7 +406,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <div class="spacer" />
       <select v-model="s.doctorId" class="inp auto" aria-label="Orvos"><option v-for="d in db.doctors" :key="d.id" :value="d.id">{{ d.name }}</option></select>
       <!-- v2.12c 11. pont 6.: kisebb, másodlagos gombok a kézi rögzítéshez – a diktáláshoz nem kell őket megnyomni -->
-      <button v-if="s.mode === 'treat'" class="btn sm ghost" data-test="statusz-gomb" @click="startStatus">🦷 Státuszfelvétel</button>
+      <button v-if="s.mode === 'treat'" class="btn sm ghost" data-test="statusz-gomb" title="Kézi státuszrögzítés – diktáláshoz nem kell megnyomni (a program a diktálásból felismeri)" @click="startStatus">🦷 Státuszfelvétel</button>
       <button v-if="s.mode === 'treat' && perioOn(db) && !perioMode" class="btn sm ghost" data-test="paro-gomb" title="Parodontális státusz – tasakmélység, vérzés, mozgathatóság (diktálással vagy kézzel)" @click="startPerio()">Paro-státusz</button>
     </div>
     <!-- v2.4 8. pont: a legfelső (rögzített) sáv – „Mai feladat” rövid összefoglaló a diktálás gomb mellett -->
@@ -411,6 +415,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         <TaskBar v-if="s.mode === 'treat' && !s.recordId" />
         <div v-else class="small muted" style="flex:1">{{ s.mode === 'status' ? 'Fogazati státusz' : 'Lezárt kezelés szerkesztése' }}</div>
         <span v-if="recLabel" class="badge b-purple rec-badge" data-test="rogzites-jelveny">{{ recLabel }}</span>
+        <span v-else-if="viewLabel" class="badge b-purple rec-badge" data-test="nezet-jelveny" title="Mit rögzít a program éppen – a tervezett kezelésből indul, a diktálás mondatonként átváltja (gombnyomás nélkül)">{{ viewLabel }}</span>
         <button class="mic" :class="{ rec: voice.recording, status: s.mode === 'status' && !voice.recording }" :disabled="!voice.supported || voice.processing || !ui.online" :title="!ui.online ? 'Nincs hálózati kapcsolat – a diktálás most nem érhető el' : ''" data-test="diktalas-gomb" @click="toggleMic">
           <AppIcon :name="voice.recording ? 'stop' : 'mic'" :size="18" />{{ voice.recording ? `Leállítás (${voice.remaining} s)` : voice.processing ? 'Feldolgozás…' : s.mode === 'status' ? 'Státusz diktálása' : perioMode ? 'Paro diktálás' : 'Diktálás' }}
         </button>
@@ -513,6 +518,8 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       </details>
 
       <!-- kezelési tételek: fogtérkép (v2.4 14. pont: a diktálás kártyája alatt) -->
+      <!-- v2.14 8. pont: státusz-nézet (a tervezett státuszfelvételből vagy a diktálásból) – a fogtérképen a diktált fogállapot vázlata -->
+      <div v-if="s.mode === 'treat' && !s.recordId && curView === 'status'" class="hint small" data-test="statusz-nezet">🦷 <b>Státusz-nézet:</b> mondd fogról fogra az állapotot (pl. „18-as hiányzik, 16-os korona, a többi ép”). Kezelési mondatra a nézet magától átvált – gombot nem kell nyomni.</div>
       <div class="tx-chart">
         <ChartPanel :patient-id="p.id" :sess-key="s.key" :selected="s.teeth" :focus="focus"
           :current="tx.surfaces" :marks="marks" :hl="hl" @hover="hl = $event" :draft="tx.statusSketch" :flags="flags" :ask="askTeeth" clickable @tooth="chartClick" />
@@ -856,7 +863,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
           <div v-if="s.sumAi?.state === 'run'" class="small muted">AI-megfogalmazás folyamatban…</div>
           <!-- v2.13 2. pont: lenyitható „Jóváhagyás” sor – mentéskor (a Mentés egyben jóváhagyás) rögzül, ki, mikor hagyta jóvá, mit írt át -->
           <details v-if="pendingApproval.length" class="small" style="margin-top:6px" data-test="jovahagyas-sor">
-            <summary style="cursor:pointer">Jóváhagyás: mentéskor ({{ pendingApproval.length }} AI-szöveg{{ pendingApproval.filter(i => i.edited).length ? `, ebből ${pendingApproval.filter(i => i.edited).length} átírva / törölve` : '' }})</summary>
+            <summary style="cursor:pointer">Jóváhagyás: mentéskor ({{ approvalUnits(pendingApproval) }})</summary>
             <div v-for="i in pendingApproval.filter(x => x.edited)" :key="i.id" class="muted" style="border-left:2px solid #e2e8f0;padding:2px 8px;margin:4px 0">AI eredeti: {{ i.ai }}<br>{{ i.final === null ? 'törölve' : 'átírva: ' + i.final }}</div>
           </details>
         </div>

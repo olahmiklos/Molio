@@ -82,6 +82,15 @@ export function defaultTypes(): TreatmentType[] {
       mats: [{ item: 'amp', qty: 2, per: 'visit' }, { item: 'tu2', qty: 1, per: 'visit' }, { item: 'kesz', qty: 2, per: 'visit' }, { item: 'nyal', qty: 1, per: 'visit' },
         { item: 'impl41', qty: 1, per: 'tooth' }, { item: 'gyogy', qty: 1, per: 'tooth' }, { item: 'varrat', qty: 1, per: 'tooth' }, { item: 'gez', qty: 2, per: 'tooth' }] },
     ...v211Types(),
+    ...v214Types(),
+  ]
+}
+/** v2.14 8. pont: a vizit fajtája a tervezett kezelésből – „Státuszfelvétel” és „Parodontális státusz” időpont-típus (kitalált Cooldent-árak).
+ * Diktálási kulcsszavuk nincs: a státusz- és a parodontális mondatokat a v2.12c 11. pont értelmezője ismeri fel, tételt nem képeznek. */
+export function v214Types(): TreatmentType[] {
+  return [
+    { id: 'statuszfelvetel', name: 'Státuszfelvétel', dur: 30, buffer: 0, price: 12000, color: '#8b4fe0', kw: [], mats: [] },
+    { id: 'parostatusz', name: 'Parodontális státusz (Paro-státusz)', dur: 30, buffer: 0, price: 15000, color: '#8b4fe0', kw: [], mats: [] },
   ]
 }
 /** v2.11: a „korona” után álló „rögzítése / cementezése / felragasztása” a korona rögzítése (cementezés), nem koronaelőkészítés */
