@@ -182,6 +182,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const parsed = ref<ParseResult>(EMPTY_PARSE)
   const statusParsed = ref<StatusParse>({ teeth: {}, unparsed: [], offDentition: [] })
   const itemParse = ref<ItemParse>(EMPTY_ITEMS)
+  /** v2.16 (B-082): a diktálásban elhangzott-e a státuszfelvétel szóbeli jelzése („Státuszfelvétel.”) */
+  const statusSaid = ref(false)
   const dictStatus = ref<Record<string, string[]>>({})
   const sugs = useSuggestionStore()
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -228,7 +230,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     macroHits.value = []; macroConflicts.value = []; interpApplied.value = []; ambHits.value = []
     statusParsed.value = { teeth: {}, unparsed: [], offDentition: [] }
     sumUndo.value = null
-    dictRest.value = null; lastRemoved.value = null; lastRoute.value = null
+    dictRest.value = null; lastRemoved.value = null; lastRoute.value = null; statusSaid.value = false
   }
   /** kezelés indítása az időpontból: a páciens és az előjegyzett tételek átkerülnek (összevont időpontnál mindkét kezelés tételei) */
   function startFromAppointment(apptId: string) {
@@ -484,6 +486,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const sp = splitStatus(ptext, routeCtx(), { status: (x.view0 ?? x.view) === 'status' })
     ptext = sp.treat
     // terv nélkül a kimondott státuszfelvétel a korábbi módon „Állapotfelmérés, kontroll” tétel marad
+    statusSaid.value = sp.cmds.includes('statusIn')
     if (stCmd && !statusPlanned && sp.cmds.includes('statusIn')) ptext = (ptext.trim() ? ptext.trim().replace(/([^.!?])$/, '$1.') + ' ' : '') + 'Állapotfelmérés.'
     syncView()
     const stS = statusOfSentences(sp.status, db.value.settings.statusDict, dentition.value)
@@ -496,6 +499,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
     macroPairs().forEach(p => { if (!itemParse.value.done.some(q => q.tooth === p.tooth && q.typeId === p.typeId)) itemParse.value.done.push({ tooth: p.tooth, typeId: p.typeId }) })
     macroPairs().forEach(p => { if (p.tooth && !parsed.value.teeth.includes(p.tooth)) parsed.value.teeth.push(p.tooth); if (!parsed.value.types.includes(p.typeId)) parsed.value.types.push(p.typeId) })
     if (macroPairs().length) itemParse.value.doneTypes = [...new Set([...itemParse.value.doneTypes, ...macroPairs().map(p => p.typeId)])]
+    // v2.16 (B-082): a kimondott „Státuszfelvétel” a tervezett státuszfelvétel tételt elvégzetté teszi (nem jön létre második tétel);
+    // kimondás nélkül a diktált fogállapot nem teszi magától elvégzetté (megerősítésre vár), terv nélkül pedig nem keletkezik tétel
+    if (statusSaid.value && statusPlanned) x.planItems.filter(p => kindOfType(p.typeId) === 'status').forEach(p => {
+      if (!itemParse.value.done.some(q => q.typeId === p.typeId && q.tooth === p.tooth)) itemParse.value.done.push({ tooth: p.tooth, typeId: p.typeId })
+      if (!itemParse.value.doneTypes.includes(p.typeId)) itemParse.value.doneTypes.push(p.typeId)
+    })
     const ip = itemParse.value
     // a csak javaslatként említett fog és művelet nem elvégzett kezelés (12. pont)
     if (ip.suggested.length) {
@@ -990,6 +999,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     let n = 0
     items.value.filter(i => i.origin === 'planned' && i.state === 'planned').forEach(i => {
       const k = kindOfType(i.typeId)
+      // v2.16 (B-082): a státuszfelvétel csak kimondott „Státuszfelvétel”-lel elvégzett (az a diktálásból már az); a diktált fogállapot magában nem – megerősítésre vár
+      if (k === 'status') return
       if (k !== 'treat' && rec.has(k)) { x.itemState[pairKey(i.tooth, i.typeId)] = 'done'; delete x.notDone[pairKey(i.tooth, i.typeId)]; n++ }
     })
     return n
@@ -1810,7 +1821,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const isDoneAppt = (id: string) => !!recordForAppt(db.value, id)
   /* ---------- v2.4 8. pont: a tervezett tételek jelölése (elvégezve / még nincs rögzítve / nem történt meg) ---------- */
   // v2.7d (7. alpont): a jelölés a tételek állapotából számolódik, így a sáv és a tétellista mindig egyezik
-  const planMarksNow = computed(() => (s.value ? taskMarks(db.value, s.value.planItems, items.value, s.value.notDone) : []))
+  // v2.16 (B-082): a még nem elvégzett státuszfelvétel-feladatnál a rögzített (vázlat) fogállapotok száma – a sáv „fogállapot rögzítve – N fog, megerősítésre vár”
+  const planMarksNow = computed(() => {
+    if (!s.value) return []
+    const rec = statusChanges.value.length
+    return taskMarks(db.value, s.value.planItems, items.value, s.value.notDone).map(m => (m.state === 'missing' && rec && kindOfType(m.typeId) === 'status' ? { ...m, rec } : m))
+  })
   function setNotDone(key: string, note: string | null) { const x = s.value; if (!x) return; if (note === null) delete x.notDone[key]; else { x.notDone[key] = note; if (x.itemState[key] === 'done') delete x.itemState[key] } }
   const acceptPkg = (d: { typeId: string; item: string; qty: number }) => acceptPkgUpdate(db.value, d)
   /** v2.4 6. pont: a „Nem ezt mondtam” javításából automatikusan szabály (a javítás maga a jóváhagyás) */

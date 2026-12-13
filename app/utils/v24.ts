@@ -100,7 +100,7 @@ export function restoreInfo(db: DB, recordId: string, by: string, t0 = today()):
 }
 
 /* ---------- 8. pont: „Mai feladat” ---------- */
-export interface PlanMark { tooth: number | null; typeId: string; label: string; state: 'done' | 'missing' | 'notdone'; note?: string }
+export interface PlanMark { tooth: number | null; typeId: string; label: string; state: 'done' | 'missing' | 'notdone'; note?: string; /** v2.16 (B-082): státuszfelvételnél a rögzített (vázlat) fogállapotok száma, ha a tétel még nincs elvégezve */ rec?: number }
 /** a tervezett tétel elvégzettnek számít, ha az eredményben azonos művelet szerepel (és ha a terv fogszámot tartalmaz, azonos fogon) */
 export function planMarks(db: DB, plan: Pick<PlannedItem, 'tooth' | 'typeId'>[], done: { tooth: number | null; typeId: string }[], notDone: Record<string, string | undefined> = {}): PlanMark[] {
   return plan.map(p => {

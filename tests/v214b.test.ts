@@ -311,7 +311,7 @@ describe('8. pont integráció: kiinduló nézet, nézetváltás, vizit-fajta, e
     L.data.db.appointments.push(a)
     return a.id
   }
-  it('időpontból indított státuszfelvétel gombnyomás nélkül: státusz-nézet; a státusz-diktálás után a vizit Státuszfelvétel, a tervezett tétel elvégzett', async () => {
+  it('időpontból indított státuszfelvétel gombnyomás nélkül: státusz-nézet; a státusz-diktálás után a vizit Státuszfelvétel, a tervezett tétel egy koppintással elvégzett', async () => {
     const L = await load(); const { t } = L
     t.startFromAppointment(appt(L, ['statuszfelvetel']))
     expect(t.s!.view).toBe('status')
@@ -321,7 +321,11 @@ describe('8. pont integráció: kiinduló nézet, nézetváltás, vizit-fajta, e
     expect(t.s!.view).toBe('status')
     expect(t.recordedKinds).toEqual(['status'])
     expect(t.visitDiff).toBeNull()
-    expect(t.precheck()).toBeNull() // a tervezett státuszfelvétel a rögzített státusszal egyezik → elvégzett, nincs kérdés
+    // v2.16 (B-082): a kimondott „Státuszfelvétel” nélkül a diktált fogállapot nem teszi magától elvégzetté a tervezett tételt – megerősítésre vár
+    expect(t.precheck()).toMatchObject({ ask: expect.anything() })
+    expect(t.doneItems).toEqual([])
+    t.setItemState('0:statuszfelvetel', 'done')
+    expect(t.precheck()).toBeNull()
     expect(t.doneItems.map(i => i.typeId)).toEqual(['statuszfelvetel'])
     const c = t.closing()!
     expect(c.rows.find(r => r.kind === 'visit')).toMatchObject({ text: 'Ez a vizit: Státuszfelvétel' })

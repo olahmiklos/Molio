@@ -158,9 +158,10 @@ describe('3. pont (B-078): fog nélkül tervezett tömés + diktált tömés –
     expect(t.items.filter(i => i.typeId === 'tomes').map(i => [i.tooth, i.surfaces.join(''), i.origin, i.state, i.fee])).toEqual([[36, 'MO', 'planned', 'done', 32000]])
     const c = t.closing()!
     // a Lezárás ablak: egy „36 MO tömés” sor (nem „36 MO tömés, státuszfelvétel, tömés”); a díjban a tömés egyszer (32 000 Ft)
-    expect(c.rows.find(r => r.kind === 'chart')!.text).toBe('36 MO tömés')
+    // v2.16 (B-082): a kimondott „Státuszfelvétel” a tervezett státuszfelvételt azonnal elvégzetté teszi (korábban csak a mentés előtti ellenőrzés tette) – a díjban egyszer (12 000 Ft)
+    expect(c.rows.find(r => r.kind === 'chart')!.text).toBe('36 MO tömés, státuszfelvétel')
     expect(c.rows.find(r => r.kind === 'status')!.text).toBe('Státusz: 4 fog')
-    expect(t.itemTotal).toBe(32000)
+    expect(t.itemTotal).toBe(12000 + 32000)
   })
   it('csak tömés tervezve, a diktálás egy fogat mond: a tervezett tétel töltődik ki', async () => {
     const L = await load(); const { t } = L

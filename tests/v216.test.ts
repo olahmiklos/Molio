@@ -105,3 +105,72 @@ describe('B-081: a nézetváltó szavak csak a nézetet váltják – nem szabad
     expect(src('../app/components/dev/DevDiag.vue')).toContain('Váltószóként kiszűrve')
   })
 })
+
+describe('B-082: Státuszfelvétel tétel csak előzetes kiválasztással vagy kimondott „Státuszfelvétel”-lel; a Mai feladat sáv a tétel állapotát követi', () => {
+  const marks = (L: L) => L.t.planMarksNow.map(m => [m.typeId, m.state, m.rec ?? null])
+  const doneN = (L: L) => `${L.t.planMarksNow.filter(m => m.state === 'done').length}/${L.t.planMarksNow.length}`
+  it('1. tervezett Státuszfelvétel + kimondott „Státuszfelvétel.” + kezelés: a tervezett tétel elvégezve, nincs második státusz-tétel, sáv ✓, 2/2 kész', async () => {
+    const L = await load(); const { t } = L
+    appt(L, ['statuszfelvetel', 'tomes'])
+    dictate(L, D1)
+    const st = t.items.filter(i => i.typeId === 'statuszfelvetel' || i.typeId === 'kontroll')
+    expect(st.map(i => [i.typeId, i.origin, i.state])).toEqual([['statuszfelvetel', 'planned', 'done']])
+    expect(t.items.filter(i => i.typeId === 'tomes').map(i => [i.tooth, i.surfaces.join(''), i.state])).toEqual([[36, 'MO', 'done']])
+    expect(marks(L)).toEqual([['statuszfelvetel', 'done', null], ['tomes', 'done', null]])
+    expect(doneN(L)).toBe('2/2')
+    expect(t.pendingPlan).toEqual([])
+    expect(t.itemTotal).toBe(12000 + 32000)
+    // ha a státusz-vázlat minden sorát elvetik, a kimondott szóval elvégzett tétel a tételek között marad
+    t.statusChanges.map(c => c.tooth).forEach(n => t.setStatusChange(n, null))
+    expect(t.statusChanges).toEqual([])
+    expect(marks(L)).toEqual([['statuszfelvetel', 'done', null], ['tomes', 'done', null]])
+  })
+  it('2. tervezett Státuszfelvétel + fogállapotok kulcsszó nélkül: a tétel „megerősítésre vár”, a sáv „fogállapot rögzítve”; elvetéskor vissza „még nincs rögzítve”', async () => {
+    const L = await load(); const { t } = L
+    appt(L, ['statuszfelvetel'])
+    dictate(L, '18-as fog hiányzik. 46-os fog korona.')
+    expect(t.items.map(i => [i.typeId, i.state])).toEqual([['statuszfelvetel', 'planned']])
+    expect(t.pendingPlan.map(i => i.typeId)).toEqual(['statuszfelvetel'])
+    expect(marks(L)).toEqual([['statuszfelvetel', 'missing', 2]])
+    // a mentés előtti ellenőrzés sem teszi magától elvégzetté – kérdés (megerősítés)
+    expect(t.precheck()).toMatchObject({ ask: expect.anything() })
+    expect(t.items.map(i => [i.typeId, i.state])).toEqual([['statuszfelvetel', 'planned']])
+    expect(t.items.some(i => i.typeId === 'kontroll')).toBe(false)
+    // egy koppintással megerősíthető; a „kész” számláló a tétel állapotát követi
+    t.setItemState('0:statuszfelvetel', 'done')
+    expect(marks(L)).toEqual([['statuszfelvetel', 'done', null]])
+    t.setItemState('0:statuszfelvetel', 'planned')
+    // a státusz-vázlat minden sorának elvetése: vissza „még nincs rögzítve”
+    t.statusChanges.map(c => c.tooth).forEach(n => t.setStatusChange(n, null))
+    expect(marks(L)).toEqual([['statuszfelvetel', 'missing', null]])
+  })
+  it('3. tervezés nélküli kezelés + pár fog állapota: nincs Állapotfelmérés tétel és díj, a 16-os állapota rögzül, a tömés tétel létrejön, státusz-feladat nincs', async () => {
+    const L = await load(); const { t } = L
+    noPlan(L)
+    dictate(L, '16-os fog korona. 36-os fog, meziális okkluzális kompozit tömés.')
+    expect(t.items.map(i => [i.tooth, i.typeId, i.surfaces.join(''), i.state])).toEqual([[36, 'tomes', 'MO', 'done']])
+    expect(t.statusChanges.find(c => c.tooth === 16)?.to).toEqual(['korona'])
+    expect(t.planMarksNow).toEqual([])
+    expect(t.itemTotal).toBe(32000)
+    // a „16-os fog korona” puszta kijelentés kezelési nézetben is fogállapot; a „fog” szó nélküli „Tizenhat korona.” kezelés marad (v2.12c)
+    expect(classifySentence('16-os fog korona.', C)).toBe('status')
+    expect(classifySentence('16-os fog implantátum.', C)).toBe('status')
+    expect(classifySentence('Tizenhat korona.', C)).toBe('treat')
+    expect(classifySentence('16-os fog korona készült.', C)).toBe('treat')
+    expect(classifySentence('16-os fogon koronát rögzítettünk.', C)).toBe('treat')
+  })
+  it('4. tervezés nélkül, kimondott „Státuszfelvétel.”: „Állapotfelmérés, kontroll” tétel (a v2.15 szerinti működés marad)', async () => {
+    const L = await load(); const { t } = L
+    noPlan(L)
+    dictate(L, 'Státuszfelvétel. 18-as fog hiányzik.')
+    expect(t.items.map(i => [i.typeId, i.state])).toEqual([['kontroll', 'done']])
+    expect(L.data.db.types.find(x => x.id === 'kontroll')!.name).toBe('Állapotfelmérés, kontroll')
+    expect(t.statusChanges.find(c => c.tooth === 18)?.to).toEqual(['hianyzik'])
+    expect(t.planMarksNow).toEqual([])
+  })
+  it('felület: a Mai feladat sáv rövid jelzése („fogállapot rögzítve – N fog, megerősítésre vár”)', () => {
+    const tb = src('../app/components/TaskBar.vue')
+    expect(tb).toContain('fogállapot rögzítve – {{ m.rec }} fog, megerősítésre vár')
+    expect(tb).toContain('{{ doneN }}/{{ marks.length }} kész')
+  })
+})

@@ -38,6 +38,8 @@ function toggleNot(m: { tooth: number | null; typeId: string; state: string }) {
           <span class="tb-main">{{ m.label }}</span>
           <span v-if="m.state === 'done'" class="tb-ok">✓ elvégezve</span>
           <span v-else-if="m.state === 'notdone'" class="tb-not">nem történt meg</span>
+          <!-- v2.16 (B-082): a diktált fogállapot rögzült, a státuszfelvétel tétel megerősítésre vár -->
+          <span v-else-if="m.rec" class="tb-pend" data-test="fogallapot-rogzitve">fogállapot rögzítve – {{ m.rec }} fog, megerősítésre vár</span>
           <span v-else class="tb-pend">még nincs rögzítve</span>
         </span>
       </template>

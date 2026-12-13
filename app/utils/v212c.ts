@@ -103,6 +103,8 @@ const STATUS_NOUN = /^(korona|implantatum)$/
 const isRest = (t: string) => t.startsWith('tobbi') || t.startsWith('maradek')
 /** v2.15 1. pont: művelet-ige – az állapotszó („korona”) mellett ez teszi kezeléssé („korona készült”, „koronát rögzítettünk”) */
 const OP_VERB = /^(keszul|keszit|keszult|rogzit|cementez|elokeszit|preparal|lenyomat|felhelyez|behelyez|atad|felragaszt|ragaszt|beultet|ultet|csere|cserel|javit|potol|eltavolit|levesz|levett|tervez|kezdunk|kezdtunk|kezdem|kezdtem|csinal)/
+/** v2.16 (B-082): „16-os fog korona.”, „46-os fog implantátum.” – fogszám (számjeggyel) + „fog” + állapotfőnév, semmi más */
+const BARE_STATUS = /^\d{2}\s*-?\s*(?:as|es|os|s)?\s+foga?\s+(?:korona|implantatum)\s*[.!?]?$/
 interface SentInfo { treat: boolean; status: boolean; teeth: number }
 function sentInfo(sent: string, c: RouteCtx, statusCtx = false): SentInfo {
   const toks = tokenize(norm(sent)).filter(t => t !== '|')
@@ -116,12 +118,15 @@ function sentInfo(sent: string, c: RouteCtx, statusCtx = false): SentInfo {
     if (c.items.some(it => anyKw(toks, i, it.kw))) matPos.add(i)
   })
   // v2.15 1. pont: státusz-nézetben az állapotszóval egyező anyagnév („46-os fog implantátum”) nem anyag-említés
-  mat = [...matPos].some(i => !(statusCtx && stPos.has(i)))
+  // v2.16 (B-082): kezelési nézetben is fogállapot a puszta „<fogszám>-as fog korona / implantátum” kijelentés (ige, vessző, más szó nélkül) –
+  // kezelés közben pár fog állapotának diktálása nem tétel; a „Tizenhat korona.” (a „fog” szó nélkül) kezelés marad
+  const bare = BARE_STATUS.test(norm(sent).trim())
+  mat = [...matPos].some(i => !((statusCtx || bare) && stPos.has(i)))
   const pure = [...stPos].filter(i => !tyPos.has(i))
   // v2.15 1. pont (B-076): státusz-nézetben / „státuszfelvétel” után a fogszám melletti állapotszó („46-os fog korona”) fogállapot –
   // kezelés csak művelet-igével („korona készült”); a „fog” szó megléte nem számít
   const op = statusCtx && toks.some(t => OP_VERB.test(t))
-  const treatTok = [...tyPos].filter(i => !STATUS_FORM.test(toks[i]!) && !(STATUS_NOUN.test(toks[i]!) && (pure.length > 0 || rest || (statusCtx && ms.length > 0 && !op))))
+  const treatTok = [...tyPos].filter(i => !STATUS_FORM.test(toks[i]!) && !(STATUS_NOUN.test(toks[i]!) && (pure.length > 0 || rest || bare || (statusCtx && ms.length > 0 && !op))))
   const treat = treatTok.length > 0 || mat
   const status = !treat && (stPos.size > 0 || (statusCtx && tyPos.size > 0)) && (ms.length > 0 || rest)
   return { treat, status, teeth: ms.length }
