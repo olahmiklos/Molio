@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // v2.11c 1. pont 6.: a páciensnek küldött (laikus) változat alapbeállítása – a Kezelés képernyőről ide került;
-// 12. pont 1.: a korábbi kezelés sora az összefoglaló „Lelet / státusz” szakaszában (alapból bekapcsolt).
+// B-084: a korábbi kezelés sora már nem kerül a Lelet / státusz szakaszba (a kapcsoló megszűnt).
 import { useDataStore } from '~/stores/data'
 import { useUiStore } from '~/stores/ui'
 import { DEFAULT_SUM_PREFS, type SumPrefs } from '~/utils/v211c'
@@ -16,7 +16,6 @@ function flip(k: keyof SumPrefs) { p.value[k] = !p.value[k]; ui.toast('Mentve') 
       <label class="switch on" style="cursor:default;opacity:.75"><i />A tanács a páciensnek küldött tájékoztatóba mindig bekerül</label>
       <label class="switch" :class="{ on: p.layFree }" data-test="beallitas-laikus-lefolyas" @click.prevent="flip('layFree')"><i />A lefolyás / megjegyzés mondatai is kerüljenek a páciensnek küldött tájékoztatóba</label>
       <label class="switch" :class="{ on: p.layDev }" data-test="beallitas-laikus-elteres" @click.prevent="flip('layDev')"><i />Az eltérés-mondatok (pl. a szokásosnál több anyag) is kerüljenek a tájékoztatóba</label>
-      <label class="switch" :class="{ on: p.history }" data-test="beallitas-korabbi-kezeles" @click.prevent="flip('history')"><i />Korábbi kezelés ugyanazon a fogon az összefoglalóban („36: 2025-03 MO tömés”)</label>
     </div>
   </div>
 </template>

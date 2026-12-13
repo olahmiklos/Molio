@@ -30,14 +30,14 @@ import { findMacros, comboSig, shouldRecommend, type MacroHit, type SourceConfli
 import { correctionPairs, guessCat, isRiskyCat, scopeOf } from '~/utils/dict/learn'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { previousNextSteps, queueInfo } from '~/utils/v24'
-import { deviations, offerMute, summarySkeleton, summaryText, usualQty, type SummaryLine } from '~/utils/v26'
+import { deviations, offerMute, statusFindingLine, summarySkeleton, summaryText, usualQty, type SummaryLine } from '~/utils/v26'
 import { norm } from '~/utils/dates'
 import { freeLine, freeStatements, layCheck, layIncluded, numberCheck, stmtId, tokenUse, type FreeLine, type TokenUse } from '~/utils/v210'
 import { anesthFacts, dropAnesthDone, detailFacts, diagLine, doneShades, withShade, diagnoses, EVENT_RE, eventSentences, extraKinds, fillPrefix, infoFacts, missingData, missingLine, noteDismiss, type Missing } from '~/utils/v211b'
 import { clauseWithKw, clauseWithTooth, clauseWithWord, matchRules, type InterpRule } from '~/utils/dict/interp'
 import { useUiStore } from './ui'
 import { useAppointmentStore } from './appointment'
-import { conflictHits, correctedLine, corrections, dedupeStmts, dedupeTexts, DEMO_CONFLICTS, historyLines, lineConflicts, sumPrefsOf, type ConflictHit, type Correction, type LayCand } from '~/utils/v211c'
+import { conflictHits, correctedLine, corrections, dedupeStmts, dedupeTexts, DEMO_CONFLICTS, lineConflicts, sumPrefsOf, type ConflictHit, type Correction, type LayCand } from '~/utils/v211c'
 import { closingRows, infoChannels, keptAppt, type ClosingPick, type ClosingRow } from '~/utils/v212'
 import { aiErrOf, approvalLog, checkProSummary, logAiCall, proInput, stripIds, withAiFooter } from '~/utils/v213c'
 import { usePerioStore } from './perio'
@@ -1046,16 +1046,16 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // az ismétlés-szűréssel kiesett szabad közlés sem kerül vissza tanácsként
     const freeTexts = new Set(freeAll.value.map(f => f.text))
     const p = sumPrefsOf(db.value)
-    const doneTeeth = [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))]
     // B-047: a fogszámos (diktált / pótolt) fogszín a kezelési soron, ha szabad közlésként nem szerepel
     const doneL = dropAnesthDone(doneItems.value, db.value.types, anesthLines.value.length)
     const shades = doneShades(doneL, reqDetails.value, [...freeStmts.value.map(f => f.text), ...freeLines.value.map(l => l.text)], db.value.types)
     const lines = summarySkeleton({
       complaints: dedupeTexts(pipe.value.complaints),
       // v2.11c 12. pont 1.: korábbi kezelés ugyanazon a fogon (Beállításokban kikapcsolható)
-      history: p.history ? historyLines(db.value.records, doneTeeth, { patientId: x.patientId, before: x.date, exclude: x.recordId, typeName: id => db.value.types.find(t => t.id === id)?.name || id }) : [],
+      // B-084: a Lelet / státusz csak az ebben a kezelésben rögzített fogállapotokat tartalmazza – a fog korábbi kezeléseinek előzménye nem kerül bele
+      history: [],
       // v2.12b 2. pont 5.: a parodontális státusz rövid sora (a részletes adat a kartonon); az egymondatos lelet („36: tasakmélység 5 mm, vérzés”)
-      findings: [...statusChanges.value.filter(c => !c.rest).map(c => `${c.tooth}: ${c.to.map(statusName).join(', ') || 'állapot törölve'}.`), ...restLine(), ...perioMentions(x.text).map(mentionLine), ...perioFindings()],
+      findings: [...statusFindingLine(statusChanges.value.filter(c => !c.rest), statusName), ...restLine(), ...perioMentions(x.text).map(mentionLine), ...perioFindings()],
       done: doneL.map((i, k) => withShade(`${i.tooth ? i.tooth + '-es fog – ' : ''}${tn(i.typeId)}${i.surfaces.length ? ' (' + i.surfaces.join('') + ')' : ''}.`, shades[k])),
       mats: rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { name: it?.name || r.id, qty: r.qty, unit: it?.unit || '' } }),
       // a szabad közlésként kezelt tanács a jelölt sorba kerül (nem kétszer)

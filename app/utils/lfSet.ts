@@ -15,7 +15,7 @@ import { freeStatements, type FreeCat } from './v210'
 import { rangePairKey, treatStatus } from './v211'
 import { anesthFacts, detailFacts, doneShades, dropAnesthDone, diagLine, withShade, diagnoses, eventSentences, extraKinds, infoFacts } from './v211b'
 import { freeLine, freeSection, stmtId } from './v210'
-import { summarySkeleton, type SummaryLine } from './v26'
+import { statusFindingLine, summarySkeleton, type SummaryLine } from './v26'
 // v2.12b (gyűjtő v2.12 2. pont): parodontális státusz – az egymondatos lelet (LF-021) és a parodontális diktálás (LF-038–041)
 import { mentionFacts, mentionLine, perioFacts, perioLine, perioMentions, perioRun } from './perio'
 import { routeDictation, splitStatus, statusOfSentences } from './v212c'
@@ -302,7 +302,7 @@ function lfSummaryTreat(text: string, c: LfCtx): SummaryLine[] {
   const shades = doneShades(done.map(p => ({ tooth: p.tooth ?? null, typeId: p.typeId })), detailFacts(text, teethOf), [...free.map(f => f.text), ...freeLines.map(l => l.text)], c.types)
   const L = summarySkeleton({
     complaints: dedupeTexts(cf.complaints),
-    findings: [...Object.entries(stat).map(([n, l]) => `${n}: ${l.map(x => statusNameOf(c.statusDict, x)).join(', ')}.`), ...perioMentions(corr.text).map(mentionLine)],
+    findings: [...statusFindingLine(Object.entries(stat).map(([n, l]) => ({ tooth: Number(n), to: l })), x => statusNameOf(c.statusDict, x)), ...perioMentions(corr.text).map(mentionLine)],
     diagnoses: diagnoses(kept.text, teethOf).map(diagLine),
     // B-047: a fogszámos fogszín a kezelési soron (mint a kezelés összefoglalójában)
     done: done.map((p, k) => withShade(`${p.range && p.range.length > 1 ? `${p.range[0]}–${p.range[p.range.length - 1]} ` : p.tooth ? p.tooth + '-es fog – ' : ''}${tn(p.typeId)}${p.tooth && r.surfaces[p.tooth]?.length ? ' (' + [...r.surfaces[p.tooth]!].join('') + ')' : ''}.`, shades[k])),

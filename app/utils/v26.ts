@@ -309,11 +309,18 @@ export function summarySkeleton(i: SummaryInput, dev: { item: string; text: stri
   ;(i.info || []).forEach(t => add('Tájékoztatás', t))
   return L
 }
+/** B-084: az ebben a kezelésben rögzített fogállapotok egyetlen, fogszám szerint rendezett sorban: „16 ép, 17 tömött, 18 hiányzik.” (előzmény nélkül) */
+export function statusFindingLine(list: { tooth: number; to: string[] }[], nameOf: (code: string) => string): string[] {
+  if (!list.length) return []
+  const parts = [...list].sort((a, b) => a.tooth - b.tooth).map(c => `${c.tooth} ${c.to.map(nameOf).join(' és ') || 'állapot törölve'}`)
+  return [parts.join(', ') + '.']
+}
 /** a véglegesített (jelölés nélküli) szöveg; a törölt sorok kimaradnak */
 export function summaryText(lines: SummaryLine[]): string {
   const by = new Map<string, string[]>()
   lines.forEach(l => { if (!l.text.trim()) return; by.set(l.section, [...(by.get(l.section) || []), l.text.trim()]) })
-  return SUMMARY_SECTIONS.filter(s => by.has(s)).map(s => `${s}: ${by.get(s)!.join(' ')}`).join('\n')
+  // B-084: a Lelet / státusz sorai külön sorban (a PDF-en és a kartonon olvashatóan tagolva)
+  return SUMMARY_SECTIONS.filter(s => by.has(s)).map(s => `${s}: ${by.get(s)!.join(s === 'Lelet / státusz' ? '\n' : ' ')}`).join('\n')
 }
 
 /* ---------- 9. pont: bizonytalan szavak – kevesebb téves kiemelés ---------- */
