@@ -1600,7 +1600,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     let infoText = ''
     // v2.4 8. pont: a „Nem történt meg” jelölés a kezelés rögzítését nem módosítja; a megjegyzés a következő alkalom „következő lépése”
     const notDone = Object.entries(x.notDone).map(([k, note]) => { const [t, typeId] = k.split(':'); return { tooth: Number(t) || null, typeId: typeId!, note } })
-    const common = { reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => i.state === 'done' || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: keptText(x), fee: fee.value, sterBatch: x.sterBatch, visitKinds: [...visitNow.value] }
+    const common = { reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => i.state === 'done' || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: dropViewCmds(keptText(x)), fee: fee.value, sterBatch: x.sterBatch, visitKinds: [...visitNow.value] }
     const item = (id: string) => db.value.items.find(i => i.id === id)
     let recId: string
     if (x.recordId) {
