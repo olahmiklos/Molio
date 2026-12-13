@@ -31,7 +31,9 @@ const CANON: Record<string, string> = {
   ANYAG_KESZTYU: 'kesztyu', ANYAG_NYALSZIVO: 'nyalszivo',
 }
 /** kétértelmű vagy túl rövid / köznapi alak: nem íródik át csendben (kontextus vagy ⚠ dönt) */
-const NO_AUTO = new Set(['kivettem', 'leszedtem', 'tu', 'tut', 'sav', 'dam', 'tej', 'ep', 'rago', 'laza', 'csavar', 'mod', 'ment', 'na', 'akkor', 'par', 'fel', 'kicsit', 'ek', 'fonal', 'lakk', 'felul', 'alul', 'hipo', 'file', 'fajl', 'gutta', 'mo', 'felvetel', 'szuri', 'injekcio', 'ragaszto', 'tomes', 'tomtem', 'huzas', 'plomba', 'sapka'])
+const NO_AUTO = new Set(['kivettem', 'leszedtem', 'tu', 'tut', 'sav', 'dam', 'tej', 'ep', 'rago', 'laza', 'csavar', 'mod', 'ment', 'na', 'akkor', 'par', 'fel', 'kicsit', 'ek', 'fonal', 'lakk', 'felul', 'alul', 'hipo', 'file', 'fajl', 'gutta', 'mo', 'felvetel', 'szuri', 'injekcio', 'ragaszto', 'tomes', 'tomtem', 'huzas', 'plomba', 'sapka',
+  // v2.18 (B-089): a „státuszfelvétel” / „státusz” a státuszfelvétel szóbeli jelzése (és a Státuszfelvétel tétel) – nem íródik át „állapotfelmérés”-re
+  'statuszfelvetel', 'statusz felvetel', 'statusz'])
 /** köznapi, de egyértelműen leképezhető alakok pótlása (a NO_AUTO miatt kimaradt fontos szinonimák) */
 const EXTRA: [string, string][] = [['szuri', 'ampulla'], ['suri', 'ampulla'], ['injekcio', 'ampulla'], ['plomba', 'tomott'], ['sapka', 'koronas'], ['sapkas', 'koronas'], ['hipo', 'hipoklorit'], ['gutta', 'guttapercha'],
   ['jobb fent', 'jobb felso'], ['jobb lent', 'jobb also'], ['bal fent', 'bal felso'], ['bal lent', 'bal also'], ['meziookkluzalis', 'mezialis okkluzalis'], ['disztookkluzalis', 'disztalis okkluzalis'],

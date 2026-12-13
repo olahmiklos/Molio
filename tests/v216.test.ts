@@ -159,11 +159,11 @@ describe('B-082: Státuszfelvétel tétel csak előzetes kiválasztással vagy k
     expect(classifySentence('16-os fog korona készült.', C)).toBe('treat')
     expect(classifySentence('16-os fogon koronát rögzítettünk.', C)).toBe('treat')
   })
-  it('4. tervezés nélkül, kimondott „Státuszfelvétel.”: „Állapotfelmérés, kontroll” tétel (a v2.15 szerinti működés marad)', async () => {
+  it('4. tervezés nélkül, kimondott „Státuszfelvétel.”: Státuszfelvétel tétel (v2.18, B-089 – korábban „Állapotfelmérés, kontroll”)', async () => {
     const L = await load(); const { t } = L
     noPlan(L)
     dictate(L, 'Státuszfelvétel. 18-as fog hiányzik.')
-    expect(t.items.map(i => [i.typeId, i.state])).toEqual([['kontroll', 'done']])
+    expect(t.items.map(i => [i.typeId, i.state])).toEqual([['statuszfelvetel', 'done']])
     expect(L.data.db.types.find(x => x.id === 'kontroll')!.name).toBe('Állapotfelmérés, kontroll')
     expect(t.statusChanges.find(c => c.tooth === 18)?.to).toEqual(['hianyzik'])
     expect(t.planMarksNow).toEqual([])

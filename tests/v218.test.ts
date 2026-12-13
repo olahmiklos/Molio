@@ -1,4 +1,4 @@
-// Demó v2.18 – gyűjtő v2.18: B-088 (diktált fogállapotok – Lelet / státusz, fogtérkép, karton), B-089, B-090 (a következő commitokban)
+// Demó v2.18 – gyűjtő v2.18: B-088 (diktált fogállapotok – Lelet / státusz, fogtérkép, karton), B-089 (Státuszfelvétel időpont nélkül), B-090 (AI-összefoglaló automatikus újragenerálása)
 // @ts-expect-error – a Node típusdefiníciói nincsenek telepítve
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -90,3 +90,44 @@ describe('B-088: a diktált fogállapotok a Lelet / státusz sorba, a fogtérké
   })
 })
 
+describe('B-089: időpont nélkül a kimondott „Státuszfelvétel” Státuszfelvétel tételt hoz létre', () => {
+  it('„Státuszfelvétel. … Most a kezelés. 36-os fog … tömés.” → Státuszfelvétel tétel + tömés, vizit: Státuszfelvétel + Kezelés', async () => {
+    const L = await load('Nagy Péter')
+    start(L, null)
+    dictate(L, D1)
+    const { t } = L
+    expect(t.items.map(i => [i.tooth, i.typeId, i.state]).sort()).toEqual([[36, 'tomes', 'done'], [null, 'statuszfelvetel', 'done']].sort())
+    expect(t.items.some(i => i.typeId === 'kontroll')).toBe(false)
+    expect(t.items.find(i => i.typeId === 'statuszfelvetel')!.fee).toBe(12000)
+    expect(t.visitNow).toEqual(['status', 'treat'])
+    const c = t.closing()!
+    expect(c.rows.find(r => r.kind === 'visit')!.text).toBe('Ez a vizit: Státuszfelvétel + Kezelés')
+    const rec = save(L)
+    expect(rec.items!.map(i => i.typeId).sort()).toEqual(['statuszfelvetel', 'tomes'])
+    expect(rec.visitKinds).toEqual(['status', 'treat'])
+  })
+  it('rokon alakok („Most a státusz.”, „Státusz.”) is; az alapszótár nem írja át „állapotfelmérés”-re', async () => {
+    const { preprocess } = await import('../app/utils/dict/pipeline')
+    for (const w of ['Státuszfelvétel.', 'Státusz felvétel.', 'Most a státusz.']) {
+      const pp = preprocess(`${w} 18-as fog hiányzik.`, {})
+      expect(pp.text.toLowerCase()).not.toMatch(/llapotfelm/)
+    }
+    const L = await load('Nagy Péter')
+    start(L, null); dictate(L, 'Most a státusz. 18-as fog hiányzik.')
+    expect(L.t.items.map(i => i.typeId)).toEqual(['statuszfelvetel'])
+  })
+  it('az „Állapotfelmérés” / „kontroll” kimondására továbbra is „Állapotfelmérés, kontroll” tétel', async () => {
+    const L = await load('Nagy Péter')
+    start(L, null); dictate(L, 'Állapotfelmérés. 18-as fog hiányzik.')
+    expect(L.t.items.map(i => i.typeId)).toEqual(['kontroll'])
+    start(L, null); dictate(L, 'Kontroll.')
+    expect(L.t.items.map(i => i.typeId)).toEqual(['kontroll'])
+  })
+  it('Státuszfelvétel-időpontból indítva változatlan (egy tétel, elvégzett)', async () => {
+    const L = await load('Nagy Péter')
+    start(L, ['statuszfelvetel', 'tomes'])
+    dictate(L, D1)
+    expect(L.t.items.filter(i => i.typeId === 'statuszfelvetel').map(i => i.state)).toEqual(['done'])
+    expect(L.t.items.some(i => i.typeId === 'kontroll')).toBe(false)
+  })
+})

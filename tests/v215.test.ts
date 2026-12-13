@@ -89,12 +89,12 @@ describe('1. pont (B-076): a „<fogszám>-as fog <állapot>” státusz-mondat 
     t.autoConfirmVisit()
     expect(t.itemTotal).toBe(12000 + 32000)
   })
-  it('terv nélkül a kimondott „Státuszfelvétel” a korábbi módon „Állapotfelmérés, kontroll” marad; a státusz-mondatok fogállapotok', async () => {
+  it('terv nélkül a kimondott „Státuszfelvétel” Státuszfelvétel tétel (v2.18, B-089 – korábban „Állapotfelmérés, kontroll”); a státusz-mondatok fogállapotok', async () => {
     const L = await load(); const { t, p, data } = L
     data.db.suggestions = data.db.suggestions.filter(g => g.patientId !== p.id)
     t.startNew(p.id)
     dictate(L, D1)
-    expect(t.items.map(i => i.typeId).sort()).toEqual(['kontroll', 'tomes'])
+    expect(t.items.map(i => i.typeId).sort()).toEqual(['statuszfelvetel', 'tomes'])
     expect(t.statusChanges.find(c => c.tooth === 46)?.to).toEqual(['korona'])
   })
   it('lefedettségi lista: LF-050 (a labor szöveges sora) ✓', () => {

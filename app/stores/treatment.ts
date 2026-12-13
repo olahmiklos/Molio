@@ -487,9 +487,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const statusPlanned = x.planItems.some(p => kindOfType(p.typeId) === 'status')
     const sp = splitStatus(ptext, routeCtx(), { status: (x.view0 ?? x.view) === 'status' })
     ptext = sp.treat
-    // terv nélkül a kimondott státuszfelvétel a korábbi módon „Állapotfelmérés, kontroll” tétel marad
+    // v2.18 (B-089): terv nélkül is a kimondott „Státuszfelvétel” Státuszfelvétel tételt hoz (lent) – nem „Állapotfelmérés, kontroll”-t
     statusSaid.value = sp.cmds.includes('statusIn')
-    if (stCmd && !statusPlanned && sp.cmds.includes('statusIn')) ptext = (ptext.trim() ? ptext.trim().replace(/([^.!?])$/, '$1.') + ' ' : '') + 'Állapotfelmérés.'
     syncView()
     const stS = statusOfSentences(sp.status, db.value.settings.statusDict, dentition.value)
     dictRest.value = stS.rest
@@ -507,6 +506,13 @@ export const useTreatmentStore = defineStore('treatment', () => {
       if (!itemParse.value.done.some(q => q.typeId === p.typeId && q.tooth === p.tooth)) itemParse.value.done.push({ tooth: p.tooth, typeId: p.typeId })
       if (!itemParse.value.doneTypes.includes(p.typeId)) itemParse.value.doneTypes.push(p.typeId)
     })
+    // v2.18 (B-089): terv nélkül a kimondott „Státuszfelvétel” (és rokon alakjai) Státuszfelvétel tételt hoz létre, elvégzettként
+    if (statusSaid.value && !statusPlanned) {
+      const st = statusTypeId()
+      if (st && !itemParse.value.done.some(q => q.typeId === st)) itemParse.value.done.push({ tooth: null, typeId: st })
+      if (st && !itemParse.value.doneTypes.includes(st)) itemParse.value.doneTypes.push(st)
+      if (st && !parsed.value.types.includes(st)) parsed.value.types.push(st)
+    }
     const ip = itemParse.value
     // a csak javaslatként említett fog és művelet nem elvégzett kezelés (12. pont)
     if (ip.suggested.length) {
@@ -993,6 +999,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const perioCount = () => { const pe = usePerioStore(); return pe.patientId === s.value?.patientId && pe.hasData ? { teeth: Object.values(pe.state.teeth).filter(t => t.pd.some(v => v !== null)).length } : undefined }
   /* ---------- v2.14 8. pont: a vizit fajtája – a tervezett kezelésből és a ténylegesen rögzített tartalomból ---------- */
   const kindOfType = (id: string) => typeVisitKind(db.value.types.find(t => t.id === id))
+  /** v2.18 (B-089): a Státuszfelvétel tétel típusa (a „statuszfelvetel”, különben az első státusz-fajtájú típus) */
+  const statusTypeId = () => (db.value.types.some(t => t.id === 'statuszfelvetel') ? 'statuszfelvetel' : db.value.types.find(t => kindOfType(t.id) === 'status')?.id)
   /** a tervezett fajták (az időpont / a terv tételeiből, a tervezett sorrendben) */
   const planKinds = computed<VisitKind[]>(() => [...new Set((s.value?.planItems || []).map(p => kindOfType(p.typeId)))])
   /** a ténylegesen rögzített tartalom: státusz (diktált / kézi fogállapot), parodontális mérés, kezelés (elvégzett, nem státusz-típusú tétel) */
