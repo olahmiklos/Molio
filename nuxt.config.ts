@@ -104,7 +104,8 @@ export default defineNuxtConfig({
     },
     generateSW: {
       navigateFallback: '/',
-      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff,woff2}'],
+      // B-086: a karton-PDF betűfájljai (fonts/raleway/*.ttf) is – a PDF offline is elkészül
+      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff,woff2,ttf}'],
       cleanupOutdatedCaches: true,
       // a Worker API-végpontjait (diktálás) a service worker nem írhatja felül az oldal-fallbackkel
       navigateFallbackDenylist: [/^\/api\//],

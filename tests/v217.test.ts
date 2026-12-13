@@ -7,6 +7,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { closingPick } from '../app/utils/v212'
 import { toothMats } from '../app/utils/v217'
 import { isShadeOnly, sentenceDetails, shadePlan } from '../app/utils/v211b'
+import { cartonPdf, pdfFileName } from '../app/utils/pdf'
+import { pdfText } from './helpers/pdfText'
+import { AI_PDF_META } from '../app/utils/v213c'
+
+const FONTS = { regular: readFileSync(new URL('../public/fonts/raleway/Raleway-Regular.ttf', import.meta.url)), bold: readFileSync(new URL('../public/fonts/raleway/Raleway-Bold.ttf', import.meta.url)) }
 
 const D1 = 'Státuszfelvétel. 18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. 36-os fog, meziális okkluzális kompozit tömés. 47-es fog szuvas. A2-es fogszín. A beteg két óráig ne egyen.'
 
@@ -59,15 +64,11 @@ describe('B-085: a mentett Leírás nem tartalmazza a váltószavakat', () => {
     appt(L, ['statuszfelvetel', 'tomes'])
     dictate(L, D1)
     const rec = save(L)
-    const drawn: string[] = []
-    const ctx = new Proxy({}, { get: (_t, k) => k === 'measureText' ? (s: string) => ({ width: String(s).length * 8 }) : k === 'fillText' ? (s: string) => { drawn.push(String(s)) } : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}, set: () => true })
-    Object.assign(globalThis, { document: { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) } })
-    const { pdfPages } = await import('../app/utils/pdf')
-    pdfPages(L.data.db, rec.patientId, rec.date)
-    const all = drawn.join(' ')
+    // B-086: a vektoros PDF szövegéből (Tj / TJ + ToUnicode)
+    const all = pdfText(await cartonPdf(L.data.db, rec.patientId, rec.date, { fonts: FONTS })).pages.flat().join(' ')
     expect(all).toContain('Leírás')
     const leiras = all.slice(all.indexOf('Leírás'), all.indexOf('Kezelési összefoglaló'))
-    expect(leiras).toContain('36-os fog, meziális okkluzális kompozit tömés.')
+    expect(leiras).toContain('36-os fog, meziális okkluzális')
     expect(leiras).not.toMatch(/Státuszfelvétel|Most a kezelés/)
   })
 })
@@ -215,5 +216,102 @@ describe('B-083: a diktált fogszín a kezelés fogszínt igénylő tételéhez 
     expect(kz).toContain('data-test="fogszin-kerdes"')
     expect(kz).toContain('tx.itemShade[i.key]')
     expect(readFileSync(new URL('../app/pages/paciensek/[id].vue', import.meta.url), 'utf8')).toContain('i.shade')
+  })
+})
+
+describe('B-086: a karton-PDF vektoros, beágyazott betűvel', () => {
+  // 1×1-es PNG (csatolt kép)
+  const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), c => c.charCodeAt(0))
+  const raw = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s }
+  let L: L, rec: ReturnType<typeof save>, bytes: Uint8Array, out: ReturnType<typeof pdfText>, all: string
+  it('mintakarton (a referencia-diktálással, AI-jelölt szakmai összefoglalóval, figyelmeztetéssel, csatolt képpel)', async () => {
+    L = await load('Tóth Bálint')
+    appt(L, ['statuszfelvetel', 'tomes'])
+    dictate(L, D1)
+    rec = save(L)
+    rec.summary!.pro = { text: 'A 36-os fogon MO kompozit tömés készült, fogszín A2.', ai: 'A 36-os fogon MO kompozit tömés készült, fogszín A2.', edited: false } as never
+    const p = L.data.db.patients.find(x => x.id === rec.patientId)!
+    p.healthWarning = 'Penicillin-allergia – ŐSZI ŰRLAP: ő, ű, Ő, Ű.'
+    L.data.db.attachments.push({ id: 'att-v217', patientId: p.id, recordId: rec.id, sessKey: null, type: 'foto', name: 'intraorális.png', mime: 'image/png', size: PNG.length, date: rec.date, note: '' })
+    bytes = await cartonPdf(L.data.db, rec.patientId, rec.date, { fonts: FONTS, imgs: { 'att-v217': { bytes: PNG, type: 'png' } }, info: { title: 'ugyfelkarton_x', ai: true } })
+    out = pdfText(bytes); all = out.pages.flat().join(' ')
+    expect(raw(bytes.subarray(0, 8))).toBe('%PDF-1.7')
+  })
+  it('valódi PDF-szöveg (Tj / TJ operátorok), beágyazott TrueType betű (Raleway), nem JPEG-oldalkép', () => {
+    const s = raw(bytes)
+    expect(out.contents.every(c => /\bBT\b[\s\S]*?(Tj|TJ)[\s\S]*?\bET\b/.test(c))).toBe(true)
+    expect(s).toMatch(/\/FontFile2 \d+ 0 R/)
+    expect(s).toMatch(/\/BaseFont \/[A-Za-z0-9+-]*Raleway-Regular/)
+    expect(s).toMatch(/\/BaseFont \/[A-Za-z0-9+-]*Raleway-Bold/)
+    expect(s).toMatch(/\/Subtype \/CIDFontType2/)
+    expect(s).not.toContain('/DCTDecode')
+    // a csatolt kép (PNG) képként, a lapok szövegként
+    expect(out.objs.filter(o => /\/Subtype \/Image/.test(o.dict) && /\/SMask \d+ 0 R/.test(o.dict))).toHaveLength(1)
+    expect(out.contents.join('\n')).toMatch(/ Do\b/)
+    // kisebb fájl, mint a régi (oldalanként ~0,3–0,5 MB-os JPEG-lapok)
+    expect(bytes.length).toBeLessThan(80_000)
+  })
+  it('a magyar ékezetek helyesen kódolódnak (ToUnicode: ő, ű, Ő, Ű), a szöveg kiolvasható', () => {
+    const u = new Set(out.cmaps.flatMap(m => [...m.values()]))
+    for (const ch of ['ő', 'ű', 'Ő', 'Ű', 'á', 'é', 'í', 'ó', 'ö', 'ú', 'ü']) expect(u.has(ch)).toBe(true)
+    expect(all).toContain('Penicillin-allergia – ŐSZI ŰRLAP: ő, ű, Ő, Ű.')
+    expect(all).toContain('Kompozit tömőanyag, univerzális')
+    expect(all).not.toContain('�')
+  })
+  it('a tartalom és a szerkezet: fejléc, cím, páciensadat, figyelmeztetés, kezelés, tételek árral, Leírás, összefoglalók, anyagok, aláírás, lábléc', () => {
+    const pg = out.pages.flat()
+    const order = ['Cooldent Kft.', 'Ügyfélkarton – kezelési lap', 'Név', 'EGÉSZSÉGÜGYI FIGYELMEZTETÉS', '1. kezelés – ', 'Orvos:', 'Kezelés:', 'Érintett fogak és felszínek:', 'Kezelési tételek (fog × művelet)', 'Leírás', 'Szakmai összefoglaló', 'AI segítségével készült, orvos által jóváhagyva.', 'Kezelési összefoglaló', 'Felhasznált anyagok', 'Csatolmányok']
+    const idx = order.map(t => pg.findIndex(x => x.startsWith(t)))
+    expect(idx.every(i => i >= 0)).toBe(true)
+    expect([...idx].sort((a, b) => a - b)).toEqual(idx)
+    expect(all).toContain('1114 Budapest, Bartók Béla út 56.')
+    expect(pg).toContain('• 36 MO: Esztétikus (kompozit) tömés, fogszín A2')
+    expect(pg.some(x => /^32\s000 Ft$/.test(x))).toBe(true)
+    // a kezelési összefoglaló soronként (a Lelet / státusz külön sor)
+    const lel = rec.summary!.text.split('\n').find(l => l.startsWith('Lelet / státusz: '))!
+    expect(pg[pg.indexOf('Lelet / státusz:') + 1]).toBe(lel.slice('Lelet / státusz: '.length))
+    // anyag: a név és a mennyiség külön (jobbra igazítva)
+    expect(pg).toContain('2 kapszula')
+    expect(pg.some(x => / aláírása$/.test(x))).toBe(true)
+    expect(pg.some(x => x.startsWith('Kelt: '))).toBe(true)
+    out.pages.forEach((p, i) => expect(p).toContain(`${i + 1}. oldal / ${out.pages.length}`))
+  })
+  it('jól olvasható: a törzsszöveg 10–11 pt, közel fekete; a halvány szürke csak a másodlagos címkéknél', () => {
+    const runs = out.runs.flat()
+    const lum = (c: number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!
+    const body = runs.find(r => r.t.startsWith('18-as fog hiányzik.'))!
+    expect(body.size).toBeGreaterThanOrEqual(10); expect(body.size).toBeLessThanOrEqual(11)
+    expect(lum(body.rgb)).toBeLessThan(0.15)
+    for (const t of ['• 36 MO: Esztétikus (kompozit) tömés, fogszín A2', '2 kapszula', 'Dr. Csempesz', 'Dr. Oláh']) {
+      const r = runs.find(x => x.t === t); if (r) expect(lum(r.rgb)).toBeLessThan(0.15)
+    }
+    expect(lum(runs.find(r => r.t === 'Orvos:')!.rgb)).toBeGreaterThan(0.3)
+  })
+  it('helyes oldaltörés: a hosszú Leírás sorközi tördeléssel több oldalra kerül, szöveg nem vész el', async () => {
+    const long = Array.from({ length: 120 }, (_, i) => `${i + 1}. mondat: a 36-os fogon meziális okkluzális kompozit tömés készült, ő és ű.`).join(' ')
+    const r2 = { ...rec, id: 'hosszu', time: '23:59', text: long }
+    L.data.db.records.push(r2)
+    const o2 = pdfText(await cartonPdf(L.data.db, rec.patientId, rec.date, { fonts: FONTS }))
+    expect(o2.pages.length).toBeGreaterThanOrEqual(3)
+    const txt = o2.pages.flat().join(' ')
+    for (const n of [1, 60, 120]) expect(txt).toContain(`${n}. mondat:`)
+    L.data.db.records.splice(L.data.db.records.indexOf(r2), 1)
+  })
+  it('géppel olvasható AI-jelölés (PDF Info), fájlnév változatlan', () => {
+    const s = raw(bytes)
+    expect(s).toContain(`/Keywords (${AI_PDF_META})`)
+    expect(s).toContain(`/Subject (${AI_PDF_META})`)
+    expect(s).toContain('/Title (ugyfelkarton_x)')
+    expect(pdfFileName('Nagy Péter', '2026-12-13')).toBe('ugyfelkarton_nagy_peter_2026-12-13.pdf')
+  })
+  it('a betűfájl a buildben (nem CDN), a service worker precache-ében; a letöltés a vektoros PDF-et használja, nem tárolja', () => {
+    const up = readFileSync(new URL('../app/composables/usePdf.ts', import.meta.url), 'utf8')
+    expect(up).toContain('cartonPdf(')
+    expect(up).not.toMatch(/pdfPages|buildPdf|https?:\/\//)
+    expect(up).not.toMatch(/db\.(records|attachments)\.push|saveFile|files\.(put|save)/)
+    expect(readFileSync(new URL('../nuxt.config.ts', import.meta.url), 'utf8')).toMatch(/globPatterns: \[[^\]]*ttf/)
+    expect(readFileSync(new URL('../public/fonts/raleway/OFL.txt', import.meta.url), 'utf8')).toContain('SIL Open Font License')
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    expect(pkg.dependencies['pdf-lib']).toBeTruthy(); expect(pkg.dependencies['@pdf-lib/fontkit']).toBeTruthy()
   })
 })

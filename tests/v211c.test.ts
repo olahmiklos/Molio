@@ -49,7 +49,7 @@ describe('10. pont: szakmai szerkezet', () => {
     expect(L.map(l => [l.id, l.section, l.text])).toEqual([['hist:36', 'Lelet / státusz', '36: 2025-03 MO esztétikus tömés'], ['Lelet / státusz:1', 'Lelet / státusz', '36: szuvas.']])
   })
   it('PDF / karton: a kezelési összefoglaló a PDF-be is a mentett (szakmai rendű) szöveggel kerül', () => {
-    expect(src('../app/utils/pdf.ts')).toContain("text('Kezelési összefoglaló'")
+    expect(src('../app/utils/pdf.ts')).toContain("head('Kezelési összefoglaló'") // B-086: vektoros PDF
   })
 })
 

@@ -1,136 +1,212 @@
-// PDF ügyfélkarton (spec 2.2.4): a lapok vászonra rajzolva, saját PDF-íróval, külső könyvtár nélkül,
-// így szerver nélkül is letölthető, és az ékezetes betűk helyesek.
+// PDF ügyfélkarton (spec 2.2.4) – B-086 (v2.17): vektoros PDF a böngészőben (pdf-lib + @pdf-lib/fontkit), beágyazott Raleway betűvel
+// (a felület betűje; a betűfájlok a buildben: public/fonts/raleway, nem külső CDN-ről). A szöveg valódi PDF-szöveg: éles, kijelölhető, kereshető.
 // A belső megjegyzés nem kerül a PDF-re, az egészségügyi figyelmeztetés kiemelve rákerül.
+// A beleegyező nyilatkozat (consentPdf) továbbra is a vászonra rajzolt lapot használja (buildPdf).
 import { AI_FOOTER, AI_PDF_META, markSentences } from './v213c'
 import { fmtBirth, fmtDate, fmtLong, norm } from './dates'
 import type { DB } from './types'
 import { doctorName, typeNames } from './logic'
 import { teethStr } from './teeth'
 import { docTypeName } from './defaults'
+import type { PDFDict, PDFFont, PDFImage, PDFPage } from 'pdf-lib'
 
-export function pdfPages(db: DB, pid: string, date: string, imgs: Record<string, HTMLImageElement> = {}) {
+export interface PdfFonts { regular: Uint8Array | ArrayBuffer; bold: Uint8Array | ArrayBuffer }
+export interface PdfImg { bytes: Uint8Array | ArrayBuffer; type: 'jpg' | 'png' }
+/** a betűfájlok helye a buildben (public/fonts/raleway) */
+export const PDF_FONT_URLS = { regular: '/fonts/raleway/Raleway-Regular.ttf', bold: '/fonts/raleway/Raleway-Bold.ttf' }
+/** a betűkészletben nem szereplő jelek helyettesítése (a hiányzó jel kimarad) */
+const SUBST: Record<string, string> = { '\u202f': '\u00a0', '\u2009': ' ', '\u2192': '–', '\u21b3': '–', '\u26a0': '!', '\u2726': '*', '\t': ' ' }
+
+/** B-086: az ügyfélkarton vektoros PDF-ként (A4, pontban mérve); a fájl bájtjai */
+export async function cartonPdf(db: DB, pid: string, date: string, o: { fonts: PdfFonts; imgs?: Record<string, PdfImg>; info?: { title: string; ai: boolean } }): Promise<Uint8Array> {
+  const { PDFDocument, PDFName, PDFString, rgb } = await import('pdf-lib')
+  const fontkit = (await import('@pdf-lib/fontkit')).default
+  type Font = PDFFont
+  type Page = PDFPage
   const p = db.patients.find(x => x.id === pid)!
   const recs = db.records.filter(r => r.patientId === pid && r.date === date).sort((a, b) => a.time.localeCompare(b.time))
-  const W = 1240, H = 1754, M = 100, F = 'Raleway, "Segoe UI", Arial, sans-serif'
-  const pages: HTMLCanvasElement[] = []
-  let c!: HTMLCanvasElement, x!: CanvasRenderingContext2D, y = 0
-  const footer = () => {
-    x.fillStyle = '#94a3b8'; x.font = `18px ${F}`; x.textAlign = 'left'
-    x.fillText(`${p.name} – ügyfélkarton, ${fmtDate(date)} · Molio`, M, H - 60)
-    x.textAlign = 'right'; x.fillText(`${pages.length}. oldal`, W - M, H - 60); x.textAlign = 'left'
-  }
+  const doc = await PDFDocument.create()
+  doc.registerFontkit(fontkit)
+  // a számok bélésszámként (mint a felületen: lining-nums), ligatúra nélkül (a kijelölt / keresett szöveg betűhű)
+  const features = { lnum: true, liga: false, dlig: false }
+  const R: Font = await doc.embedFont(o.fonts.regular, { subset: true, features } as never)
+  const B: Font = await doc.embedFont(o.fonts.bold, { subset: true, features } as never)
+  const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255)
+  // jól olvasható kontraszt: a törzsszöveg közel fekete, a halványabb szürke csak a másodlagos címkéknél
+  const INK = hex('#0f172a'), TXT = hex('#1e293b'), LBL = hex('#64748b'), GREEN = hex('#2f8a50'), RULE = hex('#cbd5e1')
+  // a csatolt képek (JPEG / PNG) beágyazása előre
+  const emb: Record<string, PDFImage> = {}
+  for (const [id, im] of Object.entries(o.imgs || {})) { try { emb[id] = im.type === 'png' ? await doc.embedPng(im.bytes) : await doc.embedJpg(im.bytes) } catch { /* a kép nem ágyazható be */ } }
+  const W = 595.28, H = 841.89, M = 48, BOTTOM = H - 62, BODY = 10.5, SMALL = 9
+  const charset = new Map<Font, Set<number>>([[R, new Set(R.getCharacterSet())], [B, new Set(B.getCharacterSet())]])
+  const clean = (t: string, f: Font) => { const cs = charset.get(f)!; return [...String(t ?? '')].map(ch => { const c = SUBST[ch] ?? ch; return [...c].every(x => cs.has(x.codePointAt(0)!)) ? c : '' }).join('') }
+  const wd = (t: string, f: Font, sz: number) => f.widthOfTextAtSize(t, sz)
+  const pages: Page[] = []
+  let pg!: Page, y = 0
+  const put = (t: string, x: number, yy: number, f: Font, sz: number, c = TXT) => { const s = clean(t, f); if (s) pg.drawText(s, { x, y: H - yy, size: sz, font: f, color: c }) }
+  const putR = (t: string, xr: number, yy: number, f: Font, sz: number, c = TXT) => { const s = clean(t, f); if (s) pg.drawText(s, { x: xr - wd(s, f, sz), y: H - yy, size: sz, font: f, color: c }) }
+  const box = (x: number, yy: number, w: number, h: number, c: ReturnType<typeof rgb>) => pg.drawRectangle({ x, y: H - yy - h, width: w, height: h, color: c })
+  const line = (x1: number, y1: number, x2: number, y2: number, c = RULE, t = 0.8) => pg.drawLine({ start: { x: x1, y: H - y1 }, end: { x: x2, y: H - y2 }, thickness: t, color: c })
   const newPage = () => {
-    c = document.createElement('canvas'); c.width = W; c.height = H; x = c.getContext('2d')!
-    x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); pages.push(c)
-    const g = x.createLinearGradient(0, 0, W, 0); g.addColorStop(0, '#3fa463'); g.addColorStop(1, '#2a8ccc'); x.fillStyle = g; x.fillRect(0, 0, W, 18)
-    x.fillStyle = '#3fa463'; x.font = `bold 34px ${F}`; x.fillText(db.settings.clinic, M, 86)
-    x.fillStyle = '#475569'; x.font = `22px ${F}`; x.fillText(`${db.settings.address}  ·  ${db.settings.phone}`, M, 120)
-    x.strokeStyle = '#cbd5e1'; x.lineWidth = 2; x.beginPath(); x.moveTo(M, 145); x.lineTo(W - M, 145); x.stroke()
-    y = 195
+    pg = doc.addPage([W, H]); pages.push(pg)
+    // színes sáv (zöldből kékbe)
+    const n = 40, a = [0x3f, 0xa4, 0x63], b = [0x2a, 0x8c, 0xcc]
+    for (let i = 0; i < n; i++) { const k = i / (n - 1); box(i * W / n, 0, W / n + 0.5, 8, rgb(...(a.map((v, j) => (v + (b[j]! - v) * k) / 255) as [number, number, number]))) }
+    put(db.settings.clinic, M, 42, B, 16, hex('#3fa463'))
+    put(`${db.settings.address}  ·  ${db.settings.phone}`, M, 58, R, SMALL, hex('#475569'))
+    line(M, 68, W - M, 68)
+    y = 92
   }
-  const ensure = (h: number) => { if (y + h > H - 150) { footer(); newPage() } }
-  const wrap = (text: string, font: string, maxW: number) => {
-    x.font = font; const out: string[] = []
-    String(text).split('\n').forEach(par => {
-      let line = ''
-      par.split(/\s+/).forEach(w => { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { out.push(line); line = w } else line = t })
-      out.push(line)
+  const ensure = (h: number) => { if (y + h > BOTTOM) newPage() }
+  type Run = { t: string; f?: Font; c?: ReturnType<typeof rgb> }
+  type Tok = { t: string; f: Font; c: ReturnType<typeof rgb> }
+  /** tördelés szóhatáron (a túl hosszú szó, pl. hivatkozás, betűnként) */
+  const layout = (runs: Run[], sz: number, maxW: number): Tok[][] => {
+    const toks: Tok[] = []
+    runs.forEach(r => { const f = r.f ?? R; clean(r.t, f).split(/ +/).filter(Boolean).forEach(w => {
+      let rest = w
+      while (wd(rest, f, sz) > maxW && rest.length > 1) { let k = rest.length - 1; while (k > 1 && wd(rest.slice(0, k), f, sz) > maxW) k--; toks.push({ t: rest.slice(0, k), f, c: r.c ?? TXT }); rest = rest.slice(k) }
+      toks.push({ t: rest, f, c: r.c ?? TXT })
+    }) })
+    const lines: Tok[][] = []
+    let cur: Tok[] = [], cw = 0
+    toks.forEach(tk => { const w = wd(tk.t, tk.f, sz), sp = cur.length ? wd(' ', tk.f, sz) : 0; if (cur.length && cw + sp + w > maxW) { lines.push(cur); cur = [tk]; cw = w } else { cur.push(tk); cw += sp + w } })
+    if (cur.length || !lines.length) lines.push(cur)
+    return lines
+  }
+  /** bekezdés sorközzel; oldaltöréskor új oldalon folytatódik. right: az első sor jobbra igazított része (pl. ár) */
+  const para = (runs: Run[], o2: { size?: number; indent?: number; lh?: number; right?: Run; maxW?: number } = {}) => {
+    const sz = o2.size ?? BODY, lh = o2.lh ?? sz * 1.4, x0 = M + (o2.indent ?? 0)
+    const rightW = o2.right ? wd(clean(o2.right.t, o2.right.f ?? R), o2.right.f ?? R, sz) + 12 : 0
+    layout(runs, sz, (o2.maxW ?? W - M - x0) - rightW).forEach((ln, i) => {
+      ensure(lh)
+      let x = x0, k = 0
+      while (k < ln.length) {
+        // az azonos stílusú szavak egy szövegdarabként
+        let j = k; const parts: string[] = []
+        while (j < ln.length && ln[j]!.f === ln[k]!.f && ln[j]!.c === ln[k]!.c) parts.push(ln[j++]!.t)
+        const s = parts.join(' ')
+        pg.drawText(s, { x, y: H - y, size: sz, font: ln[k]!.f, color: ln[k]!.c })
+        x += wd(s + ' ', ln[k]!.f, sz); k = j
+      }
+      if (i === 0 && o2.right) putR(o2.right.t, W - M - 6, y, o2.right.f ?? R, sz, o2.right.c ?? INK)
+      y += lh
     })
-    return out
   }
-  const text = (t: string, font: string, color: string, lh: number, indent = 0) => {
-    wrap(t, font, W - 2 * M - indent).forEach(l => { ensure(lh); x.font = font; x.fillStyle = color; x.fillText(l, M + indent, y); y += lh })
-  }
+  const text = (t: string, o2: { size?: number; bold?: boolean; color?: ReturnType<typeof rgb>; indent?: number; lh?: number } = {}) =>
+    String(t ?? '').split('\n').forEach(par => para([{ t: par, f: o2.bold ? B : R, c: o2.color ?? TXT }], o2))
+  /** címke + érték egy sorban: a címke másodlagos (szürke), az érték sötét */
+  const kv = (k: string, v: string, indent = 10) => para([{ t: k + ':', c: LBL }, { t: v || '–', c: INK }], { indent })
+  const head = (t: string) => { y += 5; ensure(BODY * 1.5 + BODY * 1.4); para([{ t, f: B, c: INK }], { indent: 10, size: 11, lh: 16 }) }
+  const fit = (t: string, f: Font, sz: number, maxW: number) => { let s = clean(t, f); if (wd(s, f, sz) <= maxW) return s; while (s.length > 2 && wd(s + '…', f, sz) > maxW) s = s.slice(0, -1); return s + '…' }
+
   newPage()
-  x.fillStyle = '#0f172a'; x.font = `bold 40px ${F}`; x.fillText('Ügyfélkarton – kezelési lap', M, y); y += 46
-  x.fillStyle = '#475569'; x.font = `24px ${F}`; x.fillText(fmtLong(date), M, y); y += 50
+  put('Ügyfélkarton – kezelési lap', M, y, B, 18, INK); y += 19
+  put(fmtLong(date), M, y, R, 11, hex('#334155')); y += 22
   // páciens adatai
-  x.fillStyle = '#f1f5f9'; x.fillRect(M, y - 34, W - 2 * M, 170)
-  const kv = [['Név', p.name], ['Születési dátum', fmtBirth(p.birth)], ['TAJ-szám', p.taj || '–'], ['Telefon', p.phone], ['Lakcím', p.address || '–'], ['E-mail', p.email || '–']]
-  kv.forEach(([k, v], i) => {
-    const col = i % 2, row = Math.floor(i / 2), xx = M + 24 + col * 520, yy = y + row * 50
-    x.fillStyle = '#64748b'; x.font = `19px ${F}`; x.fillText(k!, xx, yy)
-    x.fillStyle = '#0f172a'; x.font = `bold 22px ${F}`
-    let vv = String(v); while (x.measureText(vv).width > 480 && vv.length > 3) vv = vv.slice(0, -2); if (vv !== String(v)) vv += '…'
-    x.fillText(vv, xx, yy + 24)
+  const pk = [['Név', p.name], ['Születési dátum', fmtBirth(p.birth)], ['TAJ-szám', p.taj || '–'], ['Telefon', p.phone || '–'], ['Lakcím', p.address || '–'], ['E-mail', p.email || '–']]
+  const colW = (W - 2 * M - 24) / 2
+  box(M, y, W - 2 * M, 3 * 28 + 12, hex('#f1f5f9'))
+  pk.forEach(([k, v], i) => {
+    const xx = M + 12 + (i % 2) * (colW + 12), yy = y + 16 + Math.floor(i / 2) * 28
+    put(k!, xx, yy, R, 8.5, LBL)
+    put(fit(String(v), B, BODY, colW - 6), xx, yy + 12.5, B, BODY, INK)
   })
-  y += 160
+  y += 3 * 28 + 12 + 14
   // egészségügyi figyelmeztetés – kiemelve, hogy a nyomtatott kartonon is látsszon
   if (p.healthWarning) {
-    const lines = wrap(p.healthWarning, `bold 23px ${F}`, W - 2 * M - 300)
-    const h = 26 + lines.length * 32
-    x.fillStyle = '#fde6ea'; x.fillRect(M, y, W - 2 * M, h)
-    x.fillStyle = '#e8344e'; x.fillRect(M, y, 8, h)
-    x.font = `bold 19px ${F}`; x.fillText('EGÉSZSÉGÜGYI FIGYELMEZTETÉS', M + 26, y + 34)
-    x.fillStyle = '#8f1325'; x.font = `bold 23px ${F}`
-    lines.forEach((l, i) => x.fillText(l, M + 380, y + 34 + i * 32))
-    y += h + 20
+    const lx = M + 178, mw = W - M - 12 - lx
+    const n = layout([{ t: p.healthWarning, f: B }], BODY, mw).length, hh = n * 14.5 + 14
+    ensure(hh)
+    const top = y
+    box(M, top, W - 2 * M, hh, hex('#fde6ea')); box(M, top, 4, hh, hex('#e8344e'))
+    put('EGÉSZSÉGÜGYI FIGYELMEZTETÉS', M + 12, top + 17, B, 8.5, hex('#c0182f'))
+    y = top + 17
+    para([{ t: p.healthWarning, f: B, c: hex('#8f1325') }], { indent: lx - M, lh: 14.5, maxW: mw })
+    y = top + hh + 14
   }
-  y += 30
+  y += 8
   recs.forEach((r, i) => {
-    ensure(160)
-    x.strokeStyle = '#3fa463'; x.lineWidth = 3; x.beginPath(); x.moveTo(M, y - 30); x.lineTo(M, y + 6); x.stroke()
-    x.fillStyle = '#3fa463'; x.font = `bold 28px ${F}`; x.fillText(`${i + 1}. kezelés – ${r.time}`, M + 16, y); y += 40
-    text(`Orvos: ${doctorName(db, r.doctorId)}`, `22px ${F}`, '#334155', 32, 16)
-    text(`Kezelés: ${typeNames(db, r.typeIds) || '–'}`, `22px ${F}`, '#334155', 32, 16)
-    text(`Érintett fogak és felszínek: ${r.teeth.length ? teethStr(r.teeth, r.surfaces) : '–'}`, `22px ${F}`, '#334155', 32, 16)
+    ensure(80)
+    line(M, y - 11, M, y + 4, GREEN, 1.6)
+    put(`${i + 1}. kezelés – ${r.time}`, M + 8, y, B, 13, GREEN); y += 19
+    kv('Orvos', doctorName(db, r.doctorId))
+    kv('Kezelés', typeNames(db, r.typeIds) || '–')
+    kv('Érintett fogak és felszínek', r.teeth.length ? teethStr(r.teeth, r.surfaces) : '–')
     if (r.items?.length) {
-      y += 6; text('Kezelési tételek (fog × művelet)', `bold 21px ${F}`, '#0f172a', 32, 16)
-      r.items.forEach(i => {
-        const tn = db.types.find(t => t.id === i.typeId)?.name || i.typeId
-        const tag = i.state === 'postponed' ? ' – elhalasztva' : i.origin === 'added' ? ' – kezelés közben hozzáadva' : ''
-        text(`• ${i.tooth ? teethStr([i.tooth], { [i.tooth]: i.surfaces }) + ': ' : ''}${tn}${i.shade ? ', fogszín ' + i.shade : ''}${i.fee && i.state === 'done' ? ' – ' + i.fee.toLocaleString('hu-HU') + ' Ft' : ''}${tag}`, `21px ${F}`, '#334155', 30, 16)
+      head('Kezelési tételek (fog × művelet)')
+      r.items.forEach(it => {
+        const tn = db.types.find(t => t.id === it.typeId)?.name || it.typeId
+        const tag = it.state === 'postponed' ? ' – elhalasztva' : it.origin === 'added' ? ' – kezelés közben hozzáadva' : ''
+        para([{ t: `• ${it.tooth ? teethStr([it.tooth], { [it.tooth]: it.surfaces }) + ': ' : ''}${tn}${it.shade ? ', fogszín ' + it.shade : ''}${tag}`, c: INK }], { indent: 10, right: it.fee && it.state === 'done' ? { t: it.fee.toLocaleString('hu-HU') + ' Ft', c: INK } : undefined })
       })
     }
-    if (r.planned?.teeth.length) text(`Tervezett: ${teethStr(r.planned.teeth, r.planned.surfaces)}${r.extended ? ' – kezelés közben bővítve' : ''}`, `21px ${F}`, '#64748b', 30, 16)
-    y += 8; text('Leírás', `bold 21px ${F}`, '#0f172a', 32, 16)
-    text(r.text || '–', `22px ${F}`, '#0f172a', 32, 16)
+    if (r.planned?.teeth.length) para([{ t: 'Tervezett:', c: LBL }, { t: `${teethStr(r.planned.teeth, r.planned.surfaces)}${r.extended ? ' – kezelés közben bővítve' : ''}`, c: TXT }], { indent: 10 })
+    head('Leírás')
+    text(r.text || '–', { indent: 10, color: INK })
     // v2.11c 10. pont 5.: a kezelési összefoglaló a PDF-ben is a szakmai rendben (Panasz → … → Megjegyzés)
     // v2.13 9. és 2. pont: a jóváhagyott szakmai összefoglaló; AI-szövegnél a jelölő sor („AI segítségével készült, orvos által jóváhagyva.”)
     if (r.summary?.pro?.text) {
-      y += 8; text('Szakmai összefoglaló', `bold 21px ${F}`, '#0f172a', 32, 16); text(r.summary.pro.text, `21px ${F}`, '#334155', 30, 16)
-      if (r.summary.pro.ai && markSentences(r.summary.pro.text, r.summary.pro.ai).some(x => x.ai)) text(AI_FOOTER, `italic 18px ${F}`, '#64748b', 28, 16)
+      head('Szakmai összefoglaló'); text(r.summary.pro.text, { indent: 10, color: INK })
+      if (r.summary.pro.ai && markSentences(r.summary.pro.text, r.summary.pro.ai).some(x => x.ai)) text(AI_FOOTER, { indent: 10, size: SMALL, color: LBL })
     }
-    if (r.summary?.text) { y += 8; text('Kezelési összefoglaló', `bold 21px ${F}`, '#0f172a', 32, 16); r.summary.text.split('\n').forEach(l => text(l, `21px ${F}`, '#334155', 30, 16)) }
-    y += 8; text('Felhasznált anyagok', `bold 21px ${F}`, '#0f172a', 34, 16)
+    // B-084: a kezelési összefoglaló soronként (a szakasz neve félkövéren), nem egy folyó sorba olvasztva
+    if (r.summary?.text) {
+      head('Kezelési összefoglaló')
+      r.summary.text.split('\n').filter(l => l.trim()).forEach(l => { const k = l.indexOf(': '); para(k > 0 && k < 40 ? [{ t: l.slice(0, k + 1), f: B, c: INK }, { t: l.slice(k + 2), c: INK }] : [{ t: l, c: INK }], { indent: 10 }) })
+    }
+    head('Felhasznált anyagok')
     if (r.materials.length) {
       r.materials.forEach(m => {
         const it = db.items.find(i => i.id === m.item) || { name: '?', unit: '' }
-        ensure(32); x.font = `21px ${F}`; x.fillStyle = '#334155'
-        let nm = '• ' + it.name; const maxW = W - 2 * M - 230
-        if (x.measureText(nm).width > maxW) { while (x.measureText(nm + '…').width > maxW && nm.length > 4) nm = nm.slice(0, -1); nm += '…' }
-        x.fillText(nm, M + 32, y); x.textAlign = 'right'; x.fillText(`${m.qty.toLocaleString('hu-HU')} ${it.unit}`, W - M - 20, y); x.textAlign = 'left'; y += 31
+        ensure(BODY * 1.4)
+        put(fit('• ' + it.name, R, BODY, W - 2 * M - 130), M + 10, y, R, BODY, INK)
+        putR(`${m.qty.toLocaleString('hu-HU')} ${it.unit}`, W - M - 6, y, R, BODY, INK); y += BODY * 1.4
       })
-    } else text('–', `21px ${F}`, '#334155', 31, 32)
+    } else text('–', { indent: 10 })
     const atts = db.attachments.filter(a => a.recordId === r.id)
     if (atts.length) {
-      y += 8; text('Csatolmányok', `bold 21px ${F}`, '#0f172a', 34, 16)
-      atts.forEach(a => text(`• ${docTypeName(a.type)} – ${a.name}${a.note ? ' (' + a.note + ')' : ''}`, `20px ${F}`, '#334155', 30, 32))
-      const pics = atts.filter(a => imgs[a.id])
-      let cx = M + 32, rowH = 0
-      pics.forEach(a => {
-        const im = imgs[a.id]!, w = 300, h = Math.min(260, Math.round(w * im.naturalHeight / Math.max(1, im.naturalWidth)))
-        if (cx + w > W - M) { y += rowH + 16; cx = M + 32; rowH = 0 }
-        if (rowH === 0) ensure(h + 30)
-        try { x.drawImage(im, cx, y, w, h) } catch { /* a kép nem rajzolható */ }
-        x.strokeStyle = '#cbd5e1'; x.lineWidth = 1; x.strokeRect(cx, y, w, h)
-        cx += w + 16; rowH = Math.max(rowH, h)
+      head('Csatolmányok')
+      atts.forEach(a => text(`• ${docTypeName(a.type)} – ${a.name}${a.note ? ' (' + a.note + ')' : ''}`, { indent: 10, color: INK }))
+      // csatolt képek rácsban (oldaltöréssel)
+      let cx = M + 10, rowH = 0
+      atts.filter(a => emb[a.id]).forEach(a => {
+        const im = emb[a.id]!, w = 144, h = Math.min(125, Math.round(w * im.height / Math.max(1, im.width)))
+        if (cx + w > W - M) { y += rowH + 8; cx = M + 10; rowH = 0 }
+        if (rowH === 0) { y += 4; ensure(h + 8) }
+        pg.drawImage(im, { x: cx, y: H - y - h, width: w, height: h })
+        pg.drawRectangle({ x: cx, y: H - y - h, width: w, height: h, borderColor: RULE, borderWidth: 0.5 })
+        cx += w + 8; rowH = Math.max(rowH, h)
       })
-      if (pics.length) y += rowH + 30
+      if (rowH) y += rowH + 12
     }
-    y += 34
+    y += 14
   })
-  ensure(170)
-  y += 40
-  x.strokeStyle = '#334155'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(W - M - 420, y + 60); x.lineTo(W - M, y + 60); x.stroke()
-  x.fillStyle = '#475569'; x.font = `20px ${F}`; x.textAlign = 'center'
+  // aláírás-sor
+  ensure(80)
+  y += 20
+  line(W - M - 200, y + 28, W - M, y + 28, hex('#334155'), 0.7)
   const docs = [...new Set(recs.map(r => doctorName(db, r.doctorId)))].join(', ')
-  x.fillText(`${docs || 'kezelőorvos'} aláírása`, W - M - 210, y + 90); x.textAlign = 'left'
-  x.fillText(`Kelt: ${fmtDate(date)}`, M, y + 90)
-  footer()
-  return pages
+  const sig = clean(`${docs || 'kezelőorvos'} aláírása`, R)
+  put(sig, W - M - 100 - wd(sig, R, SMALL) / 2, y + 42, R, SMALL, hex('#475569'))
+  put(`Kelt: ${fmtDate(date)}`, M, y + 42, R, SMALL, hex('#475569'))
+  // lábléc oldalszámmal (az oldalszám a végén ismert)
+  pages.forEach((pp, i) => {
+    pg = pp
+    line(M, H - 40, W - M, H - 40, RULE, 0.5)
+    put(`${p.name} – ügyfélkarton, ${fmtDate(date)} · Molio`, M, H - 27, R, 8, LBL)
+    putR(`${i + 1}. oldal / ${pages.length}`, W - M, H - 27, R, 8, LBL)
+  })
+  // v2.13 2. pont: géppel olvasható AI-jelölés (Info szótár) – mint a pdfInfo
+  const info = (doc as unknown as { getInfoDict(): PDFDict }).getInfoDict()
+  const ascii = (t: string) => t.replace(/[^\x20-\x7e]/g, '?')
+  doc.setProducer('Molio demo'); doc.setCreator('Molio')
+  if (o.info) {
+    info.set(PDFName.of('Title'), PDFString.of(ascii(o.info.title)))
+    if (o.info.ai) { info.set(PDFName.of('Subject'), PDFString.of(AI_PDF_META)); info.set(PDFName.of('Keywords'), PDFString.of(AI_PDF_META)) }
+  }
+  return doc.save({ useObjectStreams: false })
 }
-
 function b64ToBytes(b64: string) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u }
 /** v2.13 2. pont: a PDF géppel olvasható jelölése (Info szótár), ha a dokumentum AI-segítséggel készült szöveget tartalmaz */
 export function pdfInfo(o: { title: string; ai: boolean }): string {
