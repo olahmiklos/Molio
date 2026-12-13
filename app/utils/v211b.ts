@@ -249,15 +249,17 @@ export function sentenceDetails(sentence: string): Details {
   return d
 }
 /** a teljes diktálás részletei fogonként: a fogszámos mondat fogjaihoz, a fogszám nélküli mondat az előző mondat fogjához, ha nincs ilyen, az egészhez */
-export function detailFacts(text: string, teethOf: TeethOf): DetailFacts {
+export function detailFacts(text: string, teethOf: TeethOf, shadeTo?: Record<number, number[]>): DetailFacts {
   const byTooth: Record<number, Details> = {}, all: Details = {}
   let last: number[] = []
   const merge = (a: Details, b: Details) => { Object.entries(b).forEach(([k, v]) => { if (k === 'munkahossz') a.munkahossz = [...(a.munkahossz || []), ...(v as number[])]; else (a as Record<string, unknown>)[k] = v }) }
-  for (const s of sentences(text)) {
+  for (const [i, s] of sentences(text).entries()) {
     const d = sentenceDetails(s)
     // a munkahossz száma („21 mm”) nem fogszám
     const teeth = teethOf(norm(s).replace(MM_RE, ' '))
     if (teeth.length) last = teeth
+    // B-083: a fogszám nélküli fogszín a fogszínt igénylő tételhez (shadePlan), nem a legutóbb említett (pl. státusz-) foghoz
+    if (d.fogszin && shadeTo?.[i]) { const sh = d.fogszin; delete d.fogszin; shadeTo[i]!.forEach(t => merge(byTooth[t] || (byTooth[t] = {}), { fogszin: sh })) }
     if (!Object.keys(d).length) continue
     const target = teeth.length ? teeth : last
     if (target.length) target.forEach(t => merge(byTooth[t] || (byTooth[t] = {}), d))
@@ -332,6 +334,42 @@ export function doneShades(done: Pick<ReqItem, 'tooth' | 'typeId'>[], facts: Det
     })
   }
   return out
+}
+/* ---------- B-083: a diktált fogszín a kezelés fogszínt igénylő tételéhez ---------- */
+/** a kezeléstípus elvárja-e a fogszínt (tömés, korona, híd …) */
+export const wantsShade = (typeId: string, types: Pick<TreatmentType, 'id' | 'required'>[]) => ((types.find(t => t.id === typeId)?.required ?? REQUIRED_DEFAULT[typeId] ?? []) as string[]).includes('fogszin')
+export interface ShadeAsk { key: string; shade: string; sentence: string; cands: number[] }
+/**
+ * B-083: a fogszám nélküli fogszín-mondat („A2-es fogszín.”) célja: a legutóbb említett, fogszínt igénylő tétel foga – akkor is, ha közben
+ * státusz-mondat hangzott el („47-es fog szuvas.”). Ha nem volt ilyen említés, és csak egy fogszínt igénylő tétel van: az. Több jelöltnél
+ * egy koppintásos visszakérdezés (a válaszig a fogszín egyik foghoz sem kerül). want: a fogszínt igénylő tételek fogai; ans: kulcs → fog (0 = egyik sem).
+ */
+export function shadePlan(text: string, teethOf: TeethOf, want: number[], ans: Record<string, number> = {}): { to: Record<number, number[]>; asks: ShadeAsk[] } {
+  const to: Record<number, number[]> = {}, asks: ShadeAsk[] = [], W = [...new Set(want)]
+  if (!W.length) return { to, asks }
+  let lastWant: number[] = []
+  sentences(text).forEach((s, i) => {
+    const teeth = teethOf(norm(s).replace(MM_RE, ' '))
+    const here = teeth.filter(t => W.includes(t))
+    if (here.length) lastWant = here
+    const sh = sentenceDetails(s).fogszin
+    if (!sh || teeth.length) return
+    const cands = lastWant.length ? lastWant : W
+    if (cands.length === 1) { to[i] = [...cands]; return }
+    const key = `${sh}:${norm(s).replace(/[^a-z0-9]+/g, ' ').trim()}`
+    const a = ans[key]
+    if (a !== undefined && (a === 0 || cands.includes(a))) { to[i] = a ? [a] : []; return }
+    to[i] = []
+    asks.push({ key, shade: sh, sentence: s, cands: [...cands].sort((x, y) => x - y) })
+  })
+  return { to, asks }
+}
+/** B-083: a mondat csak a fogszínt közli („A2-es fogszín.”, „A tömés színe A2.”) – a tételhez rendelve nem kerül külön Megjegyzés sorba */
+export function isShadeOnly(text: string): boolean {
+  if (!sentenceDetails(text).fogszin) return false
+  const rest = norm(text).replace(/(?<![a-z\d])[a-d]\s?-?\s?[1-4](?:[.,]5)?(?:-?[a-z]{1,3})?(?!\d)/g, ' ')
+    .replace(/(?<![a-z])(a|az|es|is|fog|foge|fogszin\w*|szin\w*|tomes\w*|korona\w*|hid\w*|vita|kulcs\w*|lett|legyen|valasztott\w*|valasztottam|valasztottuk)(?![a-z])/g, ' ')
+  return !/[a-z0-9]/.test(rest)
 }
 /** a kezelési sor fogszínnel: „36-es fog – Esztétikus (kompozit) tömés (O).” → „… (O), fogszín A2.” */
 export const withShade = (line: string, shade?: string) => (shade ? line.replace(/\.?\s*$/, `, fogszín ${shade}.`) : line)

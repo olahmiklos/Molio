@@ -275,6 +275,8 @@ export interface VisitItem {
   state: 'done' | 'postponed'
   fee: number
   note?: string
+  /** B-083: a tételhez rendelt (diktált / pótolt) fogszín, pl. „A2” */
+  shade?: string
 }
 
 export interface MaterialUse { item: string; qty: number; lots?: LotUse[]; cost?: number }

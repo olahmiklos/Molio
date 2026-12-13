@@ -6,6 +6,7 @@ import * as vue from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { closingPick } from '../app/utils/v212'
 import { toothMats } from '../app/utils/v217'
+import { isShadeOnly, sentenceDetails, shadePlan } from '../app/utils/v211b'
 
 const D1 = 'Státuszfelvétel. 18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. 36-os fog, meziális okkluzális kompozit tömés. 47-es fog szuvas. A2-es fogszín. A beteg két óráig ne egyen.'
 
@@ -126,5 +127,93 @@ describe('B-087: a tételkártya 📦 sora a levont mennyiséget mutatja', () =>
   })
   it('felület: a kezelés oldal a toothMats-ot használja', () => {
     expect(readFileSync(new URL('../app/pages/kezeles.vue', import.meta.url), 'utf8')).toContain('toothMats(')
+  })
+})
+
+describe('B-083: a diktált fogszín a kezelés fogszínt igénylő tételéhez kerül', () => {
+  it('a referencia-diktálás: a fogszín a 36-os tömésen; nincs „Hiányzik: fogszín”, nincs külön Megjegyzés; karton, PDF, páciens-változat', async () => {
+    const L = await load('Nagy Péter')
+    appt(L, ['statuszfelvetel', 'tomes'])
+    dictate(L, D1)
+    const { t } = L
+    expect(t.reqMissing.filter(m => m.field === 'fogszin')).toEqual([])
+    expect(t.reqLine).not.toMatch(/fogszín/)
+    expect(t.itemShade['36:tomes']).toBe('A2')
+    expect(t.shadeAsks).toEqual([])
+    const sl = t.summaryLines.map(l => `${l.section}|${l.text}`)
+    expect(sl).toContain('Elvégzett kezelés|36-es fog – Esztétikus (kompozit) tömés (MO), fogszín A2.')
+    expect(sl.filter(l => /A2/.test(l))).toHaveLength(1)
+    expect(sl.some(l => l.startsWith('Megjegyzés|'))).toBe(false)
+    // a szakmai összefoglaló AI-forrásadata
+    expect(t.proSrc.facts).toContain('Elvégzett kezelés: 36-es fog – Esztétikus (kompozit) tömés (MO), fogszín A2.')
+    const rec = save(L)
+    expect(rec.items!.find(i => i.typeId === 'tomes')!.shade).toBe('A2')
+    expect(rec.summary!.text).toContain('(MO), fogszín A2.')
+    expect(rec.summary!.text).not.toMatch(/Megjegyzés/)
+    expect(rec.patientInfo!.text).toContain('A tömés színe: A2.')
+    expect(rec.patientInfo!.text.match(/A2/g)).toHaveLength(1)
+  })
+  it('fogszám nélkül, két fogszínt igénylő tételnél egy koppintásos kérdés; a válasz után a választott fogon', async () => {
+    const L = await load('Kiss Anna')
+    appt(L, ['tomes'])
+    dictate(L, '36-os és 37-es fog, okkluzális kompozit tömés. A2-es fogszín.')
+    const { t } = L
+    expect(t.shadeAsks).toHaveLength(1)
+    expect(t.shadeAsks[0]).toMatchObject({ shade: 'A2', cands: [36, 37] })
+    expect(Object.keys(t.itemShade)).toEqual([])
+    t.answerShadeAsk(t.shadeAsks[0]!.key, 37)
+    expect(t.shadeAsks).toEqual([])
+    expect(t.itemShade).toEqual({ '37:tomes': 'A2' })
+    expect(t.summaryLines.some(l => l.section === 'Megjegyzés')).toBe(false)
+    expect(t.reqMissing.map(m => m.label)).toContain('fogszín (36)')
+    t.cancel()
+  })
+  it('a legutóbbi fogszínt igénylő tétel (a köztes státusz-mondat foga nem jelölt)', async () => {
+    const L = await load('Tóth Gábor')
+    appt(L, ['tomes'])
+    dictate(L, '36-os fog, okkluzális kompozit tömés. 37-es fog, okkluzális kompozit tömés. 47-es fog szuvas. Fogszín A3.')
+    expect(L.t.itemShade).toEqual({ '37:tomes': 'A3' })
+    expect(L.t.shadeAsks).toEqual([])
+    L.t.cancel()
+  })
+  it('tiszta függvények: a fogszín alakjai, a csak-fogszín mondat, a célfog', () => {
+    expect(['A2-es fogszín.', 'Fogszín A2.', 'A2-es színnel.', 'A tömés színe A2.', 'Színkulcs A2.'].map(x => sentenceDetails(x).fogszin)).toEqual(['A2', 'A2', 'A2', 'A2', 'A2'])
+    expect(['A2-es fogszín.', 'Fogszín A2.', 'A2-es színnel.', 'A tömés színe A2-es.'].every(isShadeOnly)).toBe(true)
+    expect(isShadeOnly('A2-es fogszín, a páciens világosabbat kért.')).toBe(false)
+    expect(isShadeOnly('A beteg két óráig ne egyen.')).toBe(false)
+    const teethOf = (s: string) => (s.match(/\b[1-4][1-8]\b/g) || []).map(Number)
+    // státusz-mondat (47) a tömés (36) után: a fogszín a 36-hoz
+    expect(shadePlan('36-os fog tömés. 47-es fog szuvas. A2-es fogszín.', teethOf, [36]).to).toEqual({ 2: [36] })
+    // a mondat elején, említés nélkül: az egyetlen jelölt
+    expect(shadePlan('A2-es fogszín. 36-os fog tömés.', teethOf, [36]).to).toEqual({ 0: [36] })
+    // fogszínt igénylő tétel nélkül: nincs hozzárendelés (a régi működés)
+    expect(shadePlan('A2-es fogszín.', teethOf, [])).toEqual({ to: {}, asks: [] })
+    // fogszámos mondat: a mondat foga (detailFacts), nincs terv
+    expect(shadePlan('36-os fog tömés, fogszín A2.', teethOf, [36]).to).toEqual({})
+    const p = shadePlan('36-os és 37-es fog tömés. A2-es fogszín.', teethOf, [36, 37])
+    expect(p.asks.map(a => a.cands)).toEqual([[36, 37]])
+    expect(shadePlan('36-os és 37-es fog tömés. A2-es fogszín.', teethOf, [36, 37], { [p.asks[0]!.key]: 36 }).to).toEqual({ 1: [36] })
+  })
+  it('a lefedettségi lista: LF-052 ✓ (felismerés és összefoglaló), Megjegyzés sor nincs', async () => {
+    const { LF_ROWS, lfFacts, lfSummary, lfVerdict } = await import('../app/utils/lfSet')
+    const { sumVerdict } = await import('../app/utils/v211c')
+    const { defaultItems, defaultTypes } = await import('../app/utils/defaults')
+    const { DEFAULT_STATUS_DICT } = await import('../app/utils/parser')
+    const { buildVocab } = await import('../app/utils/dict/vocab')
+    const items = defaultItems(), types = defaultTypes()
+    const C = { items, types, vocab: buildVocab({ items, types, statusDict: DEFAULT_STATUS_DICT }), statusDict: DEFAULT_STATUS_DICT }
+    const r = LF_ROWS.find(x => x.id === 'LF-052')!
+    expect(r.text).toBe(D1)
+    const sum = lfSummary(r.text, C)
+    expect(sum.some(l => l.section === 'Megjegyzés')).toBe(false)
+    expect(sum.map(l => l.text)).toContain('36-es fog – Esztétikus (kompozit) tömés (MO), fogszín A2.')
+    expect(lfVerdict(r.facts, lfFacts(r.text, C)).verdict).toBe('✓')
+    expect(sumVerdict(r.sum!, sum).verdict).toBe('✓')
+  })
+  it('felület: a kérdés sora és a tétel fogszíne a Kezelés képernyőn, a kartonon', () => {
+    const kz = readFileSync(new URL('../app/pages/kezeles.vue', import.meta.url), 'utf8')
+    expect(kz).toContain('data-test="fogszin-kerdes"')
+    expect(kz).toContain('tx.itemShade[i.key]')
+    expect(readFileSync(new URL('../app/pages/paciensek/[id].vue', import.meta.url), 'utf8')).toContain('i.shade')
   })
 })

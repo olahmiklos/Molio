@@ -156,8 +156,8 @@ describe('3. pont 8. alpont és Worker: tokenszám, kérés / válasz', () => {
 
 describe('2. pont: lefedettségi mondatok a tesztkészletben', () => {
   const lf = lfItems('demó v2.10 · gyűjtő v2.10', '2026-12-04T10:00:00Z')
-  it('51 szöveges, hang nélküli tétel LF-azonosítóval, kategóriával, körrel (v2.11b: +6 a 11. ponthoz, v2.11c: +3 a 13. ponthoz, v2.12b: +4 a parodontális státuszhoz, v2.12c: +4 a 11. ponthoz, v2.14: +4 a 8. ponthoz, v2.15: +1 az 1. ponthoz, v2.16: +1 a B-081-hez)', () => {
-    expect(lf).toHaveLength(51)
+  it('52 szöveges, hang nélküli tétel LF-azonosítóval, kategóriával, körrel (v2.11b: +6 a 11. ponthoz, v2.11c: +3 a 13. ponthoz, v2.12b: +4 a parodontális státuszhoz, v2.12c: +4 a 11. ponthoz, v2.14: +4 a 8. ponthoz, v2.15: +1 az 1. ponthoz, v2.16: +1 a B-081-hez, v2.17: +1 a B-083-hoz)', () => {
+    expect(lf).toHaveLength(52)
     expect(lf.every(i => !i.hasAudio && i.tags.includes('hang nélkül') && i.tags.includes('lefedettség'))).toBe(true)
     const i1 = lf[0]!
     expect(i1.id).toBe('lf-001'); expect(i1.tags).toContain('lf-001'); expect(i1.tags).toContain('kat: művelet (kezeléstípussal)')
@@ -169,10 +169,10 @@ describe('2. pont: lefedettségi mondatok a tesztkészletben', () => {
     const own = { ...lf[0]!, id: 'k1', lf: undefined, ref: 'saját' } as SetItem
     const changed = { ...lf[1]!, ref: 'kézzel javított' }
     const a = mergeLf([own, changed], lf)
-    expect(a.added).toBe(50); expect(a.skipped).toBe(1); expect(a.list).toHaveLength(52)
+    expect(a.added).toBe(51); expect(a.skipped).toBe(1); expect(a.list).toHaveLength(53)
     expect(a.list.find(i => i.id === 'lf-002')!.ref).toBe('kézzel javított')
     const b = mergeLf(a.list, lfItems('x'))
-    expect(b.added).toBe(0); expect(b.list).toHaveLength(52)
+    expect(b.added).toBe(0); expect(b.list).toHaveLength(53)
     // a ZIP-import is azonosító szerint fésül – az LF-tétel nem kettőződik
     expect(mergeById(b.list, lf).added).toBe(0)
   })

@@ -433,6 +433,12 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <button v-for="(n, k) in q.cands" :key="n" class="btn sm" :class="{ pri: k === 0 }" type="button" data-test="terv-fog-valasz" @click="tx.answerPlanAsk(q.key, n)">{{ k === 0 ? `Igen (${n})` : `Nem, a ${n}-${toothSuffix(n)}` }}</button>
       <button class="btn sm ghost" type="button" data-test="terv-fog-egyik-sem" @click="tx.answerPlanAsk(q.key, 0)">Egyik sem</button>
     </div>
+    <!-- B-083: a fogszám nélküli fogszín több fogszínt igénylő tételnél – egy koppintásos kérdés, melyik foghoz -->
+    <div v-for="q in (s.mode === 'treat' ? tx.shadeAsks : [])" :key="q.key" class="hint row paro-ask" data-test="fogszin-kerdes">
+      <span>{{ q.shade }} fogszín – melyik foghoz?</span><div class="spacer" />
+      <button v-for="(n, k) in q.cands" :key="n" class="btn sm" :class="{ pri: k === q.cands.length - 1 }" type="button" data-test="fogszin-valasz" @click="tx.answerShadeAsk(q.key, n)">{{ n }}</button>
+      <button class="btn sm ghost" type="button" data-test="fogszin-egyik-sem" @click="tx.answerShadeAsk(q.key, 0)">Egyik sem</button>
+    </div>
     <!-- v2.11c 12. pont 2.: gyógyszer – egészségügyi figyelmeztetés ütközés: piros jelzés (nem blokkol, nem kerül a páciensnek küldött változatba) -->
     <div v-for="h in (s.mode === 'treat' ? tx.conflicts : [])" :key="h.key" class="conf-red" data-test="utkozes">
       <b>⚠ Lehetséges ütközés:</b> {{ h.drug }} <span class="small">({{ h.group }})</span> ↔ egészségügyi figyelmeztetés: <b>„{{ h.warning }}”</b>
@@ -534,7 +540,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <SurfacePicker compact :n="focus" :value="tx.surfaces[focus] || []" :planned="planned?.surfaces[focus] as Surface[] | undefined" @toggle="tx.toggleSurface(focus!, $event)" />
             <div>
               <div v-for="i in fpItems" :key="i.key" class="fp-row" data-test="fog-tetel" :style="i.state === 'postponed' ? 'opacity:.6' : ''">
-                <span class="fp-name">{{ tname(i.typeId) }}</span>
+                <span class="fp-name">{{ tname(i.typeId) }}<span v-if="tx.itemShade[i.key]" class="small muted" data-test="fog-fogszin"> · {{ tx.itemShade[i.key] }} fogszín</span></span>
                 <span class="small muted">{{ surfaceStr(i.tooth!, i.surfaces).replace(String(i.tooth), '').trim() || '–' }}</span>
                 <span class="fp-fee small">{{ i.state === 'done' ? fmtFt(i.fee) : '–' }}</span>
                 <button class="fp-ok" :class="{ done: i.state === 'done' }" type="button" :title="i.state === 'done' ? 'Elvégezve – koppints a visszavonáshoz' : 'Elvégezve'" data-test="fog-kesz" @click="fpToggle(i)">✓</button>
@@ -574,7 +580,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <div v-for="i in planCards" :key="i.key" class="plan-card" :class="['pc-' + i.state, { mhl: hlTypes.has(i.typeId) }]" data-test="terv-kartya" @mouseenter="hlKey = i.key" @mouseleave="hlKey = null">
               <div class="pc-head">
                 <b>{{ i.tooth ? surfaceStr(i.tooth, i.surfaces) : '–' }}</b>
-                <span>{{ tname(i.typeId) }}</span>
+                <span>{{ tname(i.typeId) }}<template v-if="tx.itemShade[i.key]"> · {{ tx.itemShade[i.key] }} fogszín</template></span>
                 <span class="badge" :class="PSTATE[i.state]?.[0]">{{ PSTATE[i.state]?.[1] }}</span>
                 <span class="pc-fee">{{ i.state === 'done' ? fmtFt(i.fee) : fmtFt(i.fee) + ' (terv)' }}</span>
               </div>
@@ -597,7 +603,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
               <tbody>
                 <tr v-for="i in otherItems" :key="i.key" :class="{ off: i.state === 'postponed', mhl: hlTypes.has(i.typeId) }" :style="hl && hl === i.tooth ? 'background:#fff1f6' : ''" @mouseenter="hl = i.tooth; hlKey = i.key" @mouseleave="hl = null; hlKey = null">
                   <td><b>{{ i.tooth ? surfaceStr(i.tooth, i.surfaces) : '–' }}</b></td>
-                  <td>{{ tname(i.typeId) }}</td>
+                  <td>{{ tname(i.typeId) }}<template v-if="tx.itemShade[i.key]"> · {{ tx.itemShade[i.key] }} fogszín</template></td>
                   <td class="hide-m"><span class="badge" :class="ORIGIN[i.origin][0]">{{ ORIGIN[i.origin][1] }}</span><span v-if="tx.macroOf(i.tooth, i.typeId)" class="badge b-gray" style="margin-left:4px">rövidítésből: {{ tx.macroOf(i.tooth, i.typeId) }}</span></td>
                   <td><select class="inp auto" :value="i.state" @change="tx.setItemState(i.key, ($event.target as HTMLSelectElement).value as 'done' | 'postponed')"><option value="done">elvégezve</option><option value="postponed">elhalasztva</option></select></td>
                   <td class="r">{{ i.state === 'done' ? fmtFt(i.fee) : '–' }}</td>

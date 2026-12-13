@@ -296,7 +296,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
             </div>
             <div v-if="r.items?.length" class="small" style="margin-top:6px">
               <span v-for="i in r.items" :key="i.id" class="tchip" :style="i.state === 'postponed' ? 'opacity:.55;text-decoration:line-through' : ''" :title="i.state === 'postponed' ? 'elhalasztva' : ''">
-                {{ i.tooth ? i.tooth + ': ' : '' }}{{ tname(i.typeId) }}<template v-if="i.fee && i.state === 'done'"> · {{ fmtFt(i.fee) }}</template>
+                {{ i.tooth ? i.tooth + ': ' : '' }}{{ tname(i.typeId) }}<template v-if="i.shade"> · {{ i.shade }} fogszín</template><template v-if="i.fee && i.state === 'done'"> · {{ fmtFt(i.fee) }}</template>
               </span>
             </div>
             <div v-if="sugsOfRecord(db, r.id).length" class="small" style="margin-top:4px;color:var(--orange)" :title="sugsOfRecord(db, r.id).map(x => tname(x.s.typeId) + (x.s.tooth ? ' · ' + x.s.tooth : '') + ' – ' + x.where).join('\n')">↳ <a v-for="x in sugsOfRecord(db, r.id)" :key="x.s.id" style="cursor:pointer;margin-right:8px" @click="ui.open(SuggestionModal, { id: x.s.id })">{{ tname(x.s.typeId) }}{{ x.s.tooth ? ' · ' + x.s.tooth : '' }}</a></div>

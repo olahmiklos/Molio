@@ -33,7 +33,7 @@ import { previousNextSteps, queueInfo } from '~/utils/v24'
 import { deviations, offerMute, statusFindingLine, summarySkeleton, summaryText, usualQty, type SummaryLine } from '~/utils/v26'
 import { norm } from '~/utils/dates'
 import { freeLine, freeStatements, layCheck, layIncluded, numberCheck, stmtId, tokenUse, type FreeLine, type TokenUse } from '~/utils/v210'
-import { anesthFacts, dropAnesthDone, detailFacts, diagLine, doneShades, withShade, diagnoses, EVENT_RE, eventSentences, extraKinds, fillPrefix, infoFacts, missingData, missingLine, noteDismiss, type Missing } from '~/utils/v211b'
+import { anesthFacts, dropAnesthDone, detailFacts, diagLine, doneShades, withShade, diagnoses, EVENT_RE, eventSentences, extraKinds, fillPrefix, infoFacts, isShadeOnly, missingData, missingLine, noteDismiss, sentenceDetails, shadePlan, wantsShade, type Missing } from '~/utils/v211b'
 import { clauseWithKw, clauseWithTooth, clauseWithWord, matchRules, type InterpRule } from '~/utils/dict/interp'
 import { useUiStore } from './ui'
 import { useAppointmentStore } from './appointment'
@@ -133,6 +133,8 @@ interface Session {
   ai: { state: 'idle' | 'run' | 'done' | 'err'; model: string; items: { tooth: number | null; typeId: string; status: string }[]; materials: { item: string; qty: number }[]; error: string }
   /** v2.11 7. pont: a visszakérdezésre adott válaszok (kétértelműség-kulcs → jelölt) */
   ambAns?: Record<string, string>
+  /** B-083: a fogszín-visszakérdezés válaszai (kulcs → fog; 0 = egyik sem) */
+  shadeAns?: Record<string, number>
   /** v2.11 5. pont: az elfogadott életszerűségi jelzések (kulcs → 'ok' | 'fix') */
   lifeOk?: Record<string, string>
   /** B-050: az érvénytelen fogszámú tétel választott foga (érvénytelen fogszám → választott fog) */
@@ -929,7 +931,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
   // v2.11b 11. pont: a tájékoztatás és a diagnózis saját szakaszba kerül (nem szabad közlésként, nem kétszer)
   // v2.11c 13. pont 2.: azonos tartalmú szabad közlés (azonos kategória, lényegében azonos szöveg) egyszer; eltérő számnál a későbbi érvényes, jelölve
   // v2.16 (B-081): a nézetváltó mondat („Most a kezelés.”) nem szabad közlés (nem Megjegyzés-jelölt, nem kerül a páciens-változatba és az AI-hívásba)
-  const freeAll = computed(() => freeStatements((pipe.value.contentKept || []).filter(k => !(pipe.value.commands || []).includes(k) && !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts: sentenceHasFacts, complaints: pipe.value.complaints, advice: pipe.value.advice }))
+  // B-083: a tételhez rendelt fogszín mondata („A2-es fogszín.”) nem kerül külön Megjegyzés sorba (nincs dupla)
+  const freeAll = computed(() => freeStatements((pipe.value.contentKept || []).filter(k => !(pipe.value.commands || []).includes(k) && !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts: sentenceHasFacts, complaints: pipe.value.complaints, advice: pipe.value.advice })
+    .filter(f => !(isShadeOnly(f.text) && usedShades.value.has(sentenceDetails(f.text).fogszin!))))
   const freeStmts = computed(() => dedupeStmts(freeAll.value))
   /** v2.11b 11. pont 3.: szövődmény / rendkívüli esemény – Megjegyzés, jelölve (a tényt is tartalmazó mondat is) */
   const isEvent = (t: string) => EVENT_RE.test(norm(t))
@@ -947,7 +951,18 @@ export const useTreatmentStore = defineStore('treatment', () => {
     return eventSentences(keptTxt.value).filter(t => !have.has(t.trim())).map(t => ({ id: stmtId(t), section: 'Megjegyzés', text: t.trim(), mark: 'event' as const, src: t }))
   })
   /* ---------- v2.11b 9. pont: teljességi ellenőrzés – kezeléstípusonként elvárt adatok, egy soros „Hiányzik:” jelzés (nem blokkol) ---------- */
-  const reqDetails = computed(() => detailFacts(s.value?.text || '', teethOfS))
+  /* ---------- B-083: a diktált fogszín a kezelés fogszínt igénylő tételéhez (fogszám nélkül a legutóbbihoz; több jelöltnél egy koppintásos kérdés) ---------- */
+  const shadeWant = computed(() => doneItems.value.filter(i => i.tooth && wantsShade(i.typeId, db.value.types)).map(i => i.tooth!))
+  const shadeP = computed(() => shadePlan(s.value?.text || '', teethOfS, shadeWant.value, s.value?.shadeAns || {}))
+  const shadeAsks = computed(() => (s.value?.recordId ? [] : shadeP.value.asks))
+  function answerShadeAsk(key: string, tooth: number) { const x = s.value; if (x) x.shadeAns = { ...(x.shadeAns || {}), [key]: tooth } }
+  const reqDetails = computed(() => detailFacts(s.value?.text || '', teethOfS, shadeP.value.to))
+  /** a tételek fogszíne (tételkulcs → fogszín): a tétel adatainál, a kartonon, a PDF-en és a páciens-változatban */
+  const itemShade = computed<Record<string, string>>(() => {
+    const d = doneItems.value, sh = doneShades(d, reqDetails.value, [], db.value.types)
+    return Object.fromEntries(d.map((i, k) => [i.key, sh[k]]).filter(([, v]) => v)) as Record<string, string>
+  })
+  const usedShades = computed(() => new Set(Object.values(itemShade.value)))
   const reqMissing = computed<Missing[]>(() => {
     const x = s.value; if (!x) return []
     const d = dictStore()
@@ -1600,7 +1615,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     let infoText = ''
     // v2.4 8. pont: a „Nem történt meg” jelölés a kezelés rögzítését nem módosítja; a megjegyzés a következő alkalom „következő lépése”
     const notDone = Object.entries(x.notDone).map(([k, note]) => { const [t, typeId] = k.split(':'); return { tooth: Number(t) || null, typeId: typeId!, note } })
-    const common = { reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => i.state === 'done' || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: dropViewCmds(keptText(x)), fee: fee.value, sterBatch: x.sterBatch, visitKinds: [...visitNow.value] }
+    const common = { reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => i.state === 'done' || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee, ...(i.state === 'done' && itemShade.value[i.key] ? { shade: itemShade.value[i.key] } : {}) })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: dropViewCmds(keptText(x)), fee: fee.value, sterBatch: x.sterBatch, visitKinds: [...visitNow.value] }
     const item = (id: string) => db.value.items.find(i => i.id === id)
     let recId: string
     if (x.recordId) {
@@ -1851,7 +1866,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     items, doneItems, itemTotal, planAsks, answerPlanAsk, setItemState, removeItem, addItem, undoRemove, lastRemoved, routeTail, answerPerioAsk, lastRoute, statusSketch, dropRest, dictRest, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
     ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, answerLoose, sugSlot, isNextStep,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
-    planKinds, recordedKinds, visitNow, visitDiff, setVisitKinds, setView, autoConfirmVisit, pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, proSrc, proCheck, proNeedsAi, runProSum, setProText, resetProText, setInfoEdit, reqMissing, reqLine, dismissReq, fillReq, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,
+    planKinds, recordedKinds, visitNow, visitDiff, setVisitKinds, setView, autoConfirmVisit, pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, proSrc, proCheck, proNeedsAi, runProSum, setProText, resetProText, setInfoEdit, reqMissing, reqLine, dismissReq, fillReq, shadeAsks, answerShadeAsk, itemShade, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,
     rows, toReview, rowsReview, flags, pendingFlags, resolveFlag, swapTooth, pipe, toothQs, pendingToothQs, answerTooth, promptText, runAi, setChecked, setQty, resetQty, addMaterial, fee, lotPreview, cost, consents,
     attachments, upload, cancel, hasUnsaved, approve, precheck, closing, finishDictation, confirmRow, saveDraft, restored, draftOf, dropDraft,
     setMode, setStatusText, statusDraft, setToothStatus, statusConflicts, approveStatus, discardStatus, isDoneAppt,

@@ -44,10 +44,12 @@ describe('B-047: a pótolt fogszín az összefoglalóban', () => {
     expect(count(l, /A3/)).toBe(1)
     t.cancel()
   })
-  it('a különálló „Fogszín A2.” mondat (LF-022) a Megjegyzésben marad, és nem kerül kétszer', () => {
+  // B-083 (v2.17): a fogszám nélküli „Fogszín A2.” a fogszínt igénylő tételhez kerül (nem külön Megjegyzés); tétel nélkül (LF-022) Megjegyzés marad
+  it('a különálló „Fogszín A2.” mondat a tömés tételéhez kerül, és nem kerül kétszer (B-083)', () => {
     t.startNew('pA'); t.setText('Fog harminchat, kompozit tömés. Fogszín A2.', 0); t.applyParse()
     const l = lines(t)
-    expect(l.some(x => /^Megjegyzés\|.*A2/.test(x))).toBe(true)
+    expect(l.some(x => /^Elvégzett kezelés\|36-es fog – .*tömés.*, fogszín A2\.$/.test(x))).toBe(true)
+    expect(l.some(x => /^Megjegyzés\|/.test(x))).toBe(false)
     expect(count(l, /A2/)).toBe(1)
     t.cancel()
   })

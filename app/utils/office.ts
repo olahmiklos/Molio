@@ -107,7 +107,13 @@ export function hasAnesthesia(db: DB, typeIds: string[], matIds: string[]): bool
   if (typeIds.some(id => /rzéstelenítés/i.test(typeById(db, id)?.name || ''))) return true
   return matIds.some(id => { const it = db.items.find(i => i.id === id); return !!it && ((it.group === 'Érzéstelenítők' && it.unit === 'ampulla') || /artikain|lidokain|mepivakain/i.test(it.name)) })
 }
-export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' | 'doctorId' | 'date' | 'typeIds' | 'teeth'> & { surfaces?: TreatmentRecord['surfaces']; materials?: { item: string }[] }, extra: LayExtra = {}) {
+/** B-083: a tétel fogszíne a páciens-változatban („A tömés színe: A2.”) */
+const SHADE_OF: Record<string, string> = { tomes: 'A tömés színe', korona: 'A korona színe', hid: 'A híd színe' }
+export function layShade(typeId: string, items?: { typeId: string; tooth: number | null; shade?: string; state?: string }[]): string {
+  const sh = [...new Set((items || []).filter(i => i.typeId === typeId && i.shade && i.state !== 'postponed').map(i => i.shade!))]
+  return sh.length ? ` ${SHADE_OF[typeId] || 'Fogszín'}: ${sh.join(', ')}.` : ''
+}
+export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' | 'doctorId' | 'date' | 'typeIds' | 'teeth'> & { surfaces?: TreatmentRecord['surfaces']; materials?: { item: string }[]; items?: { typeId: string; tooth: number | null; shade?: string; state?: string }[] }, extra: LayExtra = {}) {
   const p = db.patients.find(x => x.id === rec.patientId)
   const anesth = extra.anesthesia ?? hasAnesthesia(db, rec.typeIds, (rec.materials || []).map(m => m.item))
   const lines: string[] = [`Kedves ${p?.name || 'Páciensünk'}!`, '', `Összefoglaló a ${fmtLong(rec.date)} kezeléséről:`]
@@ -118,8 +124,8 @@ export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' 
     // v2.10: a tömés felszínei közérthetően („tömés a fog rágófelszínén és két oldalán”)
     const sf = id === 'tomes' && rec.surfaces ? [...new Set(Object.values(rec.surfaces).flatMap(v => [...(v || [])]))] : []
     const where = sf.length ? laySurfaces(sf as string[]) : ''
-    if (l) { lines.push(`• ${l.name}${teeth && id !== 'fogko' && id !== 'kontroll' ? ' – ' + teeth : ''}${where ? ' (' + where + ')' : ''}: ${l.what}`); l.care.forEach(c => { if (!care.includes(c) && (anesth || !ANESTH_CARE_RE.test(c))) care.push(c) }) }
-    else if (t) lines.push(`• ${t.name}${teeth ? ' – ' + teeth : ''}.`)
+    if (l) { lines.push(`• ${l.name}${teeth && id !== 'fogko' && id !== 'kontroll' ? ' – ' + teeth : ''}${where ? ' (' + where + ')' : ''}: ${l.what}${layShade(id, rec.items)}`); l.care.forEach(c => { if (!care.includes(c) && (anesth || !ANESTH_CARE_RE.test(c))) care.push(c) }) }
+    else if (t) lines.push(`• ${t.name}${teeth ? ' – ' + teeth : ''}.${layShade(id, rec.items)}`)
   })
   ;(extra.advice || []).forEach(a => { const c = toSecondPerson(a.trim()); if (c && !care.includes(c)) care.push(c) })
   if (care.length) { lines.push('', 'Otthoni teendők:'); care.forEach(c => lines.push('• ' + c)) }

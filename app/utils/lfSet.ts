@@ -13,7 +13,7 @@ import { freeStatements, type FreeCat } from './v210'
 // v2.11c (gyűjtő v2.11 13. és 14. pont): +3 példamondat a több diktálás összefűzéséhez (LF-035–037); minden sorhoz elvárt összefoglaló-sor (`sum`),
 // a pontosítás („nem, a 37-es”, „mégis három ampulla”) a felismerésben is érvényes; `lfSummary`: az összefoglaló a kezeléssel azonos lánccal (AI nélkül).
 import { rangePairKey, treatStatus } from './v211'
-import { anesthFacts, detailFacts, doneShades, dropAnesthDone, diagLine, withShade, diagnoses, eventSentences, extraKinds, infoFacts } from './v211b'
+import { anesthFacts, detailFacts, doneShades, dropAnesthDone, diagLine, withShade, diagnoses, eventSentences, extraKinds, infoFacts, isShadeOnly, sentenceDetails, shadePlan, wantsShade } from './v211b'
 import { freeLine, freeSection, stmtId } from './v210'
 import { statusFindingLine, summarySkeleton, type SummaryLine } from './v26'
 // v2.12b (gyűjtő v2.12 2. pont): parodontális státusz – az egymondatos lelet (LF-021) és a parodontális diktálás (LF-038–041)
@@ -95,6 +95,8 @@ export const LF_ROWS: LfRow[] = [
   // v2.16 (B-081): a nézetváltó szavak („Státuszfelvétel.”, „Most a kezelés.”) csak a nézetet váltják – nem Megjegyzés-jelölt, nem kerül a páciens-változatba;
   // időpont nélkül a kimondott „Státuszfelvétel” „Állapotfelmérés, kontroll” tétel (B-082)
   R('LF-051', 'Státusz és kezelés (váltószavakkal)', 'Státuszfelvétel. 18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. 36-os fog, meziális okkluzális kompozit tömés.', 'állapot: 18 hiányzik, 17 tömött, 16 ép, 46 korona; 36 MO kompozit tömés; időpont nélkül Állapotfelmérés; a „Most a kezelés.” nem Megjegyzés', 'fogállapot (vázlat) + kezelési tétel', '✓', 'a tételek rendben; az összefoglalóban a „Most a kezelés.” Megjegyzés-jelölt lett, a páciens-változatban AI-átírással „Most kezdődik a kezelése.”', 'v2.16 (B-081)', { fogszám: ['16', '17', '18', '36', '46'], felszín: ['36M', '36O'], elvégzett: ['kontroll', '36:tomes'], állapot: ['18:hianyzik', '17:tomott', '16:ep', '46:korona'] }),
+  // v2.17 (B-083): a fogszám nélküli fogszín a kezelés fogszínt igénylő tételéhez (a közbeiktatott státusz-mondat foga nem), nem külön Megjegyzés
+  R('LF-052', 'Fogszín (tételhez, státusz-mondat után)', 'Státuszfelvétel. 18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. 36-os fog, meziális okkluzális kompozit tömés. 47-es fog szuvas. A2-es fogszín. A beteg két óráig ne egyen.', '36 MO kompozit tömés, fogszín A2 (a tételen); 47 szuvas; nincs „Hiányzik: fogszín”, nincs külön Megjegyzés', 'kezelési tétel adata + fogállapot', 'részben', 'a fogszín a 47-es foghoz került: „Hiányzik: fogszín (36)”, a fogszín Megjegyzés sor lett', 'v2.17 (B-083)', { fogszám: ['16', '17', '18', '36', '46', '47'], felszín: ['36M', '36O'], elvégzett: ['kontroll', '36:tomes'], állapot: ['18:hianyzik', '17:tomott', '16:ep', '46:korona', '47:szuvas'] }),
 ]
 /** v2.11c 14. pont: az elvárt összefoglaló-sor soronként (szakasz, tartalom, kulcsadatok – a Drive-lista „Elvárt összefoglaló-sor” oszlopa) */
 const E = 'Elvégzett kezelés', L = 'Lelet / státusz', D = 'Diagnózis', T = 'Tanács a páciensnek', P = 'Terv / következő teendő', M = 'Megjegyzés'
@@ -151,6 +153,7 @@ export const LF_SUM: Record<string, SumExpect> = {
   'LF-049': S(E, '36 O: tömés', ['36', '(o)', 'tomes']),
   'LF-050': S(L, '16: ép; 17: tömött; 18: hiányzik; 46: korona', ['18', 'hianyzik', '17', 'tomott', '46', 'korona']),
   'LF-051': S(L, '16: ép; 17: tömött; 18: hiányzik; 46: korona', ['18', 'hianyzik', '17', 'tomott', '46', 'korona'], ['kezeles']),
+  'LF-052': S(E, '36 MO: tömés, fogszín A2', ['36', '(mo)', 'tomes', 'fogszin a2']),
 }
 LF_ROWS.forEach(r => { r.sum = LF_SUM[r.id] })
 export const LF_TAG = 'lefedettség'
@@ -290,16 +293,21 @@ function lfSummaryTreat(text: string, c: LfCtx): SummaryLine[] {
     const a = analyze(u, st)
     return !!(a.teeth.length || a.types.length || Object.keys(a.qty).length || (a.typeMat || []).length || Object.keys(analyzeStatus(u, c.statusDict, 'permanent', { explicitOnly: true }).teeth).length || analyzeItems(u, st).suggested.length)
   }
+  const tn = (id: string) => c.types.find(t => t.id === id)?.name.split(',')[0] || id
+  const anesthL = anesthFacts(kept.text, teethOf)
+  const done = dropAnesthDone([...new Map(ip.done.map(p => ({ ...p, tooth: p.tooth ? sub(p.tooth) : p.tooth })).map(p => [pairKey(p), p])).values()], c.types, anesthL.length)
+  // B-083: a fogszám nélküli fogszín a fogszínt igénylő tételhez (nem a státusz-mondat fogához); a tételhez rendelt fogszín mondata nem Megjegyzés
+  const dfacts = detailFacts(text, teethOf, shadePlan(text, teethOf, done.filter(p => p.tooth && wantsShade(p.typeId, c.types)).map(p => p.tooth!)).to)
+  const doneL = done.map(p => ({ tooth: p.tooth ?? null, typeId: p.typeId }))
+  const used = new Set(doneShades(doneL, dfacts, [], c.types).filter(Boolean))
   const freeAll = freeStatements(cf.kept.filter(k => !cf.commands.includes(k) && !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts, complaints: cf.complaints, advice: cf.advice })
+    .filter(f => !(isShadeOnly(f.text) && used.has(sentenceDetails(f.text).fogszin)))
   const free = dedupeStmts(freeAll)
   // a szabad közlésként kezelt (az ismétlés-szűréssel kiesett) mondat sem kerül vissza tanácsként
   const freeTexts = new Set(freeAll.map(f => f.text))
   const freeLines = free.map(f => { const l = freeLine(f); return eventSentences(f.text).length ? { ...l, mark: 'event' as const } : f.corr ? { ...l, mark: 'corr' as const } : l })
   const eventExtra = eventSentences(kept.text).filter(t => !freeTexts.has(t.trim())).map(t => ({ id: stmtId(t), section: freeSection('lefolyas'), text: t.trim(), mark: 'event' as const, src: t }))
-  const tn = (id: string) => c.types.find(t => t.id === id)?.name.split(',')[0] || id
-  const anesthL = anesthFacts(kept.text, teethOf)
-  const done = dropAnesthDone([...new Map(ip.done.map(p => ({ ...p, tooth: p.tooth ? sub(p.tooth) : p.tooth })).map(p => [pairKey(p), p])).values()], c.types, anesthL.length)
-  const shades = doneShades(done.map(p => ({ tooth: p.tooth ?? null, typeId: p.typeId })), detailFacts(text, teethOf), [...free.map(f => f.text), ...freeLines.map(l => l.text)], c.types)
+  const shades = doneShades(doneL, dfacts, [...free.map(f => f.text), ...freeLines.map(l => l.text)], c.types)
   const L = summarySkeleton({
     complaints: dedupeTexts(cf.complaints),
     findings: [...statusFindingLine(Object.entries(stat).map(([n, l]) => ({ tooth: Number(n), to: l })), x => statusNameOf(c.statusDict, x)), ...perioMentions(corr.text).map(mentionLine)],

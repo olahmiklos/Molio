@@ -79,7 +79,7 @@ export function pdfPages(db: DB, pid: string, date: string, imgs: Record<string,
       r.items.forEach(i => {
         const tn = db.types.find(t => t.id === i.typeId)?.name || i.typeId
         const tag = i.state === 'postponed' ? ' – elhalasztva' : i.origin === 'added' ? ' – kezelés közben hozzáadva' : ''
-        text(`• ${i.tooth ? teethStr([i.tooth], { [i.tooth]: i.surfaces }) + ': ' : ''}${tn}${i.fee && i.state === 'done' ? ' – ' + i.fee.toLocaleString('hu-HU') + ' Ft' : ''}${tag}`, `21px ${F}`, '#334155', 30, 16)
+        text(`• ${i.tooth ? teethStr([i.tooth], { [i.tooth]: i.surfaces }) + ': ' : ''}${tn}${i.shade ? ', fogszín ' + i.shade : ''}${i.fee && i.state === 'done' ? ' – ' + i.fee.toLocaleString('hu-HU') + ' Ft' : ''}${tag}`, `21px ${F}`, '#334155', 30, 16)
       })
     }
     if (r.planned?.teeth.length) text(`Tervezett: ${teethStr(r.planned.teeth, r.planned.surfaces)}${r.extended ? ' – kezelés közben bővítve' : ''}`, `21px ${F}`, '#64748b', 30, 16)
