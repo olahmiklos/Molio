@@ -11,10 +11,10 @@ const walk = (d: string): string[] => readdirSync(new URL(d, import.meta.url)).f
 const files = walk('../app').filter((f: string) => /\.(vue|ts)$/.test(f))
 
 describe('verziójelzés', () => {
-  it('Demó v2.17 – a v2.17 módosítási gyűjtő alapján készült, a build dátumával a jelvényben', () => {
-    expect(RELEASE_SHORT).toBe('v2.17')
-    expect(VERSION_LINE).toBe('Demó v2.17 – a v2.17 módosítási gyűjtő alapján készült')
-    expect(VERSION_BADGE).toMatch(/^Demó v2\.17 · gyűjtő 2.17 · \d{4}-\d{2}-\d{2}$/)
+  it('Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült, a build dátumával a jelvényben', () => {
+    expect(RELEASE_SHORT).toBe('v2.18')
+    expect(VERSION_LINE).toBe('Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült')
+    expect(VERSION_BADGE).toMatch(/^Demó v2\.18 · gyűjtő 2.18 · \d{4}-\d{2}-\d{2}$/)
   })
 })
 

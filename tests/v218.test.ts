@@ -312,3 +312,20 @@ describe('B-090: az AI-összefoglaló automatikus újragenerálása a tételek /
     expect([parseDelay(null), parseDelay('1500'), parseDelay('x')]).toEqual([3000, 1500, 3000])
   })
 })
+
+describe('verziójelzés: demó v2.18', () => {
+  it('Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült; Névjegy v2.18 sor; a régi sorok változatlanok', async () => {
+    const m = await import('../app/utils/meta')
+    expect(m.APP_VERSION).toBe('2.18.0')
+    expect(m.RELEASE_SHORT).toBe('v2.18')
+    expect(m.COLLECTOR).toBe('v2.18')
+    expect(m.VERSION_LINE).toBe('Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült')
+    expect(m.EXPORT_VERSION).toBe('demó v2.18 · gyűjtő v2.18')
+    expect(m.VERSION_BADGE).toMatch(/^Demó v2\.18 · gyűjtő 2\.18 · \d{4}-\d{2}-\d{2}$/)
+    expect(JSON.parse(src('../package.json')).version).toBe('2.18.0')
+    const nv = src('../app/pages/nevjegy.vue')
+    expect(nv).toContain('<b>Új a v2.18 módosítási gyűjtőben:</b>')
+    expect(nv).toContain('<b>Új a v2.17 módosítási gyűjtőben:</b>')
+    expect(nv).toContain('<b>Új a v2.16 módosítási gyűjtőben:</b>')
+  })
+})
