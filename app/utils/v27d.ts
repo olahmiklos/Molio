@@ -43,20 +43,24 @@ export interface AssembleIn {
   loose?: Pair[]
 }
 /** a tervezett tétel állapota: Nem történt meg › elhalasztva › kézzel „Elvégezve” › diktálással megerősítve › tervezett */
-export function planState(p: Pair, x: Pick<AssembleIn, 'dictDone' | 'itemState' | 'notDone'>): SItemState {
+export function planState(p: Pair, x: Pick<AssembleIn, 'dictDone' | 'itemState' | 'notDone'>, match: (p: Pair, d: Pair) => boolean = matchesPlan): SItemState {
   const key = pairKey(p.tooth, p.typeId)
   if (key in x.notDone) return 'notdone'
   if (x.itemState[key] === 'postponed') return 'postponed'
   if (x.itemState[key] === 'done') return 'done'
-  if (x.dictDone.some(d => matchesPlan(p, d))) return 'done'
+  if (x.dictDone.some(d => match(p, d))) return 'done'
   return 'planned'
 }
+/** v2.15 3. pont (B-078): a fog nélküli, foghoz kötött tervezett tételt a foggal diktált tétel nem „nyeli el” (azt a fillPlan tölti ki a foggal);
+ * fog nélküli diktálás („a tömés kész”) továbbra is megerősíti */
+const planMatch = (isBound: (t: string) => boolean) => (p: Pair, d: Pair) => p.typeId === d.typeId && (p.tooth === null ? d.tooth === null || !isBound(p.typeId) : p.tooth === d.tooth)
 /** kezelési tételek (fog × művelet): a tervezett tételek mindig szerepelnek (kék, „tervezett”); a velük azonos diktált tétel nem új sor,
  * hanem megerősítés (4. alpont); a terven kívüli diktált / kézi tétel „kezelés közben hozzáadott” (borostyán) */
 export function assembleItems(x: AssembleIn): SItem[] {
   const plan: PlannedItem[] = []
   x.planItems.forEach(p => { if (!plan.some(q => q.tooth === p.tooth && q.typeId === p.typeId) && !x.rmPairs.includes(pairKey(p.tooth, p.typeId))) plan.push(p) })
-  const absorbed = (d: Pair) => plan.some(p => matchesPlan(p, d))
+  const match = planMatch(x.isBound)
+  const absorbed = (d: Pair) => plan.some(p => match(p, d))
   const explicit: Pair[] = []
   const addP = (tooth: number | null, typeId: string) => { if (!explicit.some(p => p.tooth === tooth && p.typeId === typeId)) explicit.push({ tooth, typeId }) }
   x.dictDone.forEach(p => addP(p.tooth, p.typeId))
@@ -81,7 +85,7 @@ export function assembleItems(x: AssembleIn): SItem[] {
   plan.forEach(p => {
     const sf = p.tooth ? [...(x.surfaces[p.tooth]?.length ? x.surfaces[p.tooth]! : p.surfaces)] : []
     const key = pairKey(p.tooth, p.typeId)
-    out.push({ key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin: 'planned', state: planState(p, x), fee: x.fee(p.typeId, sf), note: x.notes?.[key] || undefined })
+    out.push({ key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin: 'planned', state: planState(p, x, match), fee: x.fee(p.typeId, sf), note: x.notes?.[key] || undefined })
   })
   pairs.forEach(p => {
     const key = pairKey(p.tooth, p.typeId)

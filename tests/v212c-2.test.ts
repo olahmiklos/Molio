@@ -180,7 +180,8 @@ describe('11. pont: kezelés / státusz / paro egy diktálásban', () => {
   it('kis jelvény a rögzítés fajtájáról; záró összesítő: „Státusz” és „Paro” sor, kivehető pipával', () => {
     expect(recBadge('status', null)).toBe('🦷 Státusz')
     expect(recBadge(null, { tooth: 16, side: 0 })).toBe('Paro ▸ 16 bukkális')
-    expect(recBadge('treat', null)).toBe('')
+    // v2.15 2. pont (B-077): a kezelési mondat után a jelvény „Kezelés” (korábban üres volt, és a régi nézet jelvénye maradt)
+    expect(recBadge('treat', null)).toBe('Kezelés')
     const rows = closingRows({ done: [], mats: [], next: [], recall: [], date: '2026-12-10', infoChannels: [], status: { teeth: 6, warn: 1 }, perio: { teeth: 28 } })
     expect(rows.find(r => r.id === 'status')).toMatchObject({ text: 'Státusz: 6 fog', warn: 1, checked: true })
     expect(rows.find(r => r.id === 'perio')).toMatchObject({ text: 'Paro: 28 fog', checked: true })

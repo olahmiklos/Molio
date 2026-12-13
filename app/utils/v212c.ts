@@ -43,7 +43,18 @@ export function matsOfType(types: { id: string; mats: { item: string }[] }[], ty
  * („parodontális státusz”, „most a paro”, „tasakmérés”) vagy az egyértelmű mérésre magától lép be; ki szóban
  * („paro kész”, „vissza a kezeléshez”) vagy magától, ha egyértelmű kezelési mondat jön. Tiszta, tesztelhető függvények.
  * ===================================================================== */
-export type SentKind = 'treat' | 'status' | 'perio' | 'perioAmb' | 'perioIn' | 'perioOut' | 'other'
+export type SentKind = 'treat' | 'status' | 'perio' | 'perioAmb' | 'perioIn' | 'perioOut' | 'statusIn' | 'treatIn' | 'other'
+/** v2.15 1. pont (B-076): a státuszfelvétel szóbeli jelzése („Státuszfelvétel.”, „Most a státusz.”) – a mondat maga nem kezelés (nem „Állapotfelmérés, kontroll”) */
+export const STATUS_IN_RE = /^(?:es\s+)?(?:most\s+)?(?:pedig\s+)?(?:jon\s+)?(?:a\s+)?(?:fogazati\s+)?statusz(?:\s*felvetel(?:e)?)?(?:\s+kovetkezik|\s+jon)?$/
+/** v2.15 1. pont: a kezelés szóbeli jelzése („Most a kezelés.”) */
+export const TREAT_IN_RE = /^(?:es\s+)?(?:most\s+)?(?:pedig\s+)?(?:jon\s+)?(?:a\s+)?kezeles(?:\s+kovetkezik|\s+jon)?$/
+const cmdKey = (sent: string) => norm(sent).replace(/[.!?;,:]+/g, ' ').replace(/\s+/g, ' ').trim()
+/** a v2.15 1. pont kontextusa: a nézet (az utolsó felismert mondat fajtája) státusz-e – a következő mondatra */
+export function nextStatusCtx(k: SentKind, cur: boolean): boolean {
+  if (k === 'status' || k === 'statusIn') return true
+  if (k === 'treat' || k === 'treatIn' || k === 'perio' || k === 'perioIn' || k === 'perioOut') return false
+  return cur
+}
 export interface RouteCtx { types: TreatmentType[]; items: Item[]; statusDict: StatusDef[] }
 
 /** mondatokra bontás (az írásjel a mondatnál marad) */
@@ -71,32 +82,43 @@ const STATUS_FORM = /^(tomott|gyokerkezelt|gyokertomott|koronas|koronazott|impla
 /** a főnév a többi lelettel együtt státusz („tizenhat korona, a többi ép”), egyedül kezelés („tizenhat korona”) */
 const STATUS_NOUN = /^(korona|implantatum)$/
 const isRest = (t: string) => t.startsWith('tobbi') || t.startsWith('maradek')
+/** v2.15 1. pont: művelet-ige – az állapotszó („korona”) mellett ez teszi kezeléssé („korona készült”, „koronát rögzítettünk”) */
+const OP_VERB = /^(keszul|keszit|keszult|rogzit|cementez|elokeszit|preparal|lenyomat|felhelyez|behelyez|atad|felragaszt|ragaszt|beultet|ultet|csere|cserel|javit|potol|eltavolit|levesz|levett|tervez|kezdunk|kezdtunk|kezdem|kezdtem|csinal)/
 interface SentInfo { treat: boolean; status: boolean; teeth: number }
-function sentInfo(sent: string, c: RouteCtx): SentInfo {
+function sentInfo(sent: string, c: RouteCtx, statusCtx = false): SentInfo {
   const toks = tokenize(norm(sent)).filter(t => t !== '|')
   const ms = findTeeth(toks, { wisdomAll: true, ctx: { types: c.types, items: c.items } })
   const rest = toks.some(isRest)
-  const stPos = new Set<number>(), tyPos = new Set<number>()
+  const stPos = new Set<number>(), tyPos = new Set<number>(), matPos = new Set<number>()
   let mat = false
   toks.forEach((_, i) => {
     if (c.statusDict.some(d => d.kw.some(kw => kwMatchAt(toks, i, kw) > 0))) stPos.add(i)
     if (typeHitAt(toks, i, c.types).length) tyPos.add(i)
-    if (c.items.some(it => anyKw(toks, i, it.kw))) mat = true
+    if (c.items.some(it => anyKw(toks, i, it.kw))) matPos.add(i)
   })
+  // v2.15 1. pont: státusz-nézetben az állapotszóval egyező anyagnév („46-os fog implantátum”) nem anyag-említés
+  mat = [...matPos].some(i => !(statusCtx && stPos.has(i)))
   const pure = [...stPos].filter(i => !tyPos.has(i))
-  const treatTok = [...tyPos].filter(i => !STATUS_FORM.test(toks[i]!) && !(STATUS_NOUN.test(toks[i]!) && (pure.length > 0 || rest)))
+  // v2.15 1. pont (B-076): státusz-nézetben / „státuszfelvétel” után a fogszám melletti állapotszó („46-os fog korona”) fogállapot –
+  // kezelés csak művelet-igével („korona készült”); a „fog” szó megléte nem számít
+  const op = statusCtx && toks.some(t => OP_VERB.test(t))
+  const treatTok = [...tyPos].filter(i => !STATUS_FORM.test(toks[i]!) && !(STATUS_NOUN.test(toks[i]!) && (pure.length > 0 || rest || (statusCtx && ms.length > 0 && !op))))
   const treat = treatTok.length > 0 || mat
-  const status = !treat && stPos.size > 0 && (ms.length > 0 || rest)
+  const status = !treat && (stPos.size > 0 || (statusCtx && tyPos.size > 0)) && (ms.length > 0 || rest)
   return { treat, status, teeth: ms.length }
 }
 
 /** egy mondat fajtája; perio: a parodontális mód aktív-e (ott minden mérés-jellegű mondat a diagramra megy) */
-export function classifySentence(sent: string, c: RouteCtx, perio = false): SentKind {
+export function classifySentence(sent: string, c: RouteCtx, perio = false, o: { status?: boolean } = {}): SentKind {
   const n = norm(sent)
   if (PERIO_OUT_RE.test(n)) return 'perioOut'
   if (PERIO_IN_RE.test(n)) return 'perioIn'
+  // v2.15 1. pont: a státusz / kezelés szóbeli jelzése (önálló mondat)
+  const ck = cmdKey(sent)
+  if (!perio && STATUS_IN_RE.test(ck)) return 'statusIn'
+  if (TREAT_IN_RE.test(ck)) return 'treatIn'
   const sh = perioShape(sent)
-  const info = sentInfo(sent, c)
+  const info = sentInfo(sent, c, !perio && !!o.status)
   const perioWords = sh.side || sh.tasak || sh.bleed || sh.mob || sh.back || sh.redo || sh.missing
   if (perio) {
     if (info.treat) return 'treat'
@@ -129,14 +151,16 @@ export interface RouteResult {
  * Egy diktálás szétosztása: a kezdő mód (perio) szerint mondatonként a kezelési diktálásba, a parodontális felvételbe, vagy kérdésként.
  * Kikapcsolt parodontális funkciónál (perioOn: false) minden a kezelési diktálásba kerül, módváltás nincs.
  */
-export function routeDictation(text: string, c: RouteCtx, o: { perio?: boolean; perioOn?: boolean } = {}): RouteResult {
+export function routeDictation(text: string, c: RouteCtx, o: { perio?: boolean; perioOn?: boolean; /** v2.15 1. pont: a nézet a diktálás elején státusz */ status?: boolean } = {}): RouteResult {
   const on = o.perioOn !== false
   let mode: 'treat' | 'perio' = on && o.perio ? 'perio' : 'treat'
+  let st = !!o.status && mode === 'treat'
   const segs: RouteSeg[] = []
   let entered = false, exited = false
   const push = (t: string, kind: SentKind, to: RouteSeg['to']) => { if (t.trim()) segs.push({ text: t.trim(), kind, to }) }
   for (const sent of splitSentences(text).flatMap(splitAtCommands)) {
-    const k = classifySentence(sent, c, mode === 'perio')
+    const k = classifySentence(sent, c, mode === 'perio', { status: st })
+    st = nextStatusCtx(k, st)
     if (!on) { push(sent, k, 'treat'); continue }
     if (k === 'perioOut') { if (mode === 'perio') { mode = 'treat'; exited = true } push(sent, k, 'none'); continue }
     if (k === 'perioIn') {
@@ -159,11 +183,19 @@ export function routeDictation(text: string, c: RouteCtx, o: { perio?: boolean; 
   return { segs, treat: join('treat'), perio: join('perio'), ask: segs.filter(s => s.to === 'ask').map(s => s.text), endPerio: mode === 'perio', entered, exited }
 }
 
-/** a kezelési szövegből a státusz-mondatok külön: a státusz-mondat nem jelöl ki kezelést és nem von le anyagot (a meglévő státusz-mód szabálya) */
-export function splitStatus(text: string, c: RouteCtx): { treat: string; status: string[] } {
-  const status: string[] = [], treat: string[] = []
-  splitSentences(text).forEach(s => (classifySentence(s, c) === 'status' ? status : treat).push(s))
-  return { treat: treat.join(' '), status }
+/** a kezelési szövegből a státusz-mondatok külön: a státusz-mondat nem jelöl ki kezelést és nem von le anyagot (a meglévő státusz-mód szabálya).
+ * v2.15 1. pont (B-076): mondatonként, a nézet szerint (o.status: a kiinduló nézet státusz); a szóbeli jelzés („Státuszfelvétel.”, „Most a kezelés.”)
+ * nem kerül a kezelési szövegbe (cmds: a jelzések fajtája) */
+export function splitStatus(text: string, c: RouteCtx, o: { status?: boolean } = {}): { treat: string; status: string[]; cmds: SentKind[]; endStatus: boolean } {
+  const status: string[] = [], treat: string[] = [], cmds: SentKind[] = []
+  let st = !!o.status
+  splitSentences(text).forEach(s => {
+    const k = classifySentence(s, c, false, { status: st })
+    st = nextStatusCtx(k, st)
+    if (k === 'statusIn' || k === 'treatIn') cmds.push(k)
+    else (k === 'status' ? status : treat).push(s)
+  })
+  return { treat: treat.join(' '), status, cmds, endStatus: st }
 }
 /** a státusz-mondatok fogállapotai: a kimondott fogak (tartomány is), és a „többi” állapota (vázlatként, a hívó dönti el, mely fogakra) */
 export function statusOfSentences(sents: string[], dict: StatusDef[], dentition: Dentition = 'permanent'): { teeth: Record<string, string[]>; rest: string[] | null } {
@@ -201,9 +233,11 @@ export function restTeeth(all: number[], exclude: Iterable<number>, rest: string
 /** 5. alpont: a rögzítés fajtájának kis jelvénye (magyarázó szöveg nélkül) */
 export function recBadge(kind: SentKind | null, perio: { tooth: number; side: 0 | 1 } | null): string {
   if (perio) return `Paro ▸ ${perio.tooth} ${perio.side ? 'lingvális' : 'bukkális'}`
-  if (kind === 'status') return '🦷 Státusz'
+  if (kind === 'status' || kind === 'statusIn') return '🦷 Státusz'
   if (kind === 'perio' || kind === 'perioIn') return 'Paro'
   if (kind === 'perioAmb') return 'Paro?'
+  // v2.15 2. pont (B-077): a kezelési mondat után a jelvény „Kezelés” (felvétel közben is, nem a korábbi nézet marad)
+  if (kind === 'treat' || kind === 'treatIn') return 'Kezelés'
   return ''
 }
 

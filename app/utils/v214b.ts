@@ -255,8 +255,8 @@ export function viewAfter(segs: readonly { kind: string }[], endPerio: boolean, 
   for (let i = segs.length - 1; i >= 0; i--) {
     const k = segs[i]!.kind
     if (k === 'perioOut') return 'treat'
-    if (k === 'status') return 'status'
-    if (k === 'treat') return 'treat'
+    if (k === 'status' || k === 'statusIn') return 'status'
+    if (k === 'treat' || k === 'treatIn') return 'treat'
   }
   return prev === 'perio' ? 'treat' : prev
 }

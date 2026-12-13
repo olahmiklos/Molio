@@ -90,6 +90,8 @@ export const LF_ROWS: LfRow[] = [
   R('LF-047', 'Vizit fajtája (időpontból)', 'Tizenhat bukkális: három kettő három, vérzik.', 'időpont: Paro-státusz → parodontális diagram nyitva gombnyomás nélkül; 16 bukkális: 3-2-3 mm, vérzés; „Ez a vizit: Paro-státusz”', 'parodontális státusz, vizit fajtája', '✗', 'a parodontális diagramhoz a gombot kellett megnyomni; vizit-fajta nincs', 'v2.14 (8. pont)', { fogszám: ['16'], állapot: ['16:tasak-b-3-2-3', '16:verzes'] }),
   R('LF-048', 'Vizit fajtája (időpont nélkül)', 'Tizenhat korona, a többi ép.', 'időpont nélkül: kezelési nézet → a diktálásra státusz-nézet; állapot: 16 korona, a többi ép; „Ez a vizit: Státuszfelvétel”', 'fogállapot (vázlat), vizit fajtája', '✗', 'nézetváltás és vizit-fajta nincs', 'v2.14 (8. pont)', { fogszám: ['16'], állapot: ['16:korona'] }),
   R('LF-049', 'Vizit fajtája (eltérés a tervezettől)', 'Tizennyolc hiányzik. Fog harminchat, okkluzális tömés.', 'időpont: Státuszfelvétel; 18 hiányzik; nézetváltás → 36 O tömés; „Ez a vizit: Státuszfelvétel + Kezelés” ⚠ eltér a tervezettől', 'fogállapot + kezelési tétel, vizit fajtája, összesítő-jelzés', '✗', 'eltérés-jelzés nincs', 'v2.14 (8. pont)', { fogszám: ['18', '36'], felszín: ['36O'], elvégzett: ['36:tomes'], állapot: ['18:hianyzik'] }),
+  // v2.15 1. pont (B-076): a „<fogszám>-as fog <állapot>” alak státusz után fogállapot (a „korona” nem koronaelőkészítés), a kezelés a „Most a kezelés” után
+  R('LF-050', 'Státusz és kezelés (fogszám + „fog” + állapot)', '18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. 36-os fog, meziális okkluzális kompozit tömés.', 'állapot: 18 hiányzik, 17 tömött, 16 ép, 46 korona; 36 MO kompozit tömés (koronaelőkészítés nincs)', 'fogállapot (vázlat) + kezelési tétel', 'téves', 'a „46-os fog korona” koronaelőkészítés lett (a 36-os fogra is), a státusz nem rögzült', 'v2.15 (1. pont)', { fogszám: ['16', '17', '18', '36', '46'], felszín: ['36M', '36O'], elvégzett: ['36:tomes'], állapot: ['18:hianyzik', '17:tomott', '16:ep', '46:korona'] }),
 ]
 /** v2.11c 14. pont: az elvárt összefoglaló-sor soronként (szakasz, tartalom, kulcsadatok – a Drive-lista „Elvárt összefoglaló-sor” oszlopa) */
 const E = 'Elvégzett kezelés', L = 'Lelet / státusz', D = 'Diagnózis', T = 'Tanács a páciensnek', P = 'Terv / következő teendő', M = 'Megjegyzés'
@@ -144,6 +146,7 @@ export const LF_SUM: Record<string, SumExpect> = {
   'LF-047': S(L, 'Parodontális státusz felvéve; vérzés: 3 ponton', ['parodontalis statusz']),
   'LF-048': S(L, '16: korona', ['16', 'korona']),
   'LF-049': S(E, '36 O: tömés', ['36', '(o)', 'tomes']),
+  'LF-050': S(L, '16: ép; 17: tömött; 18: hiányzik; 46: korona', ['18', 'hianyzik', '17', 'tomott', '46', 'korona']),
 }
 LF_ROWS.forEach(r => { r.sum = LF_SUM[r.id] })
 export const LF_TAG = 'lefedettség'

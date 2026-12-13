@@ -9,6 +9,7 @@ import { norm } from './dates'
 import { numbersIn } from './v210'
 import type { Patient, Surface } from './types'
 import { approvalUnits, checkSurfaces } from './v214b'
+import { checkLaySurfaces } from './v215'
 
 /* ---------- 2. pont: jelölések ---------- */
 export const AI_FOOTER = 'AI segítségével készült, orvos által jóváhagyva.'
@@ -150,7 +151,7 @@ export const NEW_CLINICAL: [RegExp, string][] = [
   [/(?<![a-z])(panasz|fajdalm|fajdalom|erzekenyseg)/, 'panasz'],
   [/(?<![a-z])(lelet|megallapit|eszlelt|vizsgalat soran|vizsgalat alapjan|vizsgalata soran)/, 'lelet'],
 ]
-export interface ProCheck { ok: boolean; flags: string[]; newNumbers: number[]; missingTeeth: number[]; newTerms: string[]; /** v2.14 3. pont: ismeretlen / elírt felszín-szakkifejezések */ badTerms: string[] }
+export interface ProCheck { ok: boolean; flags: string[]; newNumbers: number[]; missingTeeth: number[]; newTerms: string[]; /** v2.14 3. pont: ismeretlen / elírt felszín-szakkifejezések */ badTerms: string[]; /** v2.15 5. pont (B-080): saját (laikus, a kódtáblától eltérő) felszínnevek */ layTerms?: string[] }
 /**
  * Az AI szakmai összefoglalójának összevetése a tételekkel és a diktált szöveggel:
  * – minden szám (fogszám, mennyiség, adag) szerepeljen a forrásban (diktálás + tételek + tényrész);
@@ -170,13 +171,16 @@ export function checkProSummary(text: string, src: { dictated: string; facts: st
   const newTerms = NEW_CLINICAL.filter(([re]) => re.test(nt) && !re.test(ns)).map(([, l]) => l)
   // v2.14 3. pont (B-071): a felszín is – ismeretlen / elírt szakkifejezés, a tételtől eltérő vagy kimaradt felszín
   const sc = src.surfaces ? checkSurfaces(text, src.surfaces) : { flags: [], bad: [] }
+  // v2.15 5. pont (B-080): a felszín mellett a kódtáblától eltérő felszínnév („közép és harapó felszínén”) is jelez
+  const lay = checkLaySurfaces(text, src.surfaces)
   const flags = [
     ...newNumbers.map(n => `a forrásban nem szereplő szám: ${n}`),
     ...missingTeeth.map(n => `hiányzó fog: ${n}`),
     ...sc.flags,
+    ...lay.flags,
     ...newTerms.map(l => `új klinikai tartalom (${l}) – a diktálásban és a tételekben nem szerepel`),
   ]
-  return { ok: !flags.length, flags, newNumbers, missingTeeth, newTerms, badTerms: sc.bad }
+  return { ok: !flags.length, flags, newNumbers, missingTeeth, newTerms, badTerms: sc.bad, layTerms: lay.terms }
 }
 
 /* ---------- 2. és 9. pont: mondatonkénti jelölés, jóváhagyási napló ---------- */

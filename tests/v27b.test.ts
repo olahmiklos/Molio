@@ -70,5 +70,5 @@ describe('4. pont 5–6.: tanulási lánc, mérés', () => {
   })
 })
 describe('verziójelzés', () => {
-  it('Demó v2.12', () => { expect(RELEASE_SHORT).toBe('v2.14'); expect(VERSION_BADGE).toMatch(/^Demó v2\.14 · gyűjtő 2.14/) })
+  it('Demó v2.12', () => { expect(RELEASE_SHORT).toBe('v2.15'); expect(VERSION_BADGE).toMatch(/^Demó v2\.15 · gyűjtő 2.15/) })
 })

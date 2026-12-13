@@ -17,7 +17,7 @@ import { approvalUnits, viewBadge } from '~/utils/v214b'
 import ProSummaryEdit from '~/components/sum/ProSummaryEdit.vue'
 import AiNoticeModal from '~/components/modals/AiNoticeModal.vue'
 import { selectTeeth } from '~/utils/teeth'
-import { surfaceStr, teethStr, toothLabel } from '~/utils/teeth'
+import { surfaceStr, teethStr, toothLabel, toothSuffix } from '~/utils/teeth'
 import { ATT_ACCEPT, DOC_TYPES, STATUS_STYLE } from '~/utils/defaults'
 import AttachmentViewer from '~/components/modals/AttachmentViewer.vue'
 import ApproveResultModal from '~/components/modals/ApproveResultModal.vue'
@@ -173,7 +173,8 @@ function askPerio(i: number, yes: boolean) { tx.answerPerioAsk(i, yes); if (yes)
 const recKind = computed(() => {
   if (!s.value || s.value.mode !== 'treat' || perioMode.value || !(voice.recording || voice.processing)) return null
   const last = splitSentences(s.value.text).at(-1)
-  return last ? classifySentence(last, { types: db.value.types, items: db.value.items, statusDict: db.value.settings.statusDict }) : null
+  // v2.15 1–2. pont: státusz-nézetben a fogszám melletti állapotszó fogállapot; a kezelési mondatnál a jelvény „Kezelés”
+  return last ? classifySentence(last, { types: db.value.types, items: db.value.items, statusDict: db.value.settings.statusDict }, false, { status: s.value.view === 'status' }) : null
 })
 const recLabel = computed(() => (s.value?.mode !== 'treat' ? '' : recBadge(recKind.value, perioMode.value ? pe.state.cur : null)))
 /** v2.14 8. pont: az aktuális nézet (kiindulás a tervezett kezelésből, a diktálás átváltja) – a jelvény felvétel nélkül is mutatja („Kezelés” is) */
@@ -435,6 +436,12 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <span>Paro? „{{ q }}”</span><div class="spacer" />
       <button class="btn sm pri" type="button" data-test="paro-kerdes-igen" @click="askPerio(i, true)">Paro</button>
       <button class="btn sm" type="button" data-test="paro-kerdes-nem" @click="askPerio(i, false)">Kezelés</button>
+    </div>
+    <!-- v2.15 3. pont (B-078): a fog nélkül tervezett tétel – több diktált fognál egy koppintásos kérdés, melyik a tervezett -->
+    <div v-for="q in (s.mode === 'treat' ? tx.planAsks : [])" :key="q.key" class="hint row paro-ask" data-test="terv-fog-kerdes">
+      <span>{{ q.text }}</span><div class="spacer" />
+      <button v-for="(n, k) in q.cands" :key="n" class="btn sm" :class="{ pri: k === 0 }" type="button" data-test="terv-fog-valasz" @click="tx.answerPlanAsk(q.key, n)">{{ k === 0 ? `Igen (${n})` : `Nem, a ${n}-${toothSuffix(n)}` }}</button>
+      <button class="btn sm ghost" type="button" data-test="terv-fog-egyik-sem" @click="tx.answerPlanAsk(q.key, 0)">Egyik sem</button>
     </div>
     <!-- v2.11c 12. pont 2.: gyógyszer – egészségügyi figyelmeztetés ütközés: piros jelzés (nem blokkol, nem kerül a páciensnek küldött változatba) -->
     <div v-for="h in (s.mode === 'treat' ? tx.conflicts : [])" :key="h.key" class="conf-red" data-test="utkozes">
