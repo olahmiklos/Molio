@@ -287,11 +287,11 @@ describe('5. pont (B-080): szakmai összefoglaló – a felszín csak hivatalos 
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('verziójelzés (v2.15)', () => {
-  it('Demó v2.15 – a v2.15 módosítási gyűjtő alapján készült; egy verzióforrás (meta.ts); Névjegy-sor', async () => {
+  it('Demó v2.16 – a v2.16 módosítási gyűjtő alapján készült (v2.16-tól); egy verzióforrás (meta.ts); a v2.15 Névjegy-sor megmarad', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.15')
-    expect(m.VERSION_LINE).toBe('Demó v2.15 – a v2.15 módosítási gyűjtő alapján készült')
-    expect(m.APP_VERSION).toBe('2.15.0')
+    expect(m.RELEASE_SHORT).toBe('v2.16')
+    expect(m.VERSION_LINE).toBe('Demó v2.16 – a v2.16 módosítási gyűjtő alapján készült')
+    expect(m.APP_VERSION).toBe('2.16.0')
     const n = src('../app/pages/nevjegy.vue')
     expect(n).toMatch(/<b>Új a v2\.15 módosítási gyűjtőben:<\/b> hibajavítások/)
     expect(n.indexOf('Új a v2.15')).toBeGreaterThan(n.indexOf('Új a v2.14'))
