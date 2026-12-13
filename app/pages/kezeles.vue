@@ -366,6 +366,8 @@ const todays = computed(() => db.value.appointments.filter(a => a.date === today
 const pname = (pid: string) => db.value.patients.find(x => x.id === pid)?.name || ''
 function startAppt(id: string) { tx.startFromAppointment(id) }
 const restQuiet = computed(() => tx.statusChanges.filter(c => c.rest && !c.warn))
+/** v2.18 (B-088): a kimondott, a korábbival egyező fogállapot is rögzül – „(változatlan)” jelöléssel */
+const sameSt = (c: { from: string[]; to: string[] }) => !!c.from.length && [...c.from].sort().join() === [...c.to].sort().join()
 const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(', ')
 </script>
 
@@ -697,7 +699,8 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
           </div>
           <div v-for="c in tx.statusChanges.filter(v => !v.rest || v.warn)" :key="c.tooth" class="row" style="padding:6px 0;border-bottom:1px solid #eef1f3" :data-test="c.warn ? 'statusz-ellentmondas' : undefined">
             <b style="width:60px">{{ c.tooth }}<span v-if="c.warn" class="badge b-yellow" style="margin-left:4px" title="A korábbi státusz ellentmond – ellenőrizd">⚠</span></b>
-            <span class="muted">{{ c.from.length ? stLabel(c.from) : 'nincs adat' }}</span><span>→</span><b>{{ stLabel(c.to) }}</b>
+            <template v-if="sameSt(c)"><b>{{ stLabel(c.to) }}</b><span class="muted" data-test="statusz-valtozatlan">(változatlan)</span></template>
+            <template v-else><span class="muted">{{ c.from.length ? stLabel(c.from) : 'nincs adat' }}</span><span>→</span><b>{{ stLabel(c.to) }}</b></template>
             <div class="spacer" />
             <select class="inp auto" :value="c.to[0]" @change="tx.setStatusChange(c.tooth, [($event.target as HTMLSelectElement).value])"><option v-for="d in db.settings.statusDict" :key="d.id" :value="d.id">{{ d.name }}</option></select>
             <button class="btn sm" @click="tx.setStatusChange(c.tooth, null)">Elvet</button>

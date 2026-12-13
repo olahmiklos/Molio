@@ -831,7 +831,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const ex = [...Object.keys(dictStatus.value).map(Number), ...Object.keys(x.statusManual).map(Number), ...x.teeth, ...items.value.map(i => i.tooth).filter((n): n is number => !!n)]
       restTeeth(allTeeth(dentition.value), ex, dictRest.value, prev).filter(r => !x.statusOff.includes(String(r.tooth))).forEach(r => out.push({ ...r, manual: false, rest: true }))
     }
-    return out.filter(c => [...c.from].sort().join() !== [...c.to].sort().join()).sort((a, b) => a.tooth - b.tooth)
+    // v2.18 (B-088): a kimondott / kézzel megadott fogállapot akkor is rögzül (Lelet / státusz, fogtérkép, karton), ha megegyezik a korábbi státusszal –
+    // a státuszfelvétel a mai állapotot rögzíti; korábban a változatlan fogak kiestek, így az ismételt diktálásnál (ugyanannál a páciensnél) nem maradt Lelet sor.
+    // A „többi fog” sorból továbbra is csak a ténylegesen változó fogak kerülnek be.
+    return out.filter(c => !c.rest || [...c.from].sort().join() !== [...c.to].sort().join()).sort((a, b) => a.tooth - b.tooth)
   })
   /** 11. pont: a fogtérképen jelölt vázlat (a diktálásból felismert fogállapotok) */
   const statusSketch = computed(() => { const m: Record<string, string[]> = {}; statusChanges.value.forEach(c => { m[c.tooth] = c.to }); return Object.keys(m).length ? m : null })
