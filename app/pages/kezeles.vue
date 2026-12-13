@@ -41,6 +41,7 @@ import { perioStats, trendCounts } from '~/utils/perio'
 import { perioOn } from '~/utils/v212b'
 import { classifySentence, matsOfType, recBadge, splitSentences, toothHistory } from '~/utils/v212c'
 import { liveDrafts } from '~/utils/v22'
+import { toothMats } from '~/utils/v217'
 
 const data = useDataStore()
 const tx = useTreatmentStore()
@@ -266,19 +267,8 @@ function fpAddItem() {
   if (!focus.value || !fpType.value) return
   tx.addItem(focus.value, fpType.value); fpType.value = ''; fpTypeQ.value = ''; fpOpen.value = false
 }
-/** a fog tételeinek kezelési csomagjából az anyagok röviden; ⚠-színnel, ha az anyagsor eltérést jelez (diktálás vs. csomag) */
-const fpMats = computed(() => {
-  const out: { id: string; name: string; qty: number; unit: string; diff: boolean }[] = []
-  fpItems.value.filter(i => i.state !== 'notdone').forEach(i => {
-    db.value.types.find(t => t.id === i.typeId)?.mats.forEach(m => {
-      const it = db.value.items.find(x => x.id === m.item); if (!it) return
-      const e = out.find(o => o.id === m.item)
-      if (e) e.qty += m.qty
-      else out.push({ id: m.item, name: it.name.split(' (')[0]!, qty: m.qty, unit: it.unit, diff: tx.rows.some(r => r.id === m.item && (r.st === 'diff' || r.st === 'dict')) })
-    })
-  })
-  return out
-})
+/** B-087: a fog tételkártyájának 📦 sora – a ténylegesen levonásra kerülő mennyiséggel (v217.ts: toothMats) */
+const fpMats = computed(() => toothMats(db.value.types, db.value.items, tx.items, fpItems.value, tx.rows))
 const fpHist = computed(() => (focus.value && p.value ? toothHistory(db.value.records, p.value.id, focus.value, s.value?.date) : []))
 /** 6. pont (b): a tétel sorára mutatva a hozzá tartozó anyagsorok kiemelődnek (és fordítva) */
 const hlKey = ref<string | null>(null), hlMat = ref<string | null>(null)
@@ -560,7 +550,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                 </template>
                 <AddButton class="add-end" data-test="fog-hozzaad" @click="fpOpen = !fpOpen" />
               </div>
-              <div v-if="fpMats.length" class="fp-sub" data-test="fog-anyagok">📦 <span v-for="m in fpMats" :key="m.id" class="fp-mat" :class="{ diff: m.diff }" style="margin-right:10px">{{ m.name }} {{ m.qty }} {{ m.unit }}</span></div>
+              <div v-if="fpMats.length" class="fp-sub" data-test="fog-anyagok">📦 <span v-for="m in fpMats" :key="m.id" class="fp-mat" :class="{ diff: m.diff }" style="margin-right:10px">{{ m.name }}<template v-if="m.qty !== null"> {{ m.qty }} {{ m.unit }}</template></span></div>
               <div v-if="fpHist.length" class="fp-sub muted" data-test="fog-elozmeny" :title="fpHist.map(h => fmtDate(h.date) + ': ' + h.typeIds.map(tname).join(', ')).join('\n')">Legutóbb: {{ fpHist[0]!.typeIds.map(tname).join(', ') || 'kezelés' }} · {{ fmtDate(fpHist[0]!.date) }}</div>
             </div>
           </div>
