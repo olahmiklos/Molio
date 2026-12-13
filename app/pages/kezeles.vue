@@ -31,6 +31,7 @@ import NoSaidModal from '~/components/modals/NoSaidModal.vue'
 import MacroModal from '~/components/modals/MacroModal.vue'
 import PlannedSaveModal from '~/components/modals/PlannedSaveModal.vue'
 import ClosingModal from '~/components/modals/ClosingModal.vue'
+import ProWaitModal from '~/components/modals/ProWaitModal.vue'
 import type { ClosingPick } from '~/utils/v212'
 import { spokenToothAnswer } from '~/utils/v28'
 import { spokenAmbAnswer } from '~/utils/v211'
@@ -316,11 +317,21 @@ const PSTATE: Record<string, [string, string]> = { planned: ['b-blue', 'tervezet
 function swapPlanTooth(from: number, to: string) { if (to && Number(to) !== from) tx.swapTooth(from, Number(to)) }
 /** v2.12 1. pont: a Mentés a záró összesítőt nyitja meg (az ellenőrzések után); a „Lezárás” futtatja a bepipált lépéseket.
  * A lezárt kezelés utólagos szerkesztése a korábbi módon, összesítő nélkül mentődik. */
-function approve(choice?: 'done' | 'notdone') {
+async function approve(choice?: 'done' | 'notdone') {
   voice.stop()
   if (s.value && !s.value.recordId) {
     const pre = tx.precheck(choice)
     if (pre) { handlePre(pre); return }
+    // v2.18 (B-090): ha az összefoglaló még készül, vagy a 3 mp-es késleltetés még nem telt le, vagy nem a mostani adatokhoz készült:
+    // azonnal indul, és a Mentés megvárja (felugró ablak, magától továbblép; túl hosszú várakozásnál hibaág – az AI-bekezdés üres)
+    if (tx.proPending || tx.proNeedsAi) {
+      let closed = false, done = false
+      ui.open(ProWaitModal, { onClose: () => { if (!done) closed = true } })
+      await tx.flushPro()
+      done = true
+      if (closed) return
+      ui.close()
+    }
     const c = tx.closing()
     // v2.13 9. pont: ha a szakmai összefoglaló még nem készült el, most indul (a záró összesítőben látszik és szerkeszthető; AI nélkül a tételes kerül a kartonba)
     if (c && tx.proNeedsAi) void tx.runProSum()
@@ -865,6 +876,9 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
           </template>
           <component :is="SumDiag" v-if="SumDiag && ui.devView" title="kezelési összefoglaló" :extra="tx.sumDiag">
             <label class="switch" style="margin:4px 0 8px" :class="{ on: ui.mainPreview }" data-test="main-nezet-elonezet" @click.prevent="ui.mainPreview = !ui.mainPreview"><i />Main-nézet előnézete (a main ági egyszerű összefoglaló)</label>
+            <!-- v2.18 (B-090): az AI-összefoglaló újragenerálásának késleltetése (teszt ág, élő méréshez) -->
+            <label class="row small" style="gap:6px;margin:0 0 8px" data-test="szakmai-keslelt">Újragenerálás késleltetése a tétel- / anyagmódosítás után (ms):
+              <input class="inp auto" type="number" min="0" max="60000" step="500" style="width:100px" :value="tx.proDelay" @change="tx.setProDelay(Number(($event.target as HTMLInputElement).value))"></label>
           </component>
           <div v-if="s.sumAi?.state === 'run'" class="small muted">AI-megfogalmazás folyamatban…</div>
           <!-- v2.13 2. pont: lenyitható „Jóváhagyás” sor – mentéskor (a Mentés egyben jóváhagyás) rögzül, ki, mikor hagyta jóvá, mit írt át -->

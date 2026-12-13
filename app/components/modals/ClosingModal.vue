@@ -33,13 +33,17 @@ function toggleKind(k: VisitKind) {
   tx.setVisitKinds(VISIT_KINDS.filter(v => cur.has(v)))
 }
 // v2.14 7. pont: amíg a szakmai összefoglaló készül, a Lezárás vár – a kartonba pontosan az itt látott szöveg kerül
-const proRunning = computed(() => tx.s?.pro?.state === 'run')
+// v2.18 (B-090): a „frissül…” (wait) állapot és a késleltetés is várakozás
+const proRunning = computed(() => tx.s?.pro?.state === 'run' || tx.s?.pro?.state === 'wait' || (tx.proTimerOn && !tx.s?.recordId))
+/** v2.18 (B-090): hibaág – az AI-összefoglaló nem készült el: a tényrész mentődik, az AI-bekezdés üres */
+const proFailed = computed(() => hasPro.value && tx.s?.pro?.state === 'err')
 function close() { if (infoDraft.value !== null) saveInfo(); const p = closingPick(props.rows, checked); ui.close(); props.onClose(p) }
 </script>
 
 <template>
   <ModalShell title="Lezárás" class="closing">
     <ProSummaryEdit v-if="hasPro" compact />
+    <div v-if="proFailed" class="small warn-l" data-test="zaro-ai-hiany">⚠ Az AI-összefoglaló nem készült el ({{ tx.s?.pro?.error || 'az AI nem érhető el' }}) – a kartonba a tényrész (tételes összefoglaló) kerül, az AI-bekezdés üres marad.</div>
     <ul class="cl-rows" data-test="zaro-osszesito">
       <li v-for="r in rows" :key="r.id" class="cl-row" :class="{ off: !r.locked && !r.kept && !checked[r.id], kept: r.kept }" :data-test="'zaro-' + r.kind">
         <label class="cl-lab">

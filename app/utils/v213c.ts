@@ -151,14 +151,15 @@ export const NEW_CLINICAL: [RegExp, string][] = [
   [/(?<![a-z])(panasz|fajdalm|fajdalom|erzekenyseg)/, 'panasz'],
   [/(?<![a-z])(lelet|megallapit|eszlelt|vizsgalat soran|vizsgalat alapjan|vizsgalata soran)/, 'lelet'],
 ]
-export interface ProCheck { ok: boolean; flags: string[]; newNumbers: number[]; missingTeeth: number[]; newTerms: string[]; /** v2.14 3. pont: ismeretlen / elírt felszín-szakkifejezések */ badTerms: string[]; /** v2.15 5. pont (B-080): saját (laikus, a kódtáblától eltérő) felszínnevek */ layTerms?: string[] }
+export interface ProCheck { ok: boolean; flags: string[]; newNumbers: number[]; missingTeeth: number[]; newTerms: string[]; /** v2.18 (B-090): a hibás mondatok és az okuk */ sentences?: ProSentence[]; /** v2.14 3. pont: ismeretlen / elírt felszín-szakkifejezések */ badTerms: string[]; /** v2.15 5. pont (B-080): saját (laikus, a kódtáblától eltérő) felszínnevek */ layTerms?: string[] }
 /**
  * Az AI szakmai összefoglalójának összevetése a tételekkel és a diktált szöveggel:
  * – minden szám (fogszám, mennyiség, adag) szerepeljen a forrásban (diktálás + tételek + tényrész);
  * – új klinikai tartalom (diagnózis, kezelési javaslat, prognózis) ne legyen, ha a forrásban nincs;
  * – az elvégzett tételek fogai szerepeljenek a szövegben. Eltérésnél jelzés (nem blokkol).
  */
-export function checkProSummary(text: string, src: { dictated: string; facts: string[]; teeth: number[]; /** v2.14 3. pont: a tételek felszínei (fogonként) */ surfaces?: Record<number, readonly Surface[]> }): ProCheck {
+export interface ProSrc { dictated: string; facts: string[]; teeth: number[]; /** v2.14 3. pont: a tételek felszínei (fogonként) */ surfaces?: Record<number, readonly Surface[]>; /** v2.18 (B-090): az elvégzett tételek kulcsszavai (ékezet nélkül, pl. „tomes”) – a kezelést leíró mondat felismeréséhez */ doneKw?: string[] }
+export function checkProSummary(text: string, src: ProSrc): ProCheck {
   const source = [src.dictated, ...src.facts].join(' ')
   const srcNums = new Set(numbersIn(source))
   src.teeth.forEach(n => srcNums.add(n))
@@ -180,7 +181,65 @@ export function checkProSummary(text: string, src: { dictated: string; facts: st
     ...lay.flags,
     ...newTerms.map(l => `új klinikai tartalom (${l}) – a diktálásban és a tételekben nem szerepel`),
   ]
-  return { ok: !flags.length, flags, newNumbers, missingTeeth, newTerms, badTerms: sc.bad, layTerms: lay.terms }
+  // v2.18 (B-090): mondatszintű eltérés – a hibás mondat és az ok („érzéstelenítés – a tételekben nincs”); a nem bejelölt érzéstelenítés is jelez
+  const sents = proSentenceIssues(text, src)
+  const doneFlags = sents.filter(x => x.issues.some(i => i.startsWith('érzéstelenítés'))).map(x => `„${x.text}” – érzéstelenítés: a tételekben / a bejelölt anyagokban nincs`)
+  const all = [...flags, ...doneFlags]
+  return { ok: !all.length, flags: all, newNumbers, missingTeeth, newTerms, badTerms: sc.bad, layTerms: lay.terms, sentences: sents.filter(x => x.issues.length) }
+}
+
+/* ---------- v2.18 (B-090): mondatszintű ellenőrzés, a kitalált klinikai tartalom kivétele ---------- */
+/** az érzéstelenítésre (és az érzéstelenítő anyagra) utaló szavak */
+const ANESTH_RE = /(?<![a-z])(erzestelenit|anesztez|artikain|articain|ultracain|lidokain|lidocain|mepivakain|scandonest|ubistesin|injekci|ampull)/
+/** a forrásban: az érzéstelenítés vagy az érzéstelenítő anyag (a bejelölt injekciós tű magában nem az) */
+const ANESTH_SRC_RE = /(?<![a-z])(erzestelenit|anesztez|artikain|articain|ultracain|lidokain|lidocain|mepivakain|scandonest|ubistesin|ampull)/
+/** a „Hiányzik: …” tényrész azt jelzi, hogy az adat NINCS rögzítve – forrásként nem számít */
+const factSource = (facts: string[]) => facts.filter(f => !/^hiányzik\s*:/i.test(f.trim()) && !/:\s*hiányzik\s*:/i.test(f))
+/** a kitalált (nem elhangzott, a tételekben sem szereplő) panasz, jelentkezési ok, diagnózis – ezek a mondatok automatikusan kikerülnek */
+const DROP_KINDS = new Set(['panasz', 'jelentkezés oka', 'diagnózis / következtetés'])
+export interface ProSentence { text: string; issues: string[]; /** a mondat automatikusan kivehető (kitalált klinikai tartalom, kezelési tartalom nélkül) */ drop?: boolean }
+/** mondatonként: a forrásban nem szereplő szám, új klinikai tartalom, a nem bejelölt / nem diktált érzéstelenítés */
+export function proSentenceIssues(text: string, src: ProSrc): ProSentence[] {
+  const source = [src.dictated, ...src.facts].join(' ')
+  const srcNums = new Set(numbersIn(source)); src.teeth.forEach(n => srcNums.add(n))
+  const ns = norm(source)
+  const nDone = norm([src.dictated, ...factSource(src.facts)].join(' '))
+  const kw = (src.doneKw || []).map(k => norm(k).replace(/\*$/, '')).filter(k => k.length >= 4)
+  return sentences(text).map(t => {
+    const nt = norm(t)
+    const issues: string[] = []
+    const nums = [...new Set(numbersIn(t).filter(n => n !== 1 && !srcNums.has(n)))]
+    if (nums.length) issues.push(`a forrásban nem szereplő szám: ${nums.join(', ')}`)
+    const terms = NEW_CLINICAL.filter(([re]) => re.test(nt) && !re.test(ns)).map(([, l]) => l)
+    terms.forEach(l => issues.push(`új klinikai tartalom (${l}) – a diktálásban és a tételekben nincs`))
+    if (ANESTH_RE.test(nt) && !ANESTH_SRC_RE.test(nDone)) issues.push('érzéstelenítés – a tételekben / a bejelölt anyagokban nincs')
+    // kezelést leíró mondat (elvégzett tétel kulcsszava) – nem vehető ki egészében, csak jelez
+    const treat = kw.some(k => nt.includes(k))
+    const drop = terms.some(l => DROP_KINDS.has(l)) && !treat
+    return { text: t, issues, ...(drop ? { drop } : {}) }
+  })
+}
+/** a kitalált klinikai tartalmú (panasz, jelentkezés oka, diagnózis) mondatok kivétele – ha a mondat kezelést is leír, marad (és jelez) */
+export function dropFabricated(text: string, src: ProSrc): { text: string; removed: string[] } {
+  const ss = proSentenceIssues(text, src)
+  const removed = ss.filter(x => x.drop).map(x => x.text)
+  if (!removed.length) return { text, removed }
+  return { text: ss.filter(x => !x.drop).map(x => x.text).join(' '), removed }
+}
+/** forrásjelölés mondatonként (csak a fejlesztői részletekben): diktálás / tétel / csomag */
+export function proSentenceSources(text: string, o: { dictated: string; itemWords: string[]; pkgWords: string[]; teeth: number[] }): { text: string; src: string[] }[] {
+  const nd = norm(o.dictated)
+  const dw = new Set(nd.split(/[^a-z0-9]+/).filter(w => w.length >= 5))
+  const stem = (w: string) => w.slice(0, 6)
+  const dStems = new Set([...dw].map(stem))
+  return sentences(text).map(t => {
+    const nt = norm(t), words = nt.split(/[^a-z0-9]+/).filter(w => w.length >= 5)
+    const out: string[] = []
+    if (words.filter(w => dStems.has(stem(w))).length >= 2) out.push('diktálás')
+    if (o.itemWords.some(k => k.length >= 4 && nt.includes(k)) || o.teeth.some(n => new RegExp(`(?<!\\d)${n}(?!\\d)`).test(t))) out.push('tétel')
+    if (o.pkgWords.some(k => k.length >= 4 && nt.includes(k))) out.push('csomag')
+    return { text: t, src: out.length ? out : ['?'] }
+  })
 }
 
 /* ---------- 2. és 9. pont: mondatonkénti jelölés, jóváhagyási napló ---------- */

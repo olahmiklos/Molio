@@ -264,9 +264,12 @@ export const PRO_SURF_NAMES = 'A felszín mellé saját magyarázatot vagy közn
 export const PRO_TERMS = 'A fogat, a felszínt, a kezelést, az anyagot és a mennyiséget a tényekből vedd át, változtatás nélkül. A felszínt pontosan a tényekben megadott hivatalos alakban írd („Felszín (hivatalos alak)” sor, pl. „meziális-okkluzális (MO)”); a diktált, esetleg hibásan felismert alakot ne használd, szakkifejezést ne alkoss és ne írj át.' + ' ' + PRO_SURF_NAMES
 /** v2.14 4. pont (B-072): a nem diktált elemek tilalma */
 export const PRO_NO_NEW = 'Panaszt, a jelentkezés okát, leletet, diagnózist vagy prognózist CSAK akkor írj, ha a diktálásban vagy a tényekben kifejezetten szerepel; ha nem szerepel, ne említsd, és ne is utalj rá (pl. ne írd, hogy „a beteg … miatt jelentkezett”, „lelete alapján”) – ilyenkor a szöveg közvetlenül az elvégzett kezeléssel kezdődjön.'
+/** v2.18 (B-090): elvégzettként csak a bejelölt tétel / anyag és a diktálás; a „Hiányzik:” tény nem rögzített adat; kitalált panasz / jelentkezési ok nincs */
+export const PRO_DONE_ONLY = 'Elvégzettként (beavatkozás, érzéstelenítés, felhasznált anyag) CSAK azt írd, ami a tényekben elvégzett kezelésként vagy felhasznált anyagként szerepel, vagy a diktálásban elhangzott; ami ott nincs, arról ne írj, és ne következtess rá (pl. érzéstelenítő anyag nélkül ne írj érzéstelenítést). A „Hiányzik:” kezdetű tény azt jelenti, hogy az adat NINCS rögzítve – azt ne írd le elvégzettként. ' +
+  'A szöveg első mondata az elvégzett kezelés legyen; ne kezdd a beteg érkezésével, a jelentkezés okával vagy panasszal (pl. NE: „A beteg a 36-os fog … panasz miatt érkezett.”), hacsak a diktálásban kifejezetten el nem hangzott.'
 export const PRO_SYSTEM = 'Fogorvosi kezelési összefoglalót írsz a beteg kartonjába, magyarul, szakmai nyelven, folyó szövegben, 2–5 mondatban, múlt időben. ' +
   'Forrás: a diktált szöveg és a rögzített tények (fog, felszín, kezelés, anyag, mennyiség, lelet, panasz, érzéstelenítés, tájékoztatás). Sorrend: panasz, lelet, elvégzett kezelés (fog, felszín, anyag), érzéstelenítés, tájékoztatás, következő teendő – ami a bemenetben nincs, azt hagyd ki. ' +
-  'Minden számot (fogszám, mennyiség, adag) pontosan úgy írj, ahogy a bemenetben szerepel. ' + PRO_TERMS + ' ' + PRO_NO_NEW + ' ' + AI_BOUNDARY + ' ' +
+  'Minden számot (fogszám, mennyiség, adag) pontosan úgy írj, ahogy a bemenetben szerepel. ' + PRO_TERMS + ' ' + PRO_NO_NEW + ' ' + PRO_DONE_ONLY + ' ' + AI_BOUNDARY + ' ' +
   'Válasz: JSON objektum: {"text": "az összefoglaló"}.'
 export interface ProBody { dictated: string; facts: string[]; teeth: number[] }
 export function proBody(raw: unknown): ProBody | null {

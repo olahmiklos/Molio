@@ -39,7 +39,8 @@ import { useUiStore } from './ui'
 import { useAppointmentStore } from './appointment'
 import { conflictHits, correctedLine, corrections, dedupeStmts, dedupeTexts, DEMO_CONFLICTS, lineConflicts, sumPrefsOf, type ConflictHit, type Correction, type LayCand } from '~/utils/v211c'
 import { closingRows, infoChannels, keptAppt, type ClosingPick, type ClosingRow } from '~/utils/v212'
-import { aiErrOf, approvalLog, checkProSummary, logAiCall, proInput, stripIds, withAiFooter } from '~/utils/v213c'
+import { parseDelay, PRO_DELAY_DEFAULT, PRO_WAIT_LIMIT } from '~/utils/v218'
+import { aiErrOf, approvalLog, checkProSummary, dropFabricated, logAiCall, proInput, proSentenceSources, stripIds, withAiFooter } from '~/utils/v213c'
 import { usePerioStore } from './perio'
 import { fillPlan, fixLaySurfaces, planAskText, type PlanAsk } from '~/utils/v215'
 import { fixSurfaceTerms, nextPlanType, proSignature, startView, surfaceFacts, typeVisitKind, viewAfter, visitKinds, visitMismatch, visitLine, type VisitKind } from '~/utils/v214b'
@@ -148,7 +149,11 @@ interface Session {
   /** v2.12c 11. pont: a kétértelmű (lehet parodontális mérés) mondatok – egy koppintásos megerősítésig */
   perioAsk?: string[]
   /** v2.13 9. pont: az AI által írt szakmai összefoglaló (ai: az eredeti AI-szöveg; text: a szerkesztett / jóváhagyandó szöveg; sig: a bemenet lenyomata) */
-  pro?: { state: 'idle' | 'run' | 'done' | 'err'; ai: string | null; text: string | null; model?: string; error?: string; sig?: string; edited?: boolean
+  pro?: { state: 'idle' | 'run' | 'done' | 'err' | 'wait'; ai: string | null; text: string | null; model?: string; error?: string; sig?: string; edited?: boolean
+    /** v2.18 (B-090): a tételek és az anyagok lenyomata, amelyhez a szöveg készült / készül */ isig?: string
+    /** v2.18 (B-090): az elavult (már nem látható) AI-szöveg – csak a „frissült” jelöléshez */ prevAi?: string | null
+    /** v2.18 (B-090): a futó AI-hívás azonosítója (a már nem érvényes hívás eredménye nem kerül be) */ runId?: number
+    /** v2.18 (B-090): az ellenőrző szabály által kivett (kitalált klinikai tartalmú) mondatok */ removed?: string[]
     /** v2.14 3. pont: a tételből vett hivatalos alakra cserélt elírt szakkifejezések */ fixes?: { from: string; to: string }[]
     /** v2.14 7. pont: a korábban elkészült összefoglaló a módosult diktálás / tételek miatt újra elkészült (a Lezárás ablakban látszik) */ refreshed?: boolean
     /** v2.14 6. pont: a lezárt kezelésből betöltött (mentett) összefoglaló */ saved?: boolean }
@@ -1201,7 +1206,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
     doneItems.value.forEach(i => { if (i.tooth && i.surfaces.length) surf[i.tooth] = SURFACE_ORDER.filter(v => i.surfaces.includes(v) || surf[i.tooth!]?.includes(v)) })
     // v2.14 6. pont: lezárt kezelés szerkesztésekor a mentett diktált szöveg a forrás (a kifejezett ↻-hez és az ellenőrzéshez)
     // v2.16 (B-081): a nézetváltó mondatok nélkül (az AI-hívás szövegébe nem kerülnek)
-    return { dictated: dropViewCmds(x.recordId ? x.text : keptText(x)), facts: [...summaryLines.value.map(l => `${l.section}: ${l.text}`), ...surfaceFacts(surf)], teeth: [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b), surfaces: surf }
+    // v2.18 (B-090): az elvégzett tételek kulcsszavai – a kezelést leíró mondat nem vehető ki egészében (csak jelez)
+    const doneKw = [...new Set(doneItems.value.flatMap(i => db.value.types.find(t => t.id === i.typeId)?.kw || []))]
+    return { dictated: dropViewCmds(x.recordId ? x.text : keptText(x)), facts: [...summaryLines.value.map(l => `${l.section}: ${l.text}`), ...surfaceFacts(surf)], teeth: [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b), surfaces: surf, doneKw }
   })
   /** v2.14 7. pont (B-075): a lenyomat csak a diktálásból, a tételekből és az anyagokból – a megfogalmazott mondatok (AI-mondatok) elkészülte nem indít újragenerálást */
   const proSig = computed(() => {
@@ -1213,38 +1220,117 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const t = s.value?.pro?.text
     return t ? checkProSummary(t, proSrc.value) : null
   })
-  const proNeedsAi = computed(() => !!s.value && !s.value.recordId && (proSrc.value.facts.length > 0 || !!proSrc.value.dictated.trim()) && (!s.value.pro || (s.value.pro.state !== 'run' && !s.value.pro.edited && s.value.pro.sig !== proSig.value)))
+  // v2.18 (B-090): a „frissül” (wait) állapot mindig új generálást kér
+  const proNeedsAi = computed(() => !!s.value && !s.value.recordId && (proSrc.value.facts.length > 0 || !!proSrc.value.dictated.trim()) && (!s.value.pro || s.value.pro.state === 'wait' || (s.value.pro.state !== 'run' && !s.value.pro.edited && s.value.pro.sig !== proSig.value)))
+  /* ---------- v2.18 (B-090): az AI-összefoglaló automatikus újragenerálása a tételek / anyagok módosítása után ----------
+   * Az utolsó tétel- / anyagmódosítás után proDelay ms-mal (alapból 3 mp) egyetlen AI-hívás; addig a régi szöveg nem látszik („frissül…”).
+   * Mentéskor a flushPro azonnal indítja (vagy megvárja) a generálást; túl hosszú várakozásnál (20 mp) hibaág: az AI-bekezdés üres. */
+  const PRO_DELAY_KEY = 'molio.proDelayMs'
+  const readDelay = () => { try { return parseDelay(typeof localStorage !== 'undefined' ? localStorage.getItem(PRO_DELAY_KEY) : null) } catch { return PRO_DELAY_DEFAULT } }
+  /** az újragenerálás késleltetése (ms) – a teszt ágon a fejlesztői részletekben állítható */
+  const proDelay = ref(readDelay())
+  function setProDelay(ms: number) {
+    const v = Math.max(0, Math.min(60000, Math.round(Number(ms) || 0)))
+    proDelay.value = v
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(PRO_DELAY_KEY, String(v)) } catch { /* privát mód */ }
+  }
+  /** a tételek és a bejelölt anyagok lenyomata (a diktálás nélkül) */
+  const proItemSig = computed(() => (s.value ? proSignature({ dictated: '', items: doneItems.value, mats: rows.value.filter(r => r.checked && r.qty > 0).map(r => ({ item: r.id, qty: r.qty })) }) : ''))
+  let proTimer: ReturnType<typeof setTimeout> | null = null
+  /** fut-e a késleltetés (a 3 mp még nem telt le) */
+  const proTimerOn = ref(false)
+  let proRunSeq = 0
+  function clearProTimer() { if (proTimer) clearTimeout(proTimer); proTimer = null; proTimerOn.value = false }
+  function scheduleProRegen() {
+    clearProTimer()
+    proTimerOn.value = true
+    proTimer = setTimeout(() => {
+      proTimer = null; proTimerOn.value = false
+      const x = s.value; if (!x || x.recordId || x.pro?.state !== 'wait') return
+      void runProSum()
+      // a laikus változat (az eltérés- és szabad mondatok) – csak ha új mondat vár megfogalmazásra
+      if (sumNeedsAi.value && x.sumAi?.state !== 'run') void runSumAi()
+    }, proDelay.value)
+  }
+  /** a régi szöveg elrejtése és az újragenerálás ütemezése (csak ha már készült / készül AI-szöveg) */
+  function proItemsChanged(sig: string) {
+    const x = s.value; if (!x || x.recordId || !x.pro) return
+    const p = x.pro
+    const had = !!p.ai || p.state === 'run' || p.state === 'wait' || p.prevAi !== undefined
+    if (!had) return
+    if (p.isig === sig && p.state !== 'wait') return
+    x.pro = { state: 'wait', ai: null, text: null, sig: p.sig, isig: p.isig, prevAi: p.ai ?? p.prevAi ?? null }
+    scheduleProRegen()
+  }
+  watch(proItemSig, sig => proItemsChanged(sig))
+  /** várakozik-e az összefoglaló (késleltetés, „frissül…”, fut) */
+  const proPending = computed(() => !!s.value && !s.value.recordId && (proTimerOn.value || s.value.pro?.state === 'wait' || s.value.pro?.state === 'run'))
+  /**
+   * Mentéskor: ha a generálás még fut, vagy a késleltetés még nem telt le, vagy a szöveg nem a mostani adatokhoz készült – azonnal indul, és megvárjuk.
+   * Túl hosszú várakozásnál (limit) hibaág: az AI-bekezdés üres, a tényrész mentődik. Visszaad: 'none' (nem kellett), 'done', 'err'.
+   */
+  async function flushPro(limit = PRO_WAIT_LIMIT): Promise<'none' | 'done' | 'err'> {
+    const x = s.value; if (!x || x.recordId) return 'none'
+    if (proTimerOn.value && x.pro?.state !== 'wait') proItemsChanged(proItemSig.value)
+    const need = proTimerOn.value || x.pro?.state === 'wait' || x.pro?.state === 'run' || proNeedsAi.value
+    if (!need) return 'none'
+    clearProTimer()
+    if (x.pro?.state !== 'run') void runProSum()
+    const t0 = Date.now()
+    while (s.value === x && (x.pro?.state === 'run' || x.pro?.state === 'wait') && Date.now() - t0 < limit) await new Promise(r => setTimeout(r, 50))
+    if (s.value !== x) return 'err'
+    if (x.pro?.state === 'run' || x.pro?.state === 'wait') {
+      // hibaág: a régi szöveg nem menthető; a később érkező válasz sem kerül be
+      x.pro = { state: 'err', ai: null, text: null, error: 'az összefoglaló generálása túl sokáig tartott', sig: proSig.value, isig: proItemSig.value }
+      return 'err'
+    }
+    return x.pro?.state === 'done' && x.pro.text ? 'done' : 'err'
+  }
   async function runProSum(force = false) {
     // v2.14 6. pont: lezárt kezelésnél csak kifejezett ↻-re (force) – a szerkesztés mentése nem generál újra
     const x = s.value, d = dictStore(); if (!x || (x.recordId && !force)) return
     if (!force && !proNeedsAi.value) return
-    const prevAi = x.pro?.ai || null
+    if (!x.recordId) clearProTimer()
+    const prevAi = x.pro?.ai || x.pro?.prevAi || null
     // AI kikapcsolva / offline: nincs AI-szöveg – a kartonba a tételes (sablonos) összefoglaló kerül, nincs blokkoló hiba
-    if (!d.s.prefs.ai || typeof navigator === 'undefined' || !navigator.onLine) { x.pro = { state: 'err', ai: null, text: null, error: 'az AI nem elérhető', sig: proSig.value }; return }
-    const sig = proSig.value
-    x.pro = { ...(x.pro?.saved ? { saved: true } : {}), state: 'run', ai: x.pro?.ai ?? null, text: x.pro?.text ?? null, sig }
+    if (!d.s.prefs.ai || typeof navigator === 'undefined' || !navigator.onLine) { x.pro = { state: 'err', ai: null, text: null, error: 'az AI nem elérhető', sig: proSig.value, isig: proItemSig.value }; return }
+    const sig = proSig.value, isig = proItemSig.value, runId = ++proRunSeq
+    // v2.18 (B-090): új kezelésnél a régi szöveg a generálás alatt nem látszik („frissül…”); lezárt kezelésnél (↻) a mentett szöveg marad
+    x.pro = x.recordId
+      ? { ...(x.pro?.saved ? { saved: true } : {}), state: 'run', ai: x.pro?.ai ?? null, text: x.pro?.text ?? null, sig, runId }
+      : { state: 'run', ai: null, text: null, sig, isig, runId, ...(prevAi ? { prevAi } : {}) }
     const t0 = Date.now(), user = docName(x.doctorId)
     try {
       const r = await fetch('/api/osszefoglalo/szakmai', { method: 'POST', headers: { 'content-type': 'application/json', 'x-molio-device': d.s.deviceId }, body: JSON.stringify(proInput(proSrc.value, patient.value)) })
       const j = await r.json().catch(() => null) as { ok?: boolean; text?: string; model?: string; exhausted?: boolean; limited?: boolean } | null
       const ok = !!(r.ok && j?.ok && j.text?.trim())
       logAiCall({ fn: 'szakmai-osszefoglalo', model: j?.model || '', user, ok, ms: Date.now() - t0, ...(ok ? {} : { err: aiErrOf({ status: r.status, exhausted: !!j?.exhausted, limited: !!j?.limited, parse: !j }), status: r.status }) })
-      if (s.value !== x) return
+      // v2.18 (B-090): a közben elavult hívás (újabb tétel- / anyagmódosítás, időtúllépés) eredménye nem kerül be
+      if (s.value !== x || x.pro?.runId !== runId) return
       // lezárt kezelésnél (↻) hibánál a mentett szöveg marad
-      if (!ok) { x.pro = x.recordId && prevAi !== null ? { ...x.pro!, state: 'done', error: 'az AI nem érhető el' } : { state: 'err', ai: null, text: null, error: j?.exhausted ? 'a mai AI-keret elfogyott' : 'az AI nem érhető el', sig }; return }
+      if (!ok) { x.pro = x.recordId && prevAi !== null ? { ...x.pro!, state: 'done', error: 'az AI nem érhető el' } : { state: 'err', ai: null, text: null, error: j?.exhausted ? 'a mai AI-keret elfogyott' : 'az AI nem érhető el', sig, isig }; return }
       // v2.14 3. pont (B-071): az elírt / ismeretlen felszín-szakkifejezés a tételből vett hivatalos alakra cserélődik (a csere látszik)
       const fx0 = fixSurfaceTerms(j!.text!.trim().slice(0, 1500), proSrc.value.surfaces)
       // v2.15 5. pont (B-080): a saját (laikus) felszínnév („közép és harapó felszínén”) a tételből vett hivatalos alakra cserélődik (a csere látszik)
       const fl = fixLaySurfaces(fx0.text, proSrc.value.surfaces)
       const fx = { text: fl.text, fixes: [...fx0.fixes, ...fl.fixes] }
-      const t = fx.text
+      // v2.18 (B-090): a kitalált klinikai tartalmú mondat (panasz, jelentkezés oka, diagnózis – nem hangzott el, a tételekben sincs) automatikusan kikerül
+      const cut = dropFabricated(fx.text, proSrc.value)
+      const t = cut.text
       // v2.14 7. pont: ha már volt elkészült összefoglaló, és most a módosult bemenet miatt újra elkészült, az látható jelölést kap
-      x.pro = { ...(x.pro?.saved ? { saved: true } : {}), state: 'done', ai: t, text: t, model: j!.model || '', sig, ...(fx.fixes.length ? { fixes: fx.fixes } : {}), ...(prevAi && prevAi !== t ? { refreshed: true } : {}) }
+      x.pro = { ...(x.pro?.saved ? { saved: true } : {}), state: 'done', ai: t, text: t, model: j!.model || '', sig, ...(x.recordId ? {} : { isig }), ...(fx.fixes.length ? { fixes: fx.fixes } : {}), ...(cut.removed.length ? { removed: cut.removed } : {}), ...(prevAi && prevAi !== t ? { refreshed: true } : {}) }
     } catch {
       logAiCall({ fn: 'szakmai-osszefoglalo', model: '', user, ok: false, ms: Date.now() - t0, err: 'other' })
-      if (s.value === x) x.pro = x.recordId && prevAi !== null ? { ...x.pro!, state: 'done', error: 'az AI nem érhető el' } : { state: 'err', ai: null, text: null, error: 'az AI nem érhető el', sig }
+      if (s.value === x && x.pro?.runId === runId) x.pro = x.recordId && prevAi !== null ? { ...x.pro!, state: 'done', error: 'az AI nem érhető el' } : { state: 'err', ai: null, text: null, error: 'az AI nem érhető el', sig, isig }
     }
   }
+  /** v2.18 (B-090): a szakmai összefoglaló mondatainak forrása (diktálás / tétel / csomag szerint bejelölt anyag) – fejlesztői részletek */
+  const proSources = computed(() => {
+    const x = s.value, t = x?.pro?.text; if (!x || !t) return []
+    const tw = doneItems.value.flatMap(i => (db.value.types.find(v => v.id === i.typeId)?.kw || []).map(k => norm(k).replace(/\*$/, '')))
+    const pkg = rows.value.filter(r => r.checked && r.qty > 0 && r.st === 'pkg').flatMap(r => { const it = db.value.items.find(i => i.id === r.id); return [...(it?.kw || []).map(k => norm(k).replace(/\*$/, '')), ...(it ? [norm(it.name).split(/[^a-z0-9]+/)[0] || ''] : [])] })
+    return proSentenceSources(t, { dictated: proSrc.value.dictated, itemWords: tw, pkgWords: pkg, teeth: proSrc.value.teeth })
+  })
   /** az orvos szerkeszti a szakmai összefoglalót (mentés előtt); az átírt mondat orvosi szövegnek számít */
   function setProText(t: string) {
     const x = s.value; if (!x) return
@@ -1260,6 +1346,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const a = s.value?.sumAi
     return {
       aiAllapot: a?.state || 'nem futott', hiba: a?.error || null,
+      // v2.18 (B-090): a szakmai összefoglaló mondatonkénti forrása (diktálás / tétel / csomag) – csak a teszt ágon, a fejlesztői részletekben
+      szakmaiForras: proSources.value.map(x => `„${x.text}” ← ${x.src.join(', ')}`),
+      szakmaiKivett: s.value?.pro?.removed || [],
+      szakmaiKeslelt: `${proDelay.value} ms`,
       // v2.11c 13. pont: a több diktálásból felismert pontosítások (a későbbi érvényes)
       pontositasok: corrs.value.map(c => (c.kind === 'tooth' ? `fog ${c.from} → ${c.to}` : `${c.item} → ${c.to}`) + ` („${c.src}”)`),
       utkozesek: conflicts.value.map(h => `${h.drug} (${h.group}) ↔ ${h.warning} [${h.sens}; ${h.via}]`),
@@ -1682,14 +1772,16 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const summary: TreatmentRecord['summary'] = sl.length ? { text: summaryText(sl), aiLines: sl.filter(l => l.id.startsWith('dev:') || l.id.startsWith('free:')).length, layDev: !!x.sumLayDev } : undefined
       // v2.13 9. pont: a Mentés egyben jóváhagyás – a szakmai összefoglaló (AI-szöveg vagy az orvos által átírt) a kartonba; AI nélkül a tételes összefoglaló marad
       const by = docName(x.doctorId)
-      const proT = x.pro?.text?.trim()
+      // v2.18 (B-090): elavult szöveg nem menthető – csak a mentéskori adatokhoz készült (vagy az orvos által átírt) szöveg kerül a kartonba
+      const proFresh = x.pro?.state === 'done' && (x.pro.sig === proSig.value || !!x.pro.edited) && (x.pro.isig === undefined || x.pro.isig === proItemSig.value || !!x.pro.edited)
+      const proT = proFresh ? x.pro?.text?.trim() : undefined
       if (summary && proT) summary.pro = { text: proT, ai: x.pro?.ai || null, edited: !!x.pro?.ai && proT !== x.pro.ai.trim(), ...(x.pro?.model ? { model: x.pro.model } : {}), ...(proCheck.value && !proCheck.value.ok ? { flags: proCheck.value.flags } : {}) }
       // v2.13 2. pont: jóváhagyási napló – ki, mikor; az AI-mondatok eredetije és végleges alakja (átírva / törölve)
       if (summary) {
         const aiOf = (id: string) => (id.startsWith('dev:') ? x.sumAi?.lines[id] : freeLines.value.find(l => l.id === id && l.mark === 'ai') ? x.sumAi?.free?.[id]?.text : undefined)
         const lineIds = [...new Set([...Object.keys(x.sumAi?.lines || {}), ...Object.keys(x.sumAi?.free || {})])]
         const items = [
-          ...(x.pro?.ai ? [{ id: 'pro', kind: 'pro' as const, ai: x.pro.ai, final: proT || null }] : []),
+          ...(proFresh && x.pro?.ai ? [{ id: 'pro', kind: 'pro' as const, ai: x.pro.ai, final: proT || null }] : []),
           ...lineIds.map(id => ({ id, kind: 'line' as const, ai: aiOf(id), final: (x.sumDel || []).includes(id) ? null : sl.find(l => l.id === id)?.text ?? null })),
         ]
         const log = approvalLog(by, items)
@@ -1877,7 +1969,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     items, doneItems, itemTotal, planAsks, answerPlanAsk, setItemState, removeItem, addItem, undoRemove, lastRemoved, routeTail, answerPerioAsk, lastRoute, statusSketch, dropRest, dictRest, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
     ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, answerLoose, sugSlot, isNextStep,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
-    planKinds, recordedKinds, visitNow, visitDiff, setVisitKinds, setView, autoConfirmVisit, pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, proSrc, proCheck, proNeedsAi, runProSum, setProText, resetProText, setInfoEdit, reqMissing, reqLine, dismissReq, fillReq, shadeAsks, answerShadeAsk, itemShade, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,
+    planKinds, recordedKinds, visitNow, visitDiff, setVisitKinds, setView, autoConfirmVisit, pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, proSrc, proCheck, proNeedsAi, runProSum, proPending, flushPro, proDelay, setProDelay, proTimerOn, proSources, setProText, resetProText, setInfoEdit, reqMissing, reqLine, dismissReq, fillReq, shadeAsks, answerShadeAsk, itemShade, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,
     rows, toReview, rowsReview, flags, pendingFlags, resolveFlag, swapTooth, pipe, toothQs, pendingToothQs, answerTooth, promptText, runAi, setChecked, setQty, resetQty, addMaterial, fee, lotPreview, cost, consents,
     attachments, upload, cancel, hasUnsaved, approve, precheck, closing, finishDictation, confirmRow, saveDraft, restored, draftOf, dropDraft,
     setMode, setStatusText, statusDraft, setToothStatus, statusConflicts, approveStatus, discardStatus, isDoneAppt,

@@ -131,3 +131,184 @@ describe('B-089: időpont nélkül a kimondott „Státuszfelvétel” Státuszf
     expect(L.t.items.some(i => i.typeId === 'kontroll')).toBe(false)
   })
 })
+
+describe('B-090: az AI-összefoglaló automatikus újragenerálása a tételek / anyagok módosítása után', () => {
+  const TXT = '36-os fog, meziális okkluzális kompozit tömés. A2-es fogszín.'
+  const BASE = 'A 36-os fogon meziális-okkluzális (MO) kompozit tömés készült, A2 fogszínnel.'
+  const ANESTH = ' A beavatkozás helyi érzéstelenítésben történt.'
+  const FAKE = ' A beteg a 36-os fog rágófelszínén jelentkező panasz miatt érkezett.'
+  /** a Worker utánzata: a tényekből (bejelölt anyagok) ír – érzéstelenítést csak az érzéstelenítő anyag bejelölésekor; kérésre kitalált „panasz” mondattal */
+  function mockWorker(o: { fabricate?: boolean; hang?: boolean } = {}) {
+    const calls: { url: string; body: string }[] = []
+    vi.stubGlobal('navigator', { onLine: true })
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { body?: string }) => {
+      calls.push({ url, body: String(init?.body || '') })
+      if (url === '/api/osszefoglalo/szakmai') {
+        if (o.hang) return new Promise<Response>(() => { /* soha nem válaszol */ })
+        const b = JSON.parse(String(init?.body || '{}')) as { facts: string[] }
+        const an = /Artikain/.test(b.facts.join(' '))
+        return new Response(JSON.stringify({ ok: true, model: '@cf/test', text: (o.fabricate ? FAKE.trim() + ' ' : '') + BASE + (an ? ANESTH : '') }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ ok: false, error: 'nincs' }), { status: 502 })
+    }))
+    return { calls, pro: () => calls.filter(c => c.url === '/api/osszefoglalo/szakmai').length }
+  }
+  async function setup(name: string, o: { fabricate?: boolean; hang?: boolean } = {}) {
+    const L = await load(name)
+    const m = mockWorker(o)
+    L.t.setProDelay(3000)
+    start(L, ['tomes'])
+    dictate(L, TXT)
+    return { ...L, m }
+  }
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+  it('(1) tervezett tömés, érzéstelenítés nem diktálva, csomag szerint bejelölve → az AI írhat érzéstelenítést (nincs eltérés-jelzés)', async () => {
+    const L = await setup('Nagy Péter')
+    expect(L.t.rows.find(r => r.id === 'amp')).toMatchObject({ checked: true, st: 'pkg' })
+    await L.t.runProSum()
+    expect(L.t.s!.pro!.text).toContain('helyi érzéstelenítésben')
+    expect(L.t.proCheck!.sentences!.filter(x => x.issues.some(i => i.startsWith('érzéstelenítés')))).toEqual([])
+  })
+  it('(2) Artikain kipipálása → automatikus újragenerálás 3 mp után; a régi szöveg közben nem látszik; az új szövegben és a mentett kartonban nincs érzéstelenítés', async () => {
+    const L = await setup('Kovács Mária')
+    await L.t.runProSum()
+    const old = L.t.s!.pro!.text!
+    expect(old).toContain('érzéstelenítés')
+    vi.useFakeTimers()
+    L.t.setChecked('amp', false); L.t.setChecked('tu', false)
+    await vi.advanceTimersByTimeAsync(0)
+    // a régi szöveg nem látszik, nincs „elavult” jelölés – csak „frissül…”
+    expect(L.t.s!.pro).toMatchObject({ state: 'wait', text: null, ai: null })
+    expect(L.t.proPending).toBe(true)
+    expect(L.m.pro()).toBe(1)
+    await vi.advanceTimersByTimeAsync(2900)
+    expect(L.m.pro()).toBe(1)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(L.m.pro()).toBe(2)
+    expect(L.t.s!.pro!.state).toBe('done')
+    expect(L.t.s!.pro!.text).toBe(BASE)
+    expect(L.t.s!.pro!.text).not.toMatch(/érzéstelenít/)
+    expect(L.t.proCheck!.ok).toBe(true)
+    vi.useRealTimers()
+    const rec = save(L)
+    expect(rec.summary!.pro!.text).toBe(BASE)
+    expect(rec.summary!.approval!.items.find(i => i.id === 'pro')!.ai).toBe(BASE)
+    expect(JSON.stringify(rec.summary)).not.toMatch(/érzéstelenítésben/)
+  })
+  it('(3) az újragenerált szövegből a kitalált „panasz / jelentkezés oka” mondat automatikusan kikerül (ha nem hangzott el)', async () => {
+    const L = await setup('Horváth Júlia', { fabricate: true })
+    await L.t.runProSum()
+    const p = L.t.s!.pro!
+    expect(p.text).not.toMatch(/panasz|érkezett|jelentkez/)
+    expect(p.removed).toEqual([FAKE.trim()])
+    expect(p.text).toContain(BASE)
+    // a kezelést is leíró mondat nem vehető ki egészében – mondatszinten jelez
+    const { checkProSummary } = await import('../app/utils/v213c')
+    const c = checkProSummary('A beteg panasz miatt jelentkezett, a 36-os fogon kompozit tömés készült.', L.t.proSrc)
+    expect(c.sentences![0]!.issues.join(' ')).toMatch(/panasz/)
+    expect(c.sentences![0]!.drop).toBeFalsy()
+  })
+  it('(4) több gyors pipálás → egyetlen AI-hívás (AI-hívásnapló)', async () => {
+    const { readAiLog } = await import('../app/utils/v213c')
+    const L = await setup('Varga Bence')
+    await L.t.runProSum()
+    const log0 = readAiLog().filter(e => e.fn === 'szakmai-osszefoglalo').length
+    vi.useFakeTimers()
+    for (const [id, on] of [['amp', false], ['tu', false], ['polir', false], ['polir', true], ['tamp', false]] as const) {
+      L.t.setChecked(id, on)
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(L.m.pro()).toBe(1)
+    await vi.advanceTimersByTimeAsync(3100)
+    expect(L.m.pro()).toBe(2)
+    expect(readAiLog().filter(e => e.fn === 'szakmai-osszefoglalo').length).toBe(log0 + 1)
+    expect(L.t.s!.pro!.text).toBe(BASE)
+  })
+  it('(5) pipálás után azonnali Mentés → várakozás (a generálás azonnal indul), majd a friss szöveg a Lezárásban és a kartonban', async () => {
+    const L = await setup('Szabó Eszter')
+    await L.t.runProSum()
+    vi.useFakeTimers()
+    L.t.setChecked('amp', false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(L.t.proPending).toBe(true)
+    const f = L.t.flushPro()
+    // azonnal indul (nem várja ki a 3 mp-et), a régi szöveg nem menthető
+    expect(L.m.pro()).toBe(2)
+    expect(L.t.s!.pro!.text).toBeNull()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await f).toBe('done')
+    vi.useRealTimers()
+    expect(L.t.s!.pro!.text).toBe(BASE)
+    // nem indul második hívás (a késleltetés törölve)
+    await new Promise(r => setTimeout(r, 10))
+    expect(L.m.pro()).toBe(2)
+    const rec = save(L)
+    expect(rec.summary!.pro!.text).toBe(BASE)
+  })
+  it('hibaág: ha az újragenerálás nem készül el (20 mp), a régi szöveg nem mentődik; a tényrész igen, az AI-bekezdés üres', async () => {
+    const L = await setup('Nagy Péter')
+    await L.t.runProSum()
+    expect(L.t.s!.pro!.text).toContain('érzéstelenítés')
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => { /* nem válaszol */ })))
+    vi.useFakeTimers()
+    L.t.setChecked('amp', false)
+    await vi.advanceTimersByTimeAsync(0)
+    const f = L.t.flushPro()
+    await vi.advanceTimersByTimeAsync(20100)
+    expect(await f).toBe('err')
+    vi.useRealTimers()
+    expect(L.t.s!.pro).toMatchObject({ state: 'err', text: null })
+    const rec = save(L)
+    expect(rec.summary!.text).toContain('Elvégzett kezelés')
+    expect(rec.summary!.pro).toBeUndefined()
+    expect(rec.summary!.approval?.items.some(i => i.id === 'pro')).toBeFalsy()
+  })
+  it('elavult szöveg nem menthető: ha a mentéskori adatok eltérnek, a kartonba nem kerül AI-szöveg', async () => {
+    const L = await setup('Kovács Mária')
+    await L.t.runProSum()
+    L.t.setChecked('amp', false)
+    // a watcher még nem futott le (szinkron mentés) – az elavult szöveg akkor sem kerül a kartonba
+    const rec = save(L)
+    expect(rec.summary!.pro).toBeUndefined()
+  })
+  it('mondatszintű eltérés-jelzés: a hibás mondat és az ok („érzéstelenítés – a tételekben nincs”), nem csak számok', async () => {
+    const { checkProSummary } = await import('../app/utils/v213c')
+    const src0 = { dictated: '36-os fog, meziális okkluzális kompozit tömés.', facts: ['Elvégzett kezelés: 36-es fog – Esztétikus (kompozit) tömés (MO).', 'Hiányzik: érzéstelenítés (36)'], teeth: [36] }
+    const c = checkProSummary('A 36-os fogon kompozit tömés készült. Helyi érzéstelenítést adtunk 4%-os Artikainnal.', src0)
+    expect(c.ok).toBe(false)
+    expect(c.sentences).toEqual([{ text: 'Helyi érzéstelenítést adtunk 4%-os Artikainnal.', issues: ['a forrásban nem szereplő szám: 4', 'érzéstelenítés – a tételekben / a bejelölt anyagokban nincs'] }])
+    expect(c.flags.join(' ')).toMatch(/„Helyi érzéstelenítést adtunk 4%-os Artikainnal\.” – érzéstelenítés/)
+    // bejelölt Artikainnal (anyag) rendben
+    expect(checkProSummary('A 36-os fogon kompozit tömés készült, helyi érzéstelenítésben.', { ...src0, facts: [src0.facts[0]!, 'Elvégzett kezelés: Felhasznált anyag: Artikain 1 ampulla.'] }).ok).toBe(true)
+  })
+  it('Worker-utasítás: elvégzettként csak a bejelölt tétel / anyag és a diktálás; a „Hiányzik:” nem rögzített adat; nem kezd panasszal', async () => {
+    const { PRO_SYSTEM, PRO_DONE_ONLY } = await import('../worker/index')
+    expect(PRO_SYSTEM).toContain(PRO_DONE_ONLY)
+    expect(PRO_DONE_ONLY).toMatch(/Hiányzik:/)
+    expect(PRO_DONE_ONLY).toMatch(/érzéstelenítést/)
+    expect(PRO_DONE_ONLY).toMatch(/első mondata az elvégzett kezelés/)
+  })
+  it('felület: „Összefoglaló frissítése… kérem, várjon” forgó jelzéssel; a Mentés várakozó ablaka; Lezárás hibaág; a késleltetés és a forrásjelölés csak a fejlesztői részletekben', async () => {
+    const pe = src('../app/components/sum/ProSummaryEdit.vue')
+    expect(pe).toContain('Összefoglaló frissítése… kérem, várjon')
+    expect(pe).toContain('data-test="szakmai-hibas-mondat"')
+    expect(src('../app/components/modals/ProWaitModal.vue')).toContain('Az összefoglaló generálása folyamatban, kérem, várjon…')
+    const kz = src('../app/pages/kezeles.vue')
+    expect(kz).toMatch(/ui\.open\(ProWaitModal[\s\S]*?await tx\.flushPro\(\)/)
+    expect(kz).toMatch(/v-if="SumDiag && ui\.devView"[\s\S]*?data-test="szakmai-keslelt"/)
+    const cm = src('../app/components/modals/ClosingModal.vue')
+    expect(cm).toContain('data-test="zaro-ai-hiany"')
+    expect(cm).toMatch(/proRunning = computed\(\(\) => tx\.s\?\.pro\?\.state === 'run' \|\| tx\.s\?\.pro\?\.state === 'wait'/)
+    const L = await load('Nagy Péter')
+    mockWorker()
+    start(L, ['tomes']); dictate(L, TXT)
+    await L.t.runProSum()
+    expect(L.t.sumDiag.szakmaiForras.length).toBeGreaterThan(0)
+    expect(L.t.sumDiag.szakmaiForras.join(' ')).toMatch(/← .*tétel/)
+    expect(L.t.sumDiag.szakmaiForras.join(' ')).toMatch(/csomag/)
+    const { parseDelay, PRO_DELAY_DEFAULT } = await import('../app/utils/v218')
+    expect(PRO_DELAY_DEFAULT).toBe(3000)
+    expect([parseDelay(null), parseDelay('1500'), parseDelay('x')]).toEqual([3000, 1500, 3000])
+  })
+})
