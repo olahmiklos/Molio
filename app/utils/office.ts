@@ -5,6 +5,7 @@ import type { DB, Patient, TreatmentRecord } from './types'
 import { doctorName, typeById } from './logic'
 import { isPrimary, quadrant } from './teeth'
 import { laySurfaces } from './v210'
+import { toSecondPerson } from './v214'
 import { withAiFooter } from './v213c'
 
 /* ---------- közérthető fogmegnevezés ---------- */
@@ -120,9 +121,9 @@ export function patientInfoDraft(db: DB, rec: Pick<TreatmentRecord, 'patientId' 
     if (l) { lines.push(`• ${l.name}${teeth && id !== 'fogko' && id !== 'kontroll' ? ' – ' + teeth : ''}${where ? ' (' + where + ')' : ''}: ${l.what}`); l.care.forEach(c => { if (!care.includes(c) && (anesth || !ANESTH_CARE_RE.test(c))) care.push(c) }) }
     else if (t) lines.push(`• ${t.name}${teeth ? ' – ' + teeth : ''}.`)
   })
-  ;(extra.advice || []).forEach(c => { if (c.trim() && !care.includes(c.trim())) care.push(c.trim()) })
+  ;(extra.advice || []).forEach(a => { const c = toSecondPerson(a.trim()); if (c && !care.includes(c)) care.push(c) })
   if (care.length) { lines.push('', 'Otthoni teendők:'); care.forEach(c => lines.push('• ' + c)) }
-  if (extra.notes?.length) lines.push('', `Megjegyzés a kezelésről: ${extra.notes.join(' ')}`)
+  if (extra.notes?.length) lines.push('', `Megjegyzés a kezelésről: ${toSecondPerson(extra.notes.join(' '))}`)
   // v2.13 10. pont C: a laikus kezelési összefoglaló e-mailje időpontról nem tartalmaz információt (a következő időpontról az emlékeztető szól)
   lines.push('', `Ha kérdése van, hívjon minket: ${db.settings.phone}.`, '', 'Üdvözlettel:', doctorName(db, rec.doctorId), db.settings.clinic)
   // v2.13 2. pont: a betegnek szóló laikus összefoglaló alján a jelölés

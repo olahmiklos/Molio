@@ -189,6 +189,6 @@ onMounted(() => {
         </div>
       </div>
     </div>
-    <div v-if="ui.toastMsg" class="toast">{{ ui.toastMsg }}<button v-if="ui.toastAction" class="btn sm" style="margin-left:12px" @click="const act = ui.toastAction; ui.toastMsg = ''; ui.toastAction = null; act.fn()">{{ ui.toastAction.label }}</button></div>
+    <div v-if="ui.toastMsg" class="toast">{{ ui.toastMsg }}<button v-if="ui.toastAction" class="btn sm" style="margin-left:12px" @click="ui.runToastAction()" data-test="toast-gomb">{{ ui.toastAction.label }}</button></div>
   </div>
 </template>

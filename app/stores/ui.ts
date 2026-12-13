@@ -41,5 +41,12 @@ export const useUiStore = defineStore('ui', () => {
   function setUpdate(fn: () => void) { updateFn = fn; updateAvailable.value = true }
   function applyUpdate() { updateAvailable.value = false; updateFn?.() }
 
-  return { toastMsg, toastAction, modals, confirmState, online, updateAvailable, mainPreview, devView, toast, open, close, closeAll, confirm, answer, setUpdate, applyUpdate }
+  /** B-069: a toast gombja – előbb eltűnik az értesítés, majd lefut a művelet (a sablonban nem lehet helyi változó: a Vue `_ctx.`-ot írna elé) */
+  function runToastAction() {
+    const act = toastAction.value
+    toastMsg.value = ''; toastAction.value = null
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null }
+    act?.fn()
+  }
+  return { toastMsg, toastAction, runToastAction, modals, confirmState, online, updateAvailable, mainPreview, devView, toast, open, close, closeAll, confirm, answer, setUpdate, applyUpdate }
 })

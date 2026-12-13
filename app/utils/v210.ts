@@ -5,6 +5,7 @@
 // – laikus szakszó-ellenőrzés (csere laikus megfelelőre, különben átnézésre jelölés);
 // – token-mérés (a Workers AI usage-e, különben becslés karakterszámból).
 import { norm } from './dates'
+import { toSecondPerson } from './v214'
 
 /* ---------- 2. alpont: a tartalmi szűrő új kulcsszavai (ékezet nélküli, kisbetűs alakban) ---------- */
 /** gyakori gyógyszer- és hatóanyagnevek, gyógyszerformák (a fogorvosi gyakorlatban) */
@@ -137,6 +138,8 @@ export function layCheck(text: string): LayCheck {
   let t = text
   const replaced: [string, string][] = []
   for (const [re, to] of LAY_TERMS) t = t.replace(re, (m: string) => { replaced.push([m, to]); return to })
+  // v2.14 5. pont (B-073): a páciensnek szóló szöveg a pácienst szólítja meg, nem „a beteg”-ről beszél
+  t = toSecondPerson(t)
   const flagged = [...new Set([...t.matchAll(LAY_FLAG)].map(m => m[0]))]
   return { text: t, replaced, flagged }
 }
