@@ -1,27 +1,85 @@
 {
-  "examples": 150,
-  "checks": 356,
-  "total": 99.4,
+  "examples": 177,
+  "checks": 439,
+  "total": 100,
   "byCat": {
-    "fogszám": 99.1,
+    "fogszám": 100,
     "felszín": 100,
-    "művelet": 99.1,
+    "művelet": 100,
     "anyag": 100,
-    "mennyiség": 100
+    "mennyiség": 100,
+    "állapot": 100
   },
-  "at": "2026-12-14T13:29:36.096Z",
-  "mode": "teljes lánc (v2.3)",
-  "prev": {
-    "total": 78.1,
-    "byCat": {
-      "fogszám": 59.8,
-      "felszín": 42.4,
-      "művelet": 98.2,
-      "anyag": 92,
-      "mennyiség": 84
+  "groups": {
+    "alap": {
+      "total": 100,
+      "checks": 356,
+      "byCat": {
+        "fogszám": 100,
+        "felszín": 100,
+        "művelet": 100,
+        "anyag": 100,
+        "mennyiség": 100
+      }
     },
-    "examples": 150,
-    "mode": "v2.2 (teszt ág, 73ac8ca)"
+    "életszerű": {
+      "total": 100,
+      "checks": 83,
+      "byCat": {
+        "fogszám": 100,
+        "felszín": 100,
+        "művelet": 100,
+        "anyag": 100,
+        "mennyiség": 100,
+        "állapot": 100
+      }
+    }
+  },
+  "wrong": 0,
+  "wrongByGroup": {
+    "alap": 0,
+    "életszerű": 0
+  },
+  "at": "2026-12-14T17:51:20.179Z",
+  "mode": "teljes lánc (v2.3) + életszerű csoport (v2.19b)",
+  "prev": {
+    "total": 100,
+    "byCat": {
+      "fogszám": 100,
+      "felszín": 100,
+      "művelet": 100,
+      "anyag": 100,
+      "mennyiség": 100,
+      "állapot": 100
+    },
+    "examples": 177,
+    "mode": "teljes lánc (v2.3) + életszerű csoport (v2.19b)",
+    "wrong": 0,
+    "groups": {
+      "alap": {
+        "total": 100,
+        "checks": 356,
+        "byCat": {
+          "fogszám": 100,
+          "felszín": 100,
+          "művelet": 100,
+          "anyag": 100,
+          "mennyiség": 100
+        }
+      },
+      "életszerű": {
+        "total": 100,
+        "checks": 83,
+        "byCat": {
+          "fogszám": 100,
+          "felszín": 100,
+          "művelet": 100,
+          "anyag": 100,
+          "mennyiség": 100,
+          "állapot": 100
+        }
+      }
+    }
   },
   "worse": []
 }

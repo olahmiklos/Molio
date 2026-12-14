@@ -151,7 +151,8 @@ describe('11. pont 6.: diktálási kulcsszavak, ütközések', () => {
     expect(DICT_ONLY_SEARCH.SS05).toEqual(['nyolcas*', 'retinalt*'])
     expect(ids('Kihúztam a nyolcast.')).toEqual(['huzas'])
     expect(ids('Negyvennyolc retinált.')).toEqual([])
-    expect(ids('Huszonhat trepanáltam.')).toEqual(['gyoker'])
+    // v2.19b (gyűjtő v2.19 7. pont 2.): a trepanálás a díjlista külön tétele – „Gyökérkezelés, első ülés (trepanálás, feltárás)” (GY01); korábban gyökérkezelés
+    expect(ids('Huszonhat trepanáltam.')).toEqual(['gy01'])
     expect(ids('Tályog látszik a röntgenen.')).toEqual(['rtg'])
     expect(ids('Foghúzás közben letört a gyökércsúcs.')).toEqual(['huzas'])
     expect(ids('Koronához csiszoltam, lenyomat.')).toContain('korona')
@@ -160,7 +161,7 @@ describe('11. pont 6.: diktálási kulcsszavak, ütközések', () => {
     expect(ids('Fém kerámia híd.')).toContain('hid')
   })
   it('az új kulcsszavak az alapszótárba „fogorvosi ellenőrzés: nincs” jelöléssel, átírás nélkül', () => {
-    const rows = BASE_ROWS.filter(r => r.id >= 'SZ-133')
+    const rows = BASE_ROWS.filter(r => r.id >= 'SZ-133' && r.id <= 'SZ-229') // v2.19b: SZ-230–236 a 7. pont sorai
     expect(rows).toHaveLength(97)
     expect(rows.every(r => r.cat === 'Művelet' && r.note.includes('fogorvosi ellenőrzés: nincs'))).toBe(true)
     expect(rows.find(r => r.code === 'KO06')).toMatchObject({ official: 'Korona eltávolítása' })
@@ -272,8 +273,8 @@ describe('1. pont (B-091): új kiadás után az új verzió fut', () => {
 })
 
 describe('verziójelzés', () => {
-  it('Demó v2.19a – a v2.19 módosítási gyűjtő alapján; a Névjegyben új sor, a korábbiak megmaradnak', () => {
-    expect(VERSION_LINE).toBe('Demó v2.19a – a v2.19 módosítási gyűjtő alapján készült')
+  it('Demó v2.19b – a v2.19 módosítási gyűjtő alapján; a Névjegyben új sor, a korábbiak megmaradnak', () => {
+    expect(VERSION_LINE).toBe('Demó v2.19b – a v2.19 módosítási gyűjtő alapján készült')
     const nv = src('../app/pages/nevjegy.vue')
     expect(nv).toContain('<b>Új a v2.19a részkiadásban (v2.19 módosítási gyűjtő):</b>')
     expect(nv.indexOf('Új a v2.19a')).toBeGreaterThan(nv.indexOf('Új a v2.18'))

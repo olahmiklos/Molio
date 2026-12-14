@@ -2,12 +2,13 @@
 // A referencia-implementáció a 07_Demo/index.html; ez a modul annak szabályait követi,
 // kiegészítve a v1.9 specifikáció szerinti tejfog-, szóbeli fogjelölés- és fogfelszín-felismeréssel.
 import { norm } from './dates'
-import { applySynonyms } from './codesets'
+import { activeSynonyms, applySynonyms } from './codesets'
 import type { Dentition, Item, StatusDef, Surface, SurfaceMap, TreatmentType } from './types'
 import { allTeeth, dentitionOf, isPrimary, toothRange, validTooth } from './teeth'
 import { decodeDecimal } from './dict/numbers'
 import { wordNumber } from './v210'
 import { dropVariantBase, resolveForTooth } from './v219'
+import { NEG_STOP, NEG_TOK, OLD_FILL_MARK, PERFECT_TOK, rewriteAllWisdom, rewritePerfect, rewriteRemoval, rewriteRootSteps, rootStepsOf } from './v219b'
 
 export const NUMW: Record<string, number> = {
   egy: 1, egyet: 1, ket: 2, ketto: 2, kettot: 2, harom: 3, harmat: 3, negy: 4, negyet: 4, ot: 5, otot: 5, hat: 6, hatot: 6, het: 7, hetet: 7,
@@ -16,15 +17,121 @@ export const NUMW: Record<string, number> = {
 
 /** a mondat- és tagmondathatár „|” lesz; ezen túl a program nem keres számot */
 export function tokenize(text: string): string[] {
-  return applySynonyms(text)
+  return tokenizeX(text).toks.slice()
+}
+/** v2.19b: a tokenizálás részletei – mondathatárok (a „|” közül melyik mondatvég), a tagadott (maszkolt) tokenek, a maszkolás előtti tokenek */
+export interface TokInfo { toks: string[]; raw: string[]; sentEnd: Set<number>; neg: Set<number> }
+const TOK_CACHE = new Map<string, TokInfo>()
+const SYN_ID = new WeakMap<object, number>()
+let SYN_ID_N = 0
+/** töltelékszavak, amelyek tokenként kimaradnak (v2.19b 6. pont 3.: „ugye”, „izé”) */
+const DROP_TOK = new Set(['ugye', 'ize', 'izet', 'oo', 'ooo'])
+export function tokenizeX(text: string): TokInfo {
+  // a gyorsítótár kulcsa a hatályos szinonimatáblát is azonosítja (a kódtáblák szerkesztése után nem marad régi tokenizálás)
+  const syn = activeSynonyms()
+  let sid = SYN_ID.get(syn); if (sid === undefined) { sid = SYN_ID_N++; SYN_ID.set(syn, sid) }
+  const ck = `${sid}:${syn.length}:${syn.map(x => x.from + '>' + x.to).join('|').length}\u0000${String(text || '')}`
+  const key = String(text || '')
+  const hit = TOK_CACHE.get(ck); if (hit) return hit
+  // v2.19b (gyűjtő v2.19 4., 7., 8., 9. pont): szöveg-oldali átírások a szinonimák előtt – az eltávolítás tárgya, a gyökérkezelés lépései,
+  // a befejezett / igekötős alak, „mind a négy bölcsességfog”
+  const pre = rewriteAllWisdom(rewritePerfect(rewriteRootSteps(rewriteRemoval(norm(key)))))
+  const sentEnd = new Set<number>()
+  const raw0 = applySynonyms(pre)
     // v2.11 2. pont (e): fogtartomány kötőjellel / nagykötőjellel („14–16 híd”) → „14 tol 16 ig”
     .replace(/(?<![\d,.])(\d{2})\s*[-–—]\s*(\d{2})(?![\d])(?!\s*[-–]?\s*(?:os|es|as|ig|tol|tal)\b)/g, (m, a: string, b: string) => (validTooth(+a) && validTooth(+b) ? `${a} tol ${b} ig` : m))
-    .replace(/[.!?;,:\n]+/g, ' | ')
+    // v2.19b: a mondatvég („.”, „!”, „?”, „;”) külön jelölve (a felsorolás csak a mondaton belül, vesszővel köt össze)
+    .replace(/[.!?;,:\n]+/g, (m: string) => (/[.!?;\n]/.test(m) ? ' || ' : ' | '))
     .replace(/(\d)([a-z])/g, '$1 $2')
     .replace(/([a-z])(\d)/g, '$1 $2')
     .split(/[^a-z0-9|]+/)
-    .filter(Boolean)
+    .filter(t => !!t && !DROP_TOK.has(t))
+  const raw: string[] = []
+  // az egymást követő elválasztók (pl. a kiszűrt töltelékszó helyén: „46-oson, , MOD”) egy határrá olvadnak
+  raw0.forEach(t => {
+    const sep = t === '|' || t === '||'
+    if (sep && raw[raw.length - 1] === '|') { if (t === '||') sentEnd.add(raw.length - 1); return }
+    if (t === '||') { sentEnd.add(raw.length); raw.push('|') } else raw.push(t)
+  })
+  const neg = negationMask(raw)
+  let toks = raw.map((t, i) => (neg.has(i) ? NEG_TOK : t))
+  // v2.19b 6. pont: távirati diktálás – fogszám + felszín + tömőanyag „tömés” szó nélkül is tömés
+  const ins = telegraphic(toks, sentEnd)
+  if (ins.length) {
+    const out: string[] = [], rout: string[] = [], se = new Set<number>(), ng = new Set<number>()
+    toks.forEach((t, i) => { if (sentEnd.has(i)) se.add(out.length); if (neg.has(i)) ng.add(out.length); out.push(t); rout.push(raw[i]!); const a = ins.find(x => x.after === i); if (a) { out.push(a.tok); rout.push(a.tok) } })
+    toks = out
+    const info: TokInfo = { toks, raw: rout, sentEnd: se, neg: ng }
+    cacheTok(ck, info); return info
+  }
+  const info: TokInfo = { toks, raw, sentEnd, neg }
+  cacheTok(ck, info)
+  return info
 }
+const cacheTok = (k: string, v: TokInfo) => { if (TOK_CACHE.size > 800) TOK_CACHE.clear(); TOK_CACHE.set(k, v) }
+
+/* ---------- v2.19b (gyűjtő v2.19 3. pont, B-092): tagadás – a tagadott mondatrész műveletei / anyagai / állapotai maszkolva ---------- */
+const NUMW_TOK = (t: string | undefined) => !!t && (/^\d+$/.test(t) || t.startsWith('qx') || NUMW[t] !== undefined)
+/** a tagadó kifejezés hatóköre a saját mondatrészére: „nem” + ige, „nem kellett”, „mégsem”, „elmaradt”, „nem történt”, „… nélkül”;
+ * a javító „nem” („Nem, a 37-es.”, „Három, nem, négy tampon.”, „nem 3, hanem 5”) nem tagadás. A fogszám nem maszkolódik. */
+function negationMask(toks: string[]): Set<number> {
+  const out = new Set<number>()
+  if (!toks.some(t => t === 'nem' || t === 'megsem' || t.startsWith('elmarad') || t.startsWith('nelkul'))) return out
+  const teeth = new Set<number>(); findTeeth(toks).forEach(m => { for (let k = m.start; k <= m.end; k++) teeth.add(k) })
+  // szakaszok: a „|” és a hatókört lezáró szavak („csak”, „hanem”, „de” …) között
+  const segs: [number, number][] = []
+  let a = 0
+  for (let i = 0; i <= toks.length; i++) {
+    if (i === toks.length || toks[i] === '|' || NEG_STOP.has(toks[i]!)) { if (i > a) segs.push([a, i - 1]); a = toks[i] === '|' ? i + 1 : i }
+  }
+  const mask = (from: number, to: number, keep: number) => { for (let k = from; k <= to; k++) if (k !== keep && !teeth.has(k) && toks[k] !== '|') out.add(k) }
+  for (const [s, e] of segs) {
+    for (let k = s; k <= e; k++) {
+      const t = toks[k]!
+      if (t === 'nem' || t === 'megsem') {
+        const nx = toks[k + 1]
+        if (k + 1 > e || !nx || nx === '|' || NUMW_TOK(nx) || teeth.has(k + 1) || nx === 'csak' || nx === 'is') continue
+        if ((nx === 'a' || nx === 'az') && (teeth.has(k + 2) || NUMW_TOK(toks[k + 2]))) continue
+        mask(s, e, k); break
+      }
+      if (t.startsWith('elmarad')) { mask(s, e, k); break }
+      if (t.startsWith('nelkul')) { let b = k - 1; while (b >= s && b >= k - 2 && !teeth.has(b)) { out.add(b); b-- } }
+    }
+  }
+  return out
+}
+
+/* ---------- v2.19b (gyűjtő v2.19 6. pont): távirati diktálás ---------- */
+const FILL_MAT = /^(kompozit|uvegionomer|glasionomer|glasszionomer|ionomer|amalgam|kompomer)/
+/** a mondatban álló, kezelést jelentő szó (ekkor nem kell a „tömés” beillesztése) */
+const OP_WORD = /^(tom|ideiglenes|gyoker|koron|huz|kihuz|extrak|csap|hid|inlay|onlay|betet|felepit|barazdazar|lezar|zar|polir|fogko|depural|rontgen|rtg|lenyomat|cementez|varr|implant|kontroll|konzult|preparal|csiszol|trepan|csatorn|feher|kuret|regi)/
+const SURF_TOK = /^(mezi|mesi|diszt|dist|okklu|occlu|inciz|incis|veszt|vest|bukk|bucc|labial|lingv|lingu|palat)/
+/** „Fog harminchat, MO, kompozit.” → a tömőanyag után „tomes”; „Fog harminchat, MO.” (anyag és „tömés” szó nélkül) → „tomesq” (⚠ megerősítéssel) */
+function telegraphic(toks: string[], sentEnd: Set<number>): { after: number; tok: string }[] {
+  const out: { after: number; tok: string }[] = []
+  if (!toks.some(t => FILL_MAT.test(t) || /^[modvbli]{2,5}$/.test(t) || SURF_TOK.test(t))) return out
+  const ms = findTeeth(toks)
+  let a = 0
+  for (let i = 0; i <= toks.length; i++) {
+    if (i < toks.length && !sentEnd.has(i)) continue
+    const b = i - 1
+    const inS = ms.filter(m => m.start >= a && m.start <= b)
+    const idx = new Set<number>(); inS.forEach(m => { for (let k = m.start; k <= m.end; k++) idx.add(k) })
+    const words = []; for (let k = a; k <= b; k++) if (toks[k] !== '|' && !idx.has(k)) words.push(k)
+    const surf = inS.some(m => m.abbr?.length) || words.some(k => SURF_TOK.test(toks[k]!) || (/^[modvbl]{2,5}$/.test(toks[k]!) && !['db', 'ml', 'dl'].includes(toks[k]!)))
+    const op = words.some(k => OP_WORD.test(toks[k]!) || toks[k] === NEG_TOK)
+    if (inS.length && surf && !op) {
+      const mat = words.filter(k => FILL_MAT.test(toks[k]!))
+      if (mat.length) out.push({ after: mat[mat.length - 1]!, tok: 'tomes' })
+      // anyag és „tömés” szó nélkül csak a rágófelszínt érintő (M / O / D) felszínnel, más szó nélkül – a bukkális / lingvális (parodontális mérés) nem
+      else if ((inS.some(m => m.abbr?.length) || words.some(k => /^(mezi|mesi|diszt|dist|okklu|occlu|inciz|incis)/.test(toks[k]!))) && words.every(k => /^(a|az|fog|foga|fogon|es|jo|na|szoval|meg|is|[modi]{2,5})$/.test(toks[k]!) || /^(mezi|mesi|diszt|dist|okklu|occlu|inciz|incis)/.test(toks[k]!))) out.push({ after: Math.max(...inS.map(m => m.end), ...words), tok: 'tomesq' })
+    }
+    a = i + 1
+  }
+  return out
+}
+/** v2.19b 6. pont 6., 8. pont 2.: a kimondott „tömés” szó nélkül / befejezett alakból következtetett tételek tokenjei (⚠ megerősítéssel) */
+export const INFERRED_TOK = (t: string) => t === 'tomesq' || PERFECT_TOK.test(t)
 
 export function kwPartMatch(tok: string | undefined, part: string) {
   if (!tok || !part) return false
@@ -51,7 +158,7 @@ export function numVal(tok: string | undefined): number | null {
 const ORD = ['egyes', 'kettes', 'harmas', 'negyes', 'otos', 'hatos', 'hetes', 'nyolcas']
 const TENS = ['tizen', 'huszon', 'harminc', 'negyven', 'otven', 'hatvan', 'hetven', 'nyolcvan']
 const ROMAN: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4, v: 5 }
-const SUFFIX_RE = /^(os|es|as|ast|est|ost|osre|esre|asra|osra|osnal|esnel|asnal|osat|eset|asat|oson|esen|ason|on|en|an|tol|tal|ig|estol|ostol|astol|estul|ostul|astul|esig|osig|asig)$/
+const SUFFIX_RE = /^(os|es|as|ast|est|ost|osre|esre|asra|osra|osnal|esnel|asnal|osat|eset|asat|oson|esen|ason|on|en|an|tol|tal|ig|estol|ostol|astol|estul|ostul|astul|esig|osig|asig|osbol|esbol|asbol|osrol|esrol|asrol|oshoz|eshez|ashoz|osnak|esnek|asnak)$/
 
 export function ordinalOf(tok: string | undefined): number | null {
   if (!tok) return null
@@ -74,13 +181,16 @@ function abbrev(tok: string | undefined): Surface[] | null {
   const out = new Set<Surface>(); for (const c of tok) out.add(ABBR_MAP[c]!)
   return [...out]
 }
-const isSide = (t: string | undefined) => (t === 'jobb' || !!t?.startsWith('jobboldal') ? 'R' : t === 'bal' || !!t?.startsWith('baloldal') ? 'L' : null)
+// v2.19b 9. pont 1.: „lent balra”, „alul jobbra” (és fordított sorrendben) – mint „bal alsó / jobb felső”
+const isSide = (t: string | undefined) => (t === 'jobb' || t === 'jobbra' || t === 'jobbrol' || !!t?.startsWith('jobboldal') ? 'R' : t === 'bal' || t === 'balra' || t === 'balrol' || !!t?.startsWith('baloldal') ? 'L' : null)
 const isJaw = (t: string | undefined) => (t?.startsWith('felso') || t === 'fent' || t === 'felul' ? 'U' : t?.startsWith('also') || t === 'lent' || t === 'alul' ? 'D' : null)
 
 /** a fogszám utáni rövidítés vessző után is a fogé („fog huszonöt, MO kompozit tömés”) – de csak többbetűs (MO, MOD, DO), az egybetűs túl félreérthető */
 function abbrevAfter(toks: string[], end: number): { ab: Surface[]; end: number } | null {
   const a = abbrev(toks[end + 1]); if (a) return { ab: a, end: end + 1 }
   if (toks[end + 1] === '|' && (toks[end + 2] || '').length >= 2) { const b = abbrev(toks[end + 2]); if (b) return { ab: b, end: end + 2 } }
+  // v2.19b 6. pont 3.: töltelékszó a vessző után („a 36-os, az MO, kompozit”)
+  if (toks[end + 1] === '|' && /^(az|a|ugye|szoval|na|jo)$/.test(toks[end + 2] || '') && (toks[end + 3] || '').length >= 2) { const b = abbrev(toks[end + 3]); if (b) return { ab: b, end: end + 3 } }
   return null
 }
 export interface ToothMention { n: number; start: number; end: number; abbr?: Surface[] }
@@ -130,7 +240,7 @@ function bareToothOk(toks: string[], i: number, ctx: BareToothCtx): boolean {
 }
 
 /** a szövegben elhangzó fogak (FDI-szám, „tizenhatos”, „jobb felső hatos”, „bal alsó római hármas”, „tejfog”) */
-export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: BareToothCtx } = {}): ToothMention[] {
+export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: BareToothCtx; /** v2.19b: tejfogazatú (gyermek) páciens – a betűjel „tejfog” szó nélkül is */ primary?: boolean } = {}): ToothMention[] {
   const out: ToothMention[] = []
   const used = new Set<number>()
   for (let i = 0; i < toks.length; i++) {
@@ -168,7 +278,8 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
     const fw = /^(mm|millimeter\w*|milli|cm|centimeter\w*)$/.test(toks[i + 1] || '') ? null : fdiWord(tk)
     if (fw) {
       let end = i
-      if ((toks[i + 1] || '').startsWith('fog') || (toks[i + 1] || '').startsWith('tejfog')) end = i + 1
+      // v2.19b: csak a „fog” szó (és ragozott alakjai) – a „fogkő…”, „foghúzás” nem a fogszám része („a negyvenhatoson fogkő van”)
+      if (isFogWord(toks[i + 1]) || /^(tej)?fogak/.test(toks[i + 1] || '')) end = i + 1
       const ab = abbrev(toks[end + 1]); if (ab) end++
       else { const aa = abbrevAfter(toks, end); if (aa) { out.push({ n: fw, start: i, end: aa.end, abbr: aa.ab }); for (let k = i; k <= aa.end; k++) used.add(k); continue } }
       out.push({ n: fw, start: i, end, abbr: ab || undefined })
@@ -206,10 +317,12 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
       }
     }
     // 3) oldal + állcsont + sorszám (Zsigmondy-féle szokás): „jobb felső hatos”, „felső jobb hatos”, „bal alsó római hármas”
-    let ordIdx = -1, unit: number | null = null, roman = false
+    let ordIdx = -1, unit: number | null = null, roman = false, letter = false
     if (digitUnit !== null) { ordIdx = SUFFIX_RE.test(toks[i + 1] || '') ? i + 1 : i; unit = digitUnit }
     else if (tk === 'romai' && ordinalOf(toks[i + 1])) { ordIdx = i + 1; unit = ordinalOf(toks[i + 1]); roman = true }
     else if (ROMAN[tk] && SUFFIX_RE.test(toks[i + 1] || '')) { ordIdx = i + 1; unit = ROMAN[tk]!; roman = true }
+    // v2.19b 9. pont 2.: a tejfog betűjele (A–E) a kvadráns után, a „tejfog” szó mellett (vagy tejfogazatú páciensnél): „jobb alsó D tejfog” = 84
+    else if (/^[a-e]$/.test(tk) && ((toks[i + 1] || '').startsWith('tejfog') || (opts.primary && tk !== 'a' && !ordinalOf(toks[i + 1])))) { ordIdx = i; unit = 'abcde'.indexOf(tk) + 1; roman = true; letter = true }
     else if (ordinalOf(tk)) { ordIdx = i; unit = ordinalOf(tk) }
     if (unit === null) continue
     let side: string | null = null, jaw: string | null = null, first = i
@@ -217,17 +330,30 @@ export function findTeeth(toks: string[], opts: { wisdomAll?: boolean; ctx?: Bar
       const s = isSide(toks[j]), w = isJaw(toks[j])
       if (s && !side) { side = s; first = j } else if (w && !jaw) { jaw = w; first = j } else if (side && jaw) break
     }
+    // v2.19b 9. pont 1.: a kvadráns a sorszám után is („kivettem a nyolcast alul balra”)
+    let after = -1
+    if ((!side || !jaw) && !letter && digitUnit === null) {
+      let s2 = side, w2 = jaw
+      for (let j = ordIdx + 1; j <= ordIdx + 3 && j < toks.length && toks[j] !== '|'; j++) {
+        const s = isSide(toks[j]), w = isJaw(toks[j])
+        if (s && !s2) { s2 = s; after = j } else if (w && !w2) { w2 = w; after = j } else if (!s && !w && toks[j] !== 'a') break
+      }
+      if (s2 && w2) { side = s2; jaw = w2 } else after = -1
+    }
     if (!side || !jaw) continue
-    let end = ordIdx
+    let end = Math.max(ordIdx, after)
     let primary = roman
-    for (let k = ordIdx + 1; k <= ordIdx + 2 && k < toks.length; k++) if (toks[k]!.startsWith('tejfog')) { primary = true; end = k; break }
+    for (let k = ordIdx + 1; k <= ordIdx + 2 && k < toks.length; k++) if (toks[k]!.startsWith('tejfog')) { primary = true; end = Math.max(end, k); break }
     // B-029: a „tejfog” a kvadráns előtt, akár vesszővel elválasztva („Tejfog, jobb felső 4-es”)
     if (!primary) { let k = first - 1; if (toks[k] === '|') k--; if (k >= 0 && k >= first - 3 && toks[k]!.startsWith('tejfog')) { primary = true; first = k } }
-    if (!primary && (toks[end + 1] || '').startsWith('fog')) end++
+    if (!primary && (isFogWord(toks[end + 1]) || /^fogak/.test(toks[end + 1] || ''))) end++
     let q = side === 'R' ? (jaw === 'U' ? 1 : 4) : jaw === 'U' ? 2 : 3
     if (primary) { if (unit > 5) continue; q += 4 }
     const n = q * 10 + unit
     if (!validTooth(n)) continue
+    // v2.19b: a kvadránssal mondott fog utáni felszín-rövidítés is a fogé („Bal alsó hatos, MOD.”)
+    const qa = abbrev(toks[end + 1]) ? { ab: abbrev(toks[end + 1])!, end: end + 1 } : abbrevAfter(toks, end)
+    if (qa) { out.push({ n, start: first, end: qa.end, abbr: qa.ab }); for (let k = first; k <= qa.end; k++) used.add(k); i = qa.end; continue }
     out.push({ n, start: first, end })
     for (let k = first; k <= end; k++) used.add(k)
     i = end
@@ -279,6 +405,37 @@ export function findRanges(toks: string[], mentions: ToothMention[]): ToothRange
   return out
 }
 const toothRangeOrdered = (a: number, _b: number, r: number[]) => (r[0] === a ? r : [...r].reverse())
+
+/* ---------- v2.19b (gyűjtő v2.19 5. pont): felsorolt fogak ---------- */
+const LIST_FILL = /^(a|az|es|meg|valamint|illetve|is|fog|foga|fogon|fogak|fogakon|tejfog)$/
+/**
+ * a felsorolások: a mondaton belül vesszővel elválasztott, csak fogszámot tartalmazó mondatrészek és az őket követő mondatrész fogai,
+ * illetve az egy mondatrészben („és”-sel) együtt említett fogak – a közös művelet / felszín / állapot mindegyiké
+ */
+export function listGroups(toks: string[], mentions: ToothMention[], sentEnd: Set<number>): ToothMention[][] {
+  const out: ToothMention[][] = []
+  let cur: ToothMention[] = [], prevOnly = false, from = 0
+  const close = () => { if (cur.length) out.push(cur); cur = [] }
+  for (let i = 0; i <= toks.length; i++) {
+    if (i < toks.length && toks[i] !== '|') continue
+    const ms = mentions.filter(m => m.start >= from && m.start < i)
+    if (ms.length) {
+      const idx = new Set<number>(); ms.forEach(m => { for (let k = m.start; k <= m.end; k++) idx.add(k) })
+      let only = true
+      for (let k = from; k < i; k++) if (!idx.has(k) && !LIST_FILL.test(toks[k]!)) { only = false; break }
+      const sepBefore = from - 1
+      // a pontosító mondatrész („Fog 21, nem a 22-es, tömés”) nem felsorolás
+      const corr = toks.slice(from, i).some(t => /^(nem|hanem|helyett|vagyis|azaz|helyesen|megsem|megis)$/.test(t))
+      if (cur.length && prevOnly && !corr && !sentEnd.has(sepBefore)) cur.push(...ms)
+      else { close(); cur = [...ms] }
+      prevOnly = only
+      if (!only) close()
+    } else if (i > from) { close(); prevOnly = false }
+    from = i + 1
+  }
+  close()
+  return out
+}
 
 /* ---------- v2.11: kezeléstípus kulcsszava a szóhatáron (notAfter / notBefore) ---------- */
 /** a típus ponton illeszkedő legjobb kulcsszava (szóhossz, betűhossz), a notAfter / notBefore feltétellel; a kikapcsolt csoport tétele nem illeszkedik (v2.19a) */
@@ -352,8 +509,9 @@ interface ParseCtx { types: TreatmentType[]; items: Item[] }
 
 /** a diktált kezelési szöveg értelmezése */
 export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentition } = {}): ParseResult {
-  const toks = tokenize(text)
-  const mentions = findTeeth(toks, { ctx: st })
+  const tx = tokenizeX(text)
+  const toks = tx.toks.slice()
+  const mentions = findTeeth(toks, { ctx: st, primary: opts.dentition === 'primary' })
   const teeth = new Set<number>(mentions.map(m => m.n))
   findRanges(toks, mentions).forEach(r => r.teeth.forEach(n => teeth.add(n)))
   const toothIdx = new Set<number>()
@@ -368,6 +526,10 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
   const clauseOf: number[] = []; let c = 0
   toks.forEach((t, i) => { if (t === '|') c++; clauseOf[i] = c })
   const orphan = new Set<Surface>()
+  // v2.19b (gyűjtő v2.19 5. pont): felsorolt fogak („36, 37 okkluzális tömés”, „a 36-os és a 37-es fogon okkluzális …”) – a közös felszín mindegyiké,
+  // kivéve ha fogonként külön felszín hangzott el („36 MO, 37 DO”)
+  const groups = listGroups(toks, mentions, tx.sentEnd)
+  const groupOf = (m: ToothMention) => groups.find(g => g.includes(m))
   for (let i = 0; i < toks.length; i++) {
     if (toothIdx.has(i) || toks[i] === '|') continue
     const sw = surfaceWord(toks, i); if (!sw) continue
@@ -375,9 +537,13 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
     let target: ToothMention | undefined
     if (same.length) target = same.slice().sort((a, b) => Math.abs(a.start - i) - Math.abs(b.start - i) || b.start - a.start)[0]
     else target = mentions.filter(m => m.start < i).pop() || mentions.find(m => m.start > i)
-    if (target) addS(target.n, sw.s); else orphan.add(sw.s)
+    const g = target ? groupOf(target) : undefined
+    if (g && g.length > 1 && target!.start < i) g.filter(m => !m.abbr?.length).forEach(m => addS(m.n, sw.s))
+    else if (target) addS(target.n, sw.s); else orphan.add(sw.s)
     i += sw.span - 1
   }
+  // „36, 37 MO tömés”: a felsorolás utolsó fogának rövidítése a felsorolás többi (saját felszín nélküli) fogáé is
+  groups.forEach(g => { const last = g[g.length - 1]!; if (g.length > 1 && last.abbr?.length && g.slice(0, -1).every(m => !m.abbr?.length)) g.slice(0, -1).forEach(m => last.abbr!.forEach(x => addS(m.n, x))) })
 
   // kezeléstípusok
   const typeHit = (i: number) => typeHitAt(toks, i, st.types)
@@ -500,21 +666,33 @@ export interface StatusParse {
 }
 
 /** teljes fogazati státusz értelmezése („16-os hiányzik, 26-os korona, 13-tól 23-ig ép, a többi ép”) */
-export function analyzeStatus(text: string, dict: StatusDef[], dentition: Dentition, opts: { explicitOnly?: boolean } = {}): StatusParse {
-  const segs = String(text || '').split(/[.!?;,:\n]+/).map(s => s.trim()).filter(Boolean)
+/** v2.19b 4. pont: az eltávolított korona / régi tömés nem állapot („a régi koronát levettük” – nem „korona”) */
+const REMOVED_AFTER = /^(eltavolit|levet|levesz|leved|leszed|kivet|kivesz|kiszed)/
+export function analyzeStatus(text: string, dict: StatusDef[], dentition: Dentition, opts: { explicitOnly?: boolean; /** v2.19b: a kezelési diktálásban a művelet kulcsszava nem állapot */ skip?: (toks: string[], i: number) => boolean } = {}): StatusParse {
+  // v2.19b 5. pont: a mondaton belül vesszővel felsorolt, csak fogszámos mondatrészek fogai a következő (fogszámos) állapot-mondatrészhez tartoznak
+  const segs: { seg: string; first: boolean }[] = []
+  String(text || '').split(/[.!?;\n]+/).forEach(sen => sen.split(/[,:]+/).map(x => x.trim()).filter(Boolean).forEach((seg, k) => segs.push({ seg, first: k === 0 })))
   const res: Record<string, Set<string>> = {}
   const unparsed: string[] = []
   const restStates: string[] = []
   const offD = new Set<number>()
-  for (const seg of segs) {
+  let pending: number[] = [], pendSegs: string[] = []
+  for (const { seg, first } of segs) {
+    if (first) { pending = []; pendSegs = [] }
     const toks = tokenize(seg).filter(t => t !== '|')
     const ms = findTeeth(toks, { wisdomAll: true })
     const idx = new Set<number>(); ms.forEach(m => { for (let k = m.start; k <= m.end; k++) idx.add(k) })
     const states = new Set<string>()
     for (let i = 0; i < toks.length; i++) {
       if (idx.has(i)) continue
+      if (REMOVED_AFTER.test(toks[i + 1] || '') || toks[i - 1] === 'regi' || opts.skip?.(toks, i)) continue
       for (const d of dict) { const sp = Math.max(0, ...d.kw.map(kw => kwMatchAt(toks, i, kw))); if (sp) { states.add(d.id); i += sp - 1; break } }
     }
+    const toothOnly = ms.length > 0 && !states.size && toks.every((t, i) => idx.has(i) || LIST_FILL.test(t))
+    const carry = pending, carrySegs = pendSegs
+    pending = toothOnly ? [...pending, ...ms.map(m => m.n)] : []
+    pendSegs = toothOnly ? [...pendSegs, seg] : []
+    if (toothOnly) { unparsed.push(seg); continue }
     // tartomány: „13-tól 23-ig” (v2.11: „tizennégytől tizenhatig”, „14–16”, „34-estől 36-osig” is)
     let teeth: number[] = []
     const rgs = findRanges(toks, ms)
@@ -524,6 +702,7 @@ export function analyzeStatus(text: string, dict: StatusDef[], dentition: Dentit
       if (rg) { teeth.push(...rg.teeth); k++; continue }
       teeth.push(m.n)
     }
+    if (teeth.length && states.size && carry.length) { teeth.unshift(...carry); unparsed.splice(unparsed.length - carrySegs.length, carrySegs.length) }
     teeth = [...new Set(teeth)]
     const rest = toks.some(t => t.startsWith('tobbi') || t === 'maradek' || t.startsWith('maradek'))
     if (!states.size || (!teeth.length && !rest)) { unparsed.push(seg); continue }
@@ -572,6 +751,8 @@ export function isFuture(toks: string[], from: number, to: number): boolean {
   for (let i = from; i <= to; i++) {
     const t = toks[i] || ''
     if (t === 'mulva') return true
+    // v2.19b 8. pont 1.: „következő alkalommal”
+    if (t === 'kovetkezo' && /^alkalom/.test(toks[i + 1] || '')) return true
     if (/^jovo(het|honap|ev)/.test(t)) return true
     if (t === 'jovo' && /^(het|honap|ev)/.test(toks[i + 1] || '')) return true
   }
@@ -593,9 +774,12 @@ function dueFrom(toks: string[], from: number, to: number): number | null {
   return null
 }
 
-export function analyzeItems(text: string, st: ParseCtx): ItemParse {
-  const toks = tokenize(text)
-  const mentions = findTeeth(toks, { ctx: st })
+export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Dentition } = {}): ItemParse {
+  const tx = tokenizeX(text)
+  const toks = tx.toks.slice()
+  const mentions = findTeeth(toks, { ctx: st, primary: opts.dentition === 'primary' })
+  // v2.19b 5. pont: a felsorolás (vesszővel / „és”-sel, mondaton belül) fogai a közös műveletet mind megkapják
+  const groups = listGroups(toks, mentions, tx.sentEnd)
   const ranges = findRanges(toks, mentions)
   const typeHit = (i: number) => typeHitAt(toks, i, st.types)
   const spanType = (id: string) => !!st.types.find(t => t.id === id)?.span
@@ -617,7 +801,10 @@ export function analyzeItems(text: string, st: ParseCtx): ItemParse {
   let lastSug: SuggestPair[] = []
   clauses.forEach((c, ci) => {
     const rng = ranges.find(r => r.start >= c.from && r.start <= c.to)
-    const teeth = [...new Set([...mentions.filter(m => m.start >= c.from && m.start <= c.to).map(m => m.n), ...(rng ? rng.teeth : [])])]
+    const own = mentions.filter(m => m.start >= c.from && m.start <= c.to)
+    // a felsorolás korábbi (csak fogszámos) mondatrészeinek fogai is
+    const listed = own.length ? [...new Set(groups.filter(g => g.some(m => own.includes(m))).flat().map(m => m.n))] : []
+    const teeth = [...new Set([...listed, ...own.map(m => m.n), ...(rng ? rng.teeth : [])])]
     const bad = invalid.find(m => m.start >= c.from && m.start <= c.to)
     if (teeth.length) curInvalid = null
     else if (bad) { current = []; curInvalid = bad.n }
@@ -626,6 +813,8 @@ export function analyzeItems(text: string, st: ParseCtx): ItemParse {
     dropVariantBase(types, st.types)
     let cue = false
     for (let i = c.from; i <= c.to; i++) if (isCue(toks[i])) cue = true
+    // v2.19b 8. pont 1.: „majd” + főnévi igenév / „később” → javasolt („A 26-ost majd ki kell húzni.”); a „tömés, majd polírozás” (utána) nem
+    if (toks.slice(c.from, c.to + 1).includes('majd') && toks.slice(c.from, c.to + 1).some(t => /ni$/.test(t) && t.length > 4 || t === 'kesobb' || /^fog(juk|om|unk)$/.test(t))) cue = true
     // v2.11 2. pont (c): jövőre utaló kifejezés („két hét múlva kontroll”, „jövő héten varratszedés”) – következő teendő, nem elvégzett
     const future = isFuture(toks, c.from, c.to)
     if (future) cue = true
@@ -697,4 +886,87 @@ export function analyzeItems(text: string, st: ParseCtx): ItemParse {
   // v2.19a: a kimondott változat (külön mondatrészben is: „bölcsességfog eltávolítása, harmadik fokozat”) az alaptétel helyett
   for (let k = done.length - 1; k >= 0; k--) { const d = done[k]!; if (done.some(e => e !== d && e.tooth === d.tooth && st.types.find(t => t.id === e.typeId)?.variantOf === d.typeId)) { done.splice(k, 1); if (!done.some(e => e.typeId === d.typeId)) doneTypes.delete(d.typeId) } }
   return { done, suggested, suggestOnlyTeeth, doneTypes: [...doneTypes], conflicts }
+}
+
+/* =====================================================================
+ * v2.19b (gyűjtő v2.19 3., 4., 6., 8. pont): a tagadott, a következtetett és az eltávolított tételek – az előnézethez és az összefoglalóhoz
+ * ===================================================================== */
+export interface NegPair { tooth: number | null; typeId: string }
+export interface NegFacts { pairs: NegPair[]; items: string[] }
+/** a fog a mondatrészben, különben a mondaton belül előtte utoljára említett fog */
+function toothAt(toks: string[], i: number, mentions: ToothMention[], sentEnd: Set<number>): number[] {
+  let a = i; while (a > 0 && toks[a - 1] !== '|') a--
+  let b = i; while (b < toks.length - 1 && toks[b + 1] !== '|') b++
+  const own = mentions.filter(m => m.start >= a && m.start <= b).map(m => m.n)
+  if (own.length) return own
+  let s = a; while (s > 0 && !sentEnd.has(s - 1)) s--
+  const prev = mentions.filter(m => m.start >= s && m.start < a)
+  return prev.length ? [prev[prev.length - 1]!.n] : []
+}
+/** 3. pont 7–9.: a tagadott (nem történt) műveletek fogonként és a tagadott anyagok – az előnézet áthúzott sorai, a csomag-anyag kivétele, az összefoglaló megjegyzése */
+export function negatedFacts(text: string, st: ParseCtx): NegFacts {
+  const tx = tokenizeX(text)
+  if (!tx.neg.size) return { pairs: [], items: [] }
+  const raw = tx.raw, ms = findTeeth(raw, { ctx: st })
+  const pairs: NegPair[] = [], items = new Set<string>()
+  const idx = [...tx.neg].sort((x, y) => x - y)
+  for (const i of idx) {
+    const hits = typeHitAt(raw, i, st.types)
+    if (hits.length) {
+      const ids = dropVariantBase(new Set(hits.map(h => h.id)), st.types)
+      ids.forEach(id => {
+        const bound = !!st.types.find(t => t.id === id)?.toothBound
+        const ts: (number | null)[] = bound ? toothAt(raw, i, ms, tx.sentEnd) : [null]
+        ;(ts.length ? ts : [null]).forEach(t => { const tid = resolveForTooth(st.types, id, t); if (!pairs.some(p => p.tooth === t && p.typeId === tid)) pairs.push({ tooth: t, typeId: tid }) })
+      })
+      continue
+    }
+    let best: { it: Item; sc: number } | null = null
+    st.items.forEach(it => (it.kw || []).forEach(kw => { if (kwMatchAt(raw, i, kw)) { const sc = norm(kw).replace(/[*\s]/g, '').length; if (!best || sc > best.sc) best = { it, sc } } }))
+    if (best) items.add((best as { it: Item }).it.id)
+  }
+  return { pairs, items: [...items] }
+}
+/** 6. pont 6., 8. pont 2.: a „tömés” szó nélkül (fogszám + felszín) vagy befejezett alakból („kihúzva”) következtetett tételek – ⚠ megerősítéssel */
+export function inferredPairs(text: string, st: ParseCtx): (NegPair & { why: 'felszin' | 'befejezett' })[] {
+  const tx = tokenizeX(text), toks = tx.toks
+  if (!toks.some(INFERRED_TOK)) return []
+  const ms = findTeeth(toks, { ctx: st })
+  const out: (NegPair & { why: 'felszin' | 'befejezett' })[] = []
+  toks.forEach((t, i) => {
+    if (!INFERRED_TOK(t)) return
+    typeHitAt(toks, i, st.types).forEach(h => {
+      const ts = h.toothBound ? toothAt(toks, i, ms, tx.sentEnd) : []
+      ;(ts.length ? ts : [null]).forEach(n => { const tid = resolveForTooth(st.types, h.id, n); if (!out.some(p => p.tooth === n && p.typeId === tid)) out.push({ tooth: n, typeId: tid, why: t === 'tomesq' ? 'felszin' : 'befejezett' }) })
+    })
+  })
+  return out
+}
+/** 4. pont 3.: a régi / ideiglenes tömés eltávolítása – összefoglaló-megjegyzés („36: régi tömés eltávolítva.”), nem tétel */
+export function removalNotes(text: string, st: ParseCtx): string[] {
+  const tx = tokenizeX(text), toks = tx.toks
+  if (!toks.some(t => OLD_FILL_MARK[t])) return []
+  const ms = findTeeth(toks, { ctx: st })
+  const out: string[] = []
+  toks.forEach((t, i) => {
+    if (!OLD_FILL_MARK[t]) return
+    const ts = toothAt(toks, i, ms, tx.sentEnd)
+    const line = `${ts.length ? ts.join(', ') + ': ' : ''}${OLD_FILL_MARK[t]}.`
+    if (!out.includes(line)) out.push(ts.length ? line : line.charAt(0).toUpperCase() + line.slice(1))
+  })
+  return out
+}
+/** 7. pont 2.: a gyökérkezelés kimondott lépései fogonként (legalább két lépésnél) – a tétel részlete és összefoglaló-sor */
+export function rootStepLines(text: string, st: ParseCtx): { tooth: number | null; steps: string[]; text: string }[] {
+  const out: { tooth: number | null; steps: string[]; text: string }[] = []
+  String(text || '').split(/(?<=[.!?;])\s+|\n+/).forEach(sen => {
+    const n = norm(sen), steps = rootStepsOf(n)
+    if (steps.length < 2) return
+    const teeth = findTeeth(tokenize(sen), { ctx: st }).map(m => m.n)
+    const tooth = teeth.length ? teeth[teeth.length - 1]! : null
+    const prev = out.find(o => o.tooth === tooth)
+    if (prev) { steps.forEach(x => { if (!prev.steps.includes(x)) prev.steps.push(x) }); prev.text = `${tooth ? tooth + ': ' : ''}gyökérkezelés lépései: ${prev.steps.join(', ')}.`; return }
+    out.push({ tooth, steps, text: `${tooth ? tooth + ': ' : ''}gyökérkezelés lépései: ${steps.join(', ')}.` })
+  })
+  return out
 }

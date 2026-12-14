@@ -6,7 +6,9 @@ import { usePatientStore } from './patient'
 import { useSuggestionStore } from './suggestion'
 import { addDays, fmtDate, fromMin, nowMin, today, uid } from '~/utils/dates'
 import type { LotUse, Planned, PlannedItem, Surface, SurfaceMap, TreatmentRecord, VisitItem } from '~/utils/types'
-import { analyze, analyzeItems, analyzeStatus, type ItemParse, type ParseResult, type StatusParse } from '~/utils/parser'
+import { analyze, analyzeItems, analyzeStatus, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse } from '~/utils/parser'
+import { insertLines, negItemsExpand } from '~/utils/v219b'
+import { v219bLines } from '~/utils/lfSet'
 import { applyAmbText, applyVariants, effectiveChoice, findAmbiguities, holdFlagged, lifeCheck, nextStepSlot, noteOverride, pickQuestions, spanItems, treatStatus, type AmbHit, type CandId, type LifeNote } from '~/utils/v211'
 import { freeSlots } from '~/utils/calendar'
 import { ageOn } from '~/utils/dates'
@@ -192,6 +194,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /** v2.16 (B-082): a diktálásban elhangzott-e a státuszfelvétel szóbeli jelzése („Státuszfelvétel.”) */
   const statusSaid = ref(false)
   const dictStatus = ref<Record<string, string[]>>({})
+  /** v2.19b (gyűjtő v2.19 3. pont): a diktálásban tagadott műveletek / anyagok (az előnézetben áthúzva, „nem történt”); 6., 8. pont: a következtetett tételek (⚠) */
+  const negated = ref<NegFacts>({ pairs: [], items: [] })
+  const inferred = ref<(NegPair & { why: 'felszin' | 'befejezett' })[]>([])
+  /** az értelmezett kezelési szöveg (a v2.19b összefoglaló-soraihoz) */
+  const parseText = ref('')
   const sugs = useSuggestionStore()
   let timer: ReturnType<typeof setTimeout> | null = null
   let sTimer: ReturnType<typeof setTimeout> | null = null
@@ -500,7 +507,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
     parsed.value = analyze(ptext, db.value, { dentition: dentition.value })
     hits0.forEach(h => { if (effectiveChoice(h, x.ambAns || {}, d.s.ambChoices || {}) === 'dec') { const c = h.cands.find(v => v.id === 'dec'); if (c?.qty !== undefined) parsed.value.qty[h.item] = c.qty } })
     Object.entries(corr.qty).forEach(([id, q]) => { if (parsed.value.qty[id] !== undefined || db.value.items.some(i => i.id === id)) parsed.value.qty[id] = q })
-    itemParse.value = analyzeItems(ptext, db.value)
+    itemParse.value = analyzeItems(ptext, db.value, { dentition: dentition.value })
+    // v2.19b (gyűjtő v2.19 3. pont): a tagadott műveletek / anyagok; 6. pont 6., 8. pont 2.: a „tömés” szó nélkül / befejezett alakból következtetett tételek
+    negated.value = negatedFacts(ptext, db.value)
+    inferred.value = inferredPairs(ptext, db.value)
+    parseText.value = ptext
     // a rövidítés tételei normál sorként jelennek meg („rövidítésből: …” jelöléssel)
     macroPairs().forEach(p => { if (!itemParse.value.done.some(q => q.tooth === p.tooth && q.typeId === p.typeId)) itemParse.value.done.push({ tooth: p.tooth, typeId: p.typeId }) })
     macroPairs().forEach(p => { if (p.tooth && !parsed.value.teeth.includes(p.tooth)) parsed.value.teeth.push(p.tooth); if (!parsed.value.types.includes(p.typeId)) parsed.value.types.push(p.typeId) })
@@ -654,7 +665,23 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value; if (!x) return []
     // v2.11 2. pont (e): a tartományra vonatkozó tétel (híd) egy sor a tartomány első fogán, tagonkénti díjjal
     // v2.15 3. pont (B-078): a fog nélküli tervezett tétel a diktált foggal töltődik ki (nem lesz mellette új, dupla díjú tétel)
-    return spanItems(assembleItems({ planItems: planFill.value.plan, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf, tooth) => itemFee(db.value, tid, sf, tooth), notes: x.planNotes, loose: loosePairs.value }), itemParse.value.done, db.value.types)
+    return spanItems(assembleItems({ planItems: planFill.value.plan, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf, tooth) => itemFee(db.value, tid, sf, tooth), notes: { ...rootNotes.value, ...x.planNotes }, loose: loosePairs.value, negDone: negated.value.pairs }), itemParse.value.done, db.value.types)
+  })
+  /** v2.19b (gyűjtő v2.19 3. pont 7.): az előnézetben áthúzott, „nem történt” jelzésű tagadott műveletek és anyagok (a mentett tételek közé nem kerülnek) */
+  const negatedView = computed<{ key: string; label: string; kind: 'tetel' | 'anyag' }[]>(() => {
+    const done = new Set(items.value.filter(i => i.state === 'done').map(i => `${i.tooth ?? 0}:${i.typeId}`))
+    const tl = (id: string) => (db.value.types.find(t => t.id === id)?.name || id).split(',')[0]!
+    return [
+      ...negated.value.pairs.filter(p => !done.has(`${p.tooth ?? 0}:${p.typeId}`)).map(p => ({ key: `t:${p.tooth ?? 0}:${p.typeId}`, label: `${p.tooth ? p.tooth + ' – ' : ''}${tl(p.typeId)}`, kind: 'tetel' as const })),
+      ...negated.value.items.map(id => { const it = db.value.items.find(i => i.id === id); return { key: 'a:' + id, label: it ? it.name.split(' (')[0]! : id, kind: 'anyag' as const } }),
+    ]
+  })
+  /** v2.19b (gyűjtő v2.19 7. pont 2.): a gyökérkezelés kimondott lépései a fog gyökérkezelési tételeinek részleteként */
+  const rootNotes = computed<Record<string, string>>(() => {
+    const out: Record<string, string> = {}
+    const steps = rootStepLines(parseText.value, db.value); if (!steps.length) return out
+    itemParse.value.done.forEach(p => { const st = steps.find(r => r.tooth === p.tooth); const g = db.value.types.find(t => t.id === p.typeId); if (st && (p.typeId === 'gyoker' || g?.group === 'GY')) out[`${p.tooth ?? 0}:${p.typeId}`] = `lépések: ${st.steps.join(', ')}` })
+    return out
   })
   /** v2.15 3. pont (B-078): a fog nélküli tervezett tételek kitöltése; több jelöltnél kérdés (egy koppintás) */
   const planFill = computed(() => {
@@ -790,6 +817,13 @@ export const useTreatmentStore = defineStore('treatment', () => {
         const ts = [...new Set(loosePairs.value.filter(p => p.invalid === n.tooth).map(p => db.value.types.find(t => t.id === p.typeId)?.name.split(',')[0] || p.typeId))]
         return ts.length ? { ...n, ask: 'tooth' as const, text: `${n.text} A tétel (${ts.join(', ')}) fog nélkül, jelölve – melyik fog? Elfogadásig anyag nem vonódik le.` } : n
       })
+      // v2.19b (gyűjtő v2.19 6. pont 6., 8. pont 2.): a „tömés” szó nélkül (fogszám + felszín) vagy a befejezett alakból („kihúzva”) következtetett tétel – egy kattintásos megerősítés
+      .concat(inferred.value.filter(p => doneItems.value.some(i => i.tooth === p.tooth && i.typeId === p.typeId)).map(p => {
+        const nm = db.value.types.find(t => t.id === p.typeId)?.name.split(',')[0] || p.typeId
+        return { key: `life:megerosit:${p.tooth ?? 0}:${p.typeId}`, kind: 'megerosites' as const, tooth: p.tooth ?? undefined, item: undefined,
+          text: p.why === 'felszin' ? `${p.tooth ? p.tooth + ': ' : ''}${nm} – a fogszám és a felszín alapján („tömés” szó nélkül). Valóban tömés történt?`
+            : `${p.tooth ? p.tooth + ': ' : ''}${nm} – a befejezett alakból (pl. „kihúzva”) elvégzett tételként; a fogállapot is frissül. Valóban ma történt?` } as LifeNote
+      }))
   })
   const lifeOpen = computed(() => lifeNotes.value.filter(n => !s.value?.lifeOk?.[n.key]))
   /** elfogadás („Rendben” = felülbírálás, helyben rögzítve a 6. ponthoz) vagy az egyértelmű javítás egy koppintással */
@@ -798,7 +832,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     x.lifeOk = { ...(x.lifeOk || {}), [key]: mode }
     if (mode === 'fix' && n.fix?.qty !== undefined && n.item) { x.overrides[n.item] = n.fix.qty; confirmRow(n.item) }
     const d = dictStore()
-    if (mode === 'ok') d.s.lifeOverrides = noteOverride(d.s.lifeOverrides || [], n, n.item ? rows.value.find(r => r.id === n.item)?.qty : undefined)
+    if (mode === 'ok' && n.kind !== 'megerosites') d.s.lifeOverrides = noteOverride(d.s.lifeOverrides || [], n, n.item ? rows.value.find(r => r.id === n.item)?.qty : undefined)
   }
   /** v2.11 2. pont (c): a következő teendő időpont-javaslata (az első szabad időpont a határnaptól) – foglalás csak kattintásra, a Teendők között */
   function sugSlot(g: SugDraft): { date: string; time: string } | null {
@@ -868,6 +902,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const said = [...(parsed.value.typeMat || []), ...Object.keys(parsed.value.qty)]
     const pkg = applyVariants(pm.all, said, db.value.items).pkg
     const mm = macroMats.value
+    // v2.19b (gyűjtő v2.19 3. pont 2., 4.): a tagadott anyag („Nem kellett érzésteleníteni.”) a csomagból sem vonódik le (érzéstelenítésnél a tű sem);
+    // kézzel hozzáadva / átírva megmarad
+    const negI = new Set(negItemsExpand(negated.value.items, db.value.items))
+    negI.forEach(id => { if (!x.extra.includes(id) && x.overrides[id] === undefined) delete pkg[id] })
     const ids = new Set([...Object.keys(pkg), ...Object.keys(mm), ...Object.keys(parsed.value.qty), ...Object.keys(parsed.value.rel || {}), ...x.extra])
     const order = db.value.items.map(i => i.id)
     return [...ids].filter(id => db.value.items.some(i => i.id === id)).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((id): MatRow | null => {
@@ -940,6 +978,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const r = analyze(t, st)
     if (r.teeth.length || r.types.length || Object.keys(r.qty).length || (r.typeMat || []).length) return true
     if (Object.keys(analyzeStatus(t, db.value.settings.statusDict, 'permanent', { explicitOnly: true }).teeth).length) return true
+    // v2.19b: a tagadott tétel / anyag mondata nem szabad közlés (a megjegyzés-sor a tagadásból készül)
+    const ng = negatedFacts(t, st); if (ng.pairs.length || ng.items.length) return true
     return analyzeItems(t, st).suggested.length > 0
   }
   // v2.11b 11. pont: a tájékoztatás és a diagnózis saját szakaszba kerül (nem szabad közlésként, nem kétszer)
@@ -1080,7 +1120,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // B-047: a fogszámos (diktált / pótolt) fogszín a kezelési soron, ha szabad közlésként nem szerepel
     const doneL = dropAnesthDone(doneItems.value, db.value.types, anesthLines.value.length)
     const shades = doneShades(doneL, reqDetails.value, [...freeStmts.value.map(f => f.text), ...freeLines.value.map(l => l.text)], db.value.types)
-    const lines = summarySkeleton({
+    const lines0 = summarySkeleton({
       complaints: dedupeTexts(pipe.value.complaints),
       // v2.11c 12. pont 1.: korábbi kezelés ugyanazon a fogon (Beállításokban kikapcsolható)
       // B-084: a Lelet / státusz csak az ebben a kezelésben rögzített fogállapotokat tartalmazza – a fog korábbi kezeléseinek előzménye nem kerül bele
@@ -1097,6 +1137,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
       // v2.11c 10. pont 3.: a következő teendő (dátummal / időtávval) a Terv szakaszban; az elfogadott időpont is
       next: [...suggestList.value.map(g => `${isNextStep(g) ? 'Következő teendő' : 'Javasolt'}: ${g.tooth ? g.tooth + '-es fog – ' : ''}${tn(g.typeId)}${g.due ? ' (' + fmtDate(g.due) + '-ig)' : ''}${g.book ? `, időpont: ${fmtDate(g.book.date)} ${g.book.time}` : ''}.`), ...Object.entries(x.notDone).map(([k, n]) => { const [t, id] = k.split(':'); return `Nem történt meg: ${Number(t) ? t + '-es fog – ' : ''}${tn(id!)}${n ? ' – ' + n : ''}.` })],
     }, sumDevs.value, [...freeLines.value, ...eventExtra.value])
+    // v2.19b (gyűjtő v2.19 3. pont 9., 4. pont 3., 7. pont 2.): a tagadott (csomag szerint várt) lépés, a régi tömés eltávolítása, a gyökérkezelés lépései
+    const lines = insertLines(lines0, v219bLines(parseText.value, db.value, db.value, doneItems.value.map(i => ({ tooth: i.tooth, typeId: i.typeId }))))
     // v2.11c 13. pont 3.: a pontosítás által módosult sor jelölve (✦) marad átnézésre
     const cl = corrs.value.length ? [...corrs.value, ...keptCorr.value.list] : keptCorr.value.list
     const unitOf = (id: string) => db.value.items.find(i => i.id === id)?.unit || ''
@@ -1716,6 +1758,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     let infoText = ''
     // v2.4 8. pont: a „Nem történt meg” jelölés a kezelés rögzítését nem módosítja; a megjegyzés a következő alkalom „következő lépése”
     const notDone = Object.entries(x.notDone).map(([k, note]) => { const [t, typeId] = k.split(':'); return { tooth: Number(t) || null, typeId: typeId!, note } })
+    // v2.19b 3. pont 8.: a diktálásban tagadott előjegyzett tétel „nem végeztük el” – a terv a következő alkalomra megmarad
+    items.value.filter(i => i.state === 'notdone' && !(i.key in x.notDone)).forEach(i => notDone.push({ tooth: i.tooth, typeId: i.typeId, note: 'diktálás: nem végeztük el' }))
     const common = { reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => i.state === 'done' || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee, ...(i.state === 'done' && itemShade.value[i.key] ? { shade: itemShade.value[i.key] } : {}) })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: dropViewCmds(keptText(x)), fee: fee.value, sterBatch: x.sterBatch, visitKinds: [...visitNow.value] }
     const item = (id: string) => db.value.items.find(i => i.id === id)
     let recId: string
@@ -1977,5 +2021,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     aiSoft, takeAiSoft, macroHits, macroConflicts, setMacroSource, macroOf, macroQuestions, lineOmitted, lineName, setMacroTooth, setMacroOmit, restoreMacroLine, learnedApplied, interpApplied, undoLearned, planMarksNow, setNotDone, learnFromCorrection,
     // v2.7d
     pendingPlan, acceptPkg,
+    // v2.19b
+    negated, negatedView, inferred,
   }
 })

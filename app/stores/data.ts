@@ -11,6 +11,7 @@ import { ensureV25 } from '~/utils/v25'
 import { ensureV27d } from '~/utils/v27d'
 import { ensureV211 } from '~/utils/v211'
 import { ensureV219 } from '~/utils/v219'
+import { ensureV219b } from '~/utils/v219b'
 import { ensureV211b } from '~/utils/v211b'
 import { ensureV211c } from '~/utils/v211c'
 import { ensureV212b } from '~/utils/v212b'
@@ -37,6 +38,8 @@ export const useDataStore = defineStore('data', () => {
     ensureV211(loaded)
     // v2.19a (gyűjtő v2.19 11. pont): a díjlista új tételei (az ensureV211 pótolja), a meglévő típusok kódja, csoportja és – ha nem módosították – az ára
     ensureV219(loaded)
+    // v2.19b (gyűjtő v2.19 7. pont 4a.): a kalcium-hidroxid anyag (ensureV211) és a gyógyszeres betét csomagja
+    ensureV219b(loaded)
     // v2.11b 9. pont: a kezeléstípusok elvárt adatai (ha még nincs; a szerkesztett lista megmarad)
     ensureV211b(loaded)
     // v2.11c 1. és 12. pont: a kezelési összefoglaló beállításai és a szemléltető ütközési lista (ha még nincs; a szerkesztett megmarad)

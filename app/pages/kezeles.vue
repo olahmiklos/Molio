@@ -631,7 +631,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
               <tbody>
                 <tr v-for="i in otherItems" :key="i.key" :class="{ off: i.state === 'postponed', mhl: hlTypes.has(i.typeId) }" :style="hl && hl === i.tooth ? 'background:#fff1f6' : ''" @mouseenter="hl = i.tooth; hlKey = i.key" @mouseleave="hl = null; hlKey = null">
                   <td><b>{{ i.tooth ? surfaceStr(i.tooth, i.surfaces) : '–' }}</b></td>
-                  <td>{{ tname(i.typeId) }}<template v-if="tx.itemShade[i.key]"> · {{ tx.itemShade[i.key] }} fogszín</template></td>
+                  <td>{{ tname(i.typeId) }}<template v-if="tx.itemShade[i.key]"> · {{ tx.itemShade[i.key] }} fogszín</template><div v-if="i.note" class="small muted">{{ i.note }}</div></td>
                   <td class="hide-m"><span class="badge" :class="ORIGIN[i.origin][0]">{{ ORIGIN[i.origin][1] }}</span><span v-if="tx.macroOf(i.tooth, i.typeId)" class="badge b-gray" style="margin-left:4px">rövidítésből: {{ tx.macroOf(i.tooth, i.typeId) }}</span></td>
                   <td><select class="inp auto" :value="i.state" @change="tx.setItemState(i.key, ($event.target as HTMLSelectElement).value as 'done' | 'postponed')"><option value="done">elvégezve</option><option value="postponed">elhalasztva</option></select></td>
                   <td class="r">{{ i.state === 'done' ? fmtFt(i.fee) : '–' }}</td>
@@ -640,6 +640,10 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
               </tbody>
               <tfoot v-if="tx.items.length"><tr><td colspan="4"><b>Összesen</b></td><td class="r"><b>{{ fmtFt(tx.itemTotal) }}</b></td><td /></tr></tfoot>
             </table>
+          </div>
+          <!-- v2.19b (gyűjtő v2.19 3. pont 7.): a tagadott művelet / anyag áthúzva, „nem történt” jelzéssel – a mentett tételek közé nem kerül, anyag nem vonódik le -->
+          <div v-if="tx.negatedView.length" class="neg-list" data-test="nem-tortent">
+            <div v-for="n in tx.negatedView" :key="n.key" class="small neg-row" data-test="nem-tortent-sor"><s>{{ n.label }}</s> <span class="badge b-gray">nem történt</span><span class="muted"> · {{ n.kind === 'anyag' ? 'anyag, nem vonódik le' : 'tétel, nem kerül be' }}</span></div>
           </div>
           <!-- v2.12b 3. pont E5: a „Tétel hozzáadása” űrlap egy „+” gomb mögött; a javaslat felvétele is innen (üresen a javaslatok szakasza rejtett) -->
           <div class="add-row">
@@ -920,6 +924,9 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
 </template>
 
 <style scoped>
+.neg-list { margin-top: 8px; padding: 6px 8px; border: 1px dashed var(--line, #d7dde3); border-radius: 8px; }
+.neg-row { margin: 2px 0; }
+.neg-row s { color: var(--muted, #6b7785); }
 .sum-line { display: flex; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px solid #eef1f3; flex-wrap: wrap }
 .sum-line.ai { background: #fffaf0 }
 .sum-sec { width: 150px; flex: none }

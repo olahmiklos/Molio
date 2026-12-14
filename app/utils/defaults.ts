@@ -45,12 +45,14 @@ export function defaultItems(): Item[] {
     I('gic', 'Tömőanyagok és ragasztók', 'Üvegionomer tömőanyag (kapszula)', 'kapszula', 50, 30, 14, 480, DP, ['uvegionomer*', 'glasionomer*', 'ionomer*']),
     I('fluorlakk', 'Profilaxis', 'Fluoridlakk (nátrium-fluorid 5%)', 'adag', 100, 60, 14, 350, HM, ['fluoridlakk*', 'fluorlakk*', 'fluoridos lakk*']),
     I('cement', 'Tömőanyagok és ragasztók', 'Ragasztócement koronához (kettős kötésű)', 'adag', 40, 20, 14, 1800, DP, ['cement*', 'ragasztocement*']),
+    // v2.19b (gyűjtő v2.19 7. pont 4a.): kalcium-hidroxid – Cooldent minta-anyag (kitalált ár), a diktált „kalcium-hidroxid betét” (GY04) ebből von le
+    I('caoh', 'Gyökérkezelés', 'Kalcium-hidroxid paszta (gyógyszeres betét)', 'adag', 30, 18, 14, 380, EL, ['kalcium hidroxid*', 'kalciumhidroxid*', 'caoh']),
   ].map(it => ({ ...it, lotTracked: LOT_TRACKED.includes(it.id), implant: it.group === 'Implantátumok' && it.id !== 'gyogy', safety: SAFETY[it.id] || null, maxPer: MAX_PER[it.id] ?? null, replaces: REPLACES[it.id] ?? null }))
 }
 /** v2.11 5. pont: szokásos max. / kezelés (kitalált demó-alapérték; a raktárban szerkeszthető) – e fölött életszerűségi jelzés a készletlevonás előtt */
 export const MAX_PER: Record<string, number> = {
   amp: 4, amp2: 4, lido: 4, mepi: 4, topik: 3, tu: 4, tu2: 3, tu3: 3, tu4: 4, tamp: 20, gez: 10, hemo: 3, varrat: 3, komp: 6, bond: 6, sav: 6, ideig: 4,
-  resz: 12, gutta: 16, obl: 40, leny: 4, polir: 6, nyal: 4, kesz: 6, impl41: 4, impl35: 4, gyogy: 4, gic: 4, fluorlakk: 2, cement: 4,
+  resz: 12, gutta: 16, obl: 40, leny: 4, polir: 6, nyal: 4, kesz: 6, impl41: 4, impl35: 4, gyogy: 4, gic: 4, fluorlakk: 2, cement: 4, caoh: 3,
 }
 /** v2.11 2. pont (d): anyagváltozat → a felülírt csomag-alapanyag */
 export const REPLACES: Record<string, string> = { gic: 'komp' }

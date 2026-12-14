@@ -6,6 +6,7 @@ import { BASE_RAW } from './baseData'
 import { CATALOG_ROWS } from '../catalog219'
 import { FDI_TEETH, numberWord } from './numbers'
 import { lev, phon, similarity } from './similar'
+import { fixSibilant } from '../v219b'
 
 export interface BaseRow { id: string; cat: string; forms: string[]; official: string; code: string; note: string }
 
@@ -24,8 +25,23 @@ const RAW_ROWS: BaseRow[] = BASE_RAW.split('\n').map(l => {
   const [id, cat, forms, official, code, note] = l.split('|')
   return { id: id!, cat: cat!, forms: forms!.split(';').map(x => x.trim()).filter(Boolean), official: official!, code: code!, note: note || '' }
 })
-export const BASE_ROWS: BaseRow[] = [...RAW_ROWS, ...v219Rows(RAW_ROWS.length + 1)]
-export const BASE_VERSION = { version: 'v0.3', date: '2026. 12. 14.', rows: BASE_ROWS.length }
+/** v2.19b (gyűjtő v2.19 7. pont 1., 5.): a gyökérkezelés lépései és a „kontroll röntgen” – „fogorvosi ellenőrzés: nincs” jelöléssel (SZ-230-tól).
+ * A sor kódja a díjlista-kód / anyagkód (a CANON-ban nincs), ezért átírást nem végez: az értelmezést a tokenizáló szabályai adják (v219b.ts). */
+const V219B_RAW: [string, string, string, string, string][] = [
+  ['Művelet', 'gyökértömés; végleges gyökértömés; csatornatömés', 'Végleges gyökértömés', 'GY03', 'a gyökérkezelés lépése, külön díjtétel'],
+  ['Művelet', 'trepanálás; trepanáció; csatornafeltárás', 'Gyökérkezelés, első ülés (trepanálás, feltárás)', 'GY01', 'a gyökérkezelés lépése, külön díjtétel (korábban: gyökérkezelés)'],
+  ['Művelet', 'csatornatágítás; gépi tágítás', 'Gyökérkezelés (a díj a fogtípusból)', 'GY02', 'a gyökérkezelés lépése; a lépés a tétel részleteként és az összefoglalóban'],
+  ['Művelet', 'kalcium-hidroxid betét; gyógyszeres betét', 'Ideiglenes gyógyszeres gyökértömés (betét)', 'GY04', 'a gyökérkezelés lépése, külön díjtétel; anyag: kalcium-hidroxid'],
+  ['Anyag', 'kalcium-hidroxid; kalcium-hidroxid paszta', 'Kalcium-hidroxid paszta (gyógyszeres betét)', 'ANYAG_KALCIUMHIDROXID', 'Cooldent minta-anyag, egység: adag'],
+  ['Művelet', 'kontroll röntgen; kontrollfelvétel; ellenőrző röntgen', 'Intraorális röntgenfelvétel', 'RTG', 'a „kontroll” itt jelző – nem „Állapotfelmérés, kontroll” tétel'],
+  ['Anyag', 'ideiglenes zárás', 'Ideiglenes tömőanyag (felhasználás)', 'ANYAG_IDEIGLENES_ZARAS', 'a gyökérkezelés mellett csak anyagfelhasználás, külön díjas tétel nélkül'],
+]
+function v219bRows(start: number): BaseRow[] {
+  return V219B_RAW.map(([cat, forms, official, code, note], k) => ({ id: `SZ-${start + k}`, cat, forms: forms.split(';').map(x => x.trim()), official, code, note: `v2.19 7. pont – ${V219_CHECK_NOTE}; ${note}` }))
+}
+const V219A_ROWS = v219Rows(RAW_ROWS.length + 1)
+export const BASE_ROWS: BaseRow[] = [...RAW_ROWS, ...V219A_ROWS, ...v219bRows(RAW_ROWS.length + V219A_ROWS.length + 1)]
+export const BASE_VERSION = { version: 'v0.4', date: '2026. 12. 14.', rows: BASE_ROWS.length }
 
 /** a szótár sorának kódja → az értelmezőben (kulcsszavak, kódkészletek) már ismert alak; ahol nincs, a sor csak „ismert kifejezés”, tételt nem hoz létre a demó katalógusában */
 const CANON: Record<string, string> = {
@@ -67,6 +83,8 @@ export function baseRules(): [string, string][] {
       // a Fogszám-sorok kódja (x1…) csak a pozíciónevekre vonatkozik
       if (r.cat === 'Fogszám' && !/^x\d$/.test(r.code)) return
       if (r.cat === 'Művelet' && r.code === 'TOMES' && (from === 'tomes' || from === 'tomtem')) return
+      // v2.19b 8. pont 2.: a befejezett alak („kihúzva”) kezelésben elvégzett tétel is – az értelmező a vizit fajtája szerint dönt (nem íródik át „extrahált”-ra)
+      if (r.code === 'EXTRAHALVA' && /^(kihuzva|extrahalva|ki lett huzva)$/.test(from)) return
       out.set(from, to)
     })
   })
@@ -317,7 +335,9 @@ export function applyBase(text: string): { text: string; hits: BaseHit[] } {
   const qd = fixQuadrantWords(sp.text); hits.push(...qd.hits)
   // B-034: a betűnevekkel kimondott felszín („emodét” → mod)
   const ss = fixSpelledSurfaces(qd.text); hits.push(...ss.hits)
-  let t = ' ' + fuseTeeth(ss.text) + ' '
+  // v2.19b 9. pont 4.: a számnév végén sziszegő torzítás („hatosz” → „hatos”)
+  const fz = fixSibilant(ss.text); if (fz !== ss.text) hits.push({ from: 'sz', to: 's' })
+  let t = ' ' + fuseTeeth(fz) + ' '
   // v2.6 10. pont (SZ-132): a böngésző felismerője a „fog”-ot fogszám előtt „fok”-nak hallja; csak fogszám (számjegy vagy számnév, pozíciónév) előtt javít
   t = t.replace(FOK_RE, (_m, pre: string, sp: string) => { hits.push({ from: 'fok', to: 'fog' }); return pre + 'fog' + sp })
   // B-030: a fogszám UTÁN álló „fok” is („36 fok”, „36-os fok”), a hőfok jelentés („36 fok láz”) kivételével

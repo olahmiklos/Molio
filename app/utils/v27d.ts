@@ -41,14 +41,18 @@ export interface AssembleIn {
   notes?: Record<string, string>
   /** B-050: érvénytelen fogszámú mondatból jött, fog nélküli diktált tételek – külön (fog nélküli, jelölt) sor; a típus nem kerül a kijelölt fogakra */
   loose?: Pair[]
+  /** v2.19b (gyűjtő v2.19 3. pont 8.): a diktálásban tagadott műveletek („a tömést ma nem csináltuk meg”) – az előjegyzett tétel „nem végeztük el”, díj nélkül; a terv megmarad */
+  negDone?: Pair[]
 }
 /** a tervezett tétel állapota: Nem történt meg › elhalasztva › kézzel „Elvégezve” › diktálással megerősítve › tervezett */
-export function planState(p: Pair, x: Pick<AssembleIn, 'dictDone' | 'itemState' | 'notDone'>, match: (p: Pair, d: Pair) => boolean = matchesPlan): SItemState {
+export function planState(p: Pair, x: Pick<AssembleIn, 'dictDone' | 'itemState' | 'notDone' | 'negDone'>, match: (p: Pair, d: Pair) => boolean = matchesPlan): SItemState {
   const key = pairKey(p.tooth, p.typeId)
   if (key in x.notDone) return 'notdone'
   if (x.itemState[key] === 'postponed') return 'postponed'
   if (x.itemState[key] === 'done') return 'done'
   if (x.dictDone.some(d => match(p, d))) return 'done'
+  // v2.19b 3. pont 8.: a kimondott tagadás (a fog nélküli tagadás a terv bármely azonos műveletére)
+  if ((x.negDone || []).some(d => d.typeId === p.typeId && (d.tooth === null || p.tooth === null || d.tooth === p.tooth))) return 'notdone'
   return 'planned'
 }
 /** v2.15 3. pont (B-078): a fog nélküli, foghoz kötött tervezett tételt a foggal diktált tétel nem „nyeli el” (azt a fillPlan tölti ki a foggal);
@@ -85,12 +89,15 @@ export function assembleItems(x: AssembleIn): SItem[] {
   plan.forEach(p => {
     const sf = p.tooth ? [...(x.surfaces[p.tooth]?.length ? x.surfaces[p.tooth]! : p.surfaces)] : []
     const key = pairKey(p.tooth, p.typeId)
-    out.push({ key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin: 'planned', state: planState(p, x, match), fee: x.fee(p.typeId, sf, p.tooth), note: x.notes?.[key] || undefined })
+    const state = planState(p, x, match)
+    // v2.19b 3. pont 8.: a tagadással „nem végeztük el” tétel díj nélküli
+    const negNd = state === 'notdone' && !(key in x.notDone)
+    out.push({ key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin: 'planned', state, fee: negNd ? 0 : x.fee(p.typeId, sf, p.tooth), note: (negNd ? [x.notes?.[key], 'diktálás: nem végeztük el'].filter(Boolean).join(' · ') : x.notes?.[key]) || undefined })
   })
   pairs.forEach(p => {
     const key = pairKey(p.tooth, p.typeId)
     const sf = p.tooth ? [...(x.surfaces[p.tooth] || [])] : []
-    out.push({ key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin: x.hasPlan ? 'added' : 'manual', state: x.itemState[key] === 'postponed' ? 'postponed' : 'done', fee: x.fee(p.typeId, sf, p.tooth) })
+    out.push({ key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin: x.hasPlan ? 'added' : 'manual', state: x.itemState[key] === 'postponed' ? 'postponed' : 'done', fee: x.fee(p.typeId, sf, p.tooth), ...(x.notes?.[key] ? { note: x.notes[key] } : {}) })
   })
   return out.sort((a, b) => (a.tooth ?? 999) - (b.tooth ?? 999))
 }

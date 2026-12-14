@@ -19,7 +19,9 @@ export const FINDING_STATES = new Set(['szuvas', 'torott', 'mozgathato', 'retina
 interface Ctx { types: TreatmentType[]; items: Item[] }
 /** a kezelési diktálás fogállapotai: a „Státusz diktálása” szabályai (csak a kimondott fogakra) + a fog nélküli leletszó a mondat előző fogára + a híd köztes tagja (hídtag) */
 export function treatStatus(text: string, dict: StatusDef[], ctx: Ctx, dentition: Dentition = 'permanent'): Record<string, string[]> {
-  const out: Record<string, string[]> = JSON.parse(JSON.stringify(analyzeStatus(text, dict, dentition, { explicitOnly: true }).teeth))
+  // v2.19b: a kezelési diktálásban a művelet kulcsszava („tömés”, „korona”) nem állapot – a „tömött”, „koronás”, „kihúzva” stb. igen
+  const skip = (toks: string[], i: number) => !/^(tomott|gyokerkezelt|gyokertomott|koronas|koronazott|implantatumos|hidtag|extrahalt|hianyz)/.test(toks[i] || '') && typeHitAt(toks, i, ctx.types).length > 0
+  const out: Record<string, string[]> = JSON.parse(JSON.stringify(analyzeStatus(text, dict, dentition, { explicitOnly: true, skip }).teeth))
   const add = (n: number, code: string) => { const l = (out[n] = out[n] || []); if (!l.includes(code)) l.push(code) }
   const isMat = (toks: string[], i: number) => ctx.items.some(it => anyKw(toks, i, it.kw))
   for (const sen of String(text || '').split(/[.!?;\n]+/)) {
@@ -232,7 +234,7 @@ export function spokenAmbAnswer(said: string, h: AmbHit): CandId | null {
 /* =====================================================================
  * 5. pont: életszerűségi ellenőrzés
  * ===================================================================== */
-export type LifeKind = 'fogszam' | 'kor' | 'felszin' | 'hianyzo' | 'mennyiseg'
+export type LifeKind = 'fogszam' | 'kor' | 'felszin' | 'hianyzo' | 'mennyiseg' | /** v2.19b 6. pont 6., 8. pont 2.: következtetett tétel – egy kattintásos megerősítés */ 'megerosites'
 export interface LifeNote {
   key: string
   kind: LifeKind

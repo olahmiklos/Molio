@@ -114,7 +114,7 @@ const MATS: Record<string, PackageLine[]> = {
   TO02: [...ANEST, ...BASE, T('tamp', 3), T('sav'), { item: 'bond', qty: 1, per: 'surface' }, { item: 'komp', qty: 1, per: 'surface' }, T('polir')],
   TO04: [...BASE, T('gic')], TO05: [...BASE, T('bond'), T('komp')], TO06: [...BASE, T('sav'), T('bond'), T('komp')],
   GY01: [...ANEST, ...BASE, T('tamp', 3), T('resz'), T('obl', 5), T('tu4'), T('ideig')], GY03: [...BASE, T('tamp', 2), T('gutta', 6), T('obl', 5), T('tu4')],
-  GY04: [...BASE, T('obl', 5), T('tu4'), T('ideig')], GY05: [...BASE, T('bond'), T('cement')], GY06: [...ANEST, ...BASE, T('resz', 3), T('obl', 10), T('tu4')],
+  GY04: [...BASE, T('obl', 5), T('tu4'), T('ideig'), T('caoh')], GY05: [...BASE, T('bond'), T('cement')], GY06: [...ANEST, ...BASE, T('resz', 3), T('obl', 10), T('tu4')],
   KO02: [...BASE, V('leny', 2)], KO03: [...BASE, V('leny', 2)], KO04: [...BASE, V('leny', 2)], KO06: BASE, KO07: [...BASE, T('ideig')], KO09: [...BASE, T('bond'), T('komp')],
   SS02: [V('topik'), ...BASE, T('tamp'), T('gez')], SS03: [...ANEST2, ...BASE, T('tamp', 2), T('gez', 2)], SS04: [...ANEST2, ...BASE, T('gez', 2), T('varrat'), T('hemo')],
   SS05: [...ANEST2, ...BASE, T('gez', 2), T('varrat'), T('hemo')], SS06: [...ANEST2, ...BASE, T('gez', 2), T('varrat')], SS09: [...ANEST, ...BASE, V('gez', 2)],

@@ -73,3 +73,23 @@ export function buildSet(): Example[] {
   TRAIN_SECTIONS.forEach(s => { if (TR[s.id]) add('betanító', s.text, TR[s.id]!) })
   return out
 }
+
+/* ---------- v2.19b (gyűjtő v2.19 10. pont): „életszerű” csoport – a lefedettségi lista LF-053–079 sorai, a teljes értelmezési láncon mérve ---------- */
+import { LF_ROWS, type LfFacts } from '../../app/utils/lfSet'
+export interface LifeExample { id: string; src: 'életszerű'; group: string; text: string; facts: LfFacts; absent: LfFacts }
+/** a csoport fajtái (10. pont 1.): tagadás, felsorolás, távirati diktálás, eltávolítás-igék, jövő idő, töltelékszavak, felismerő-torzítás, … */
+export function lifeGroupOf(cat: string): string {
+  const c = cat.toLowerCase()
+  if (c.startsWith('tagadás')) return 'tagadás'
+  if (c.startsWith('eltávolítás')) return 'eltávolítás-igék'
+  if (c.startsWith('felsorolt')) return 'felsorolás'
+  if (c.startsWith('távirati')) return 'távirati diktálás'
+  if (c.startsWith('jövő') || c.startsWith('befejezett')) return 'jövő / befejezett alak'
+  if (c.startsWith('töltelék')) return 'töltelékszavak'
+  if (c.startsWith('felismerő')) return 'felismerő-torzítás'
+  if (c.startsWith('gyökérkezelés')) return 'gyökérkezelés lépései'
+  return 'ritka fogszám-alak'
+}
+export function buildLifeSet(): LifeExample[] {
+  return LF_ROWS.filter(r => r.id >= 'LF-053' && r.id <= 'LF-079').map(r => ({ id: r.id, src: 'életszerű' as const, group: lifeGroupOf(r.cat), text: r.text, facts: r.facts, absent: r.absent || {} }))
+}

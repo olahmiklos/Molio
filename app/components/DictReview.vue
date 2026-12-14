@@ -69,13 +69,15 @@ const suffix = (n: number) => (['es', 'es', 'es', 'as', 'es', 'ös', 'os', 'es',
     </div>
     <!-- v2.11 5. pont: életszerűségi jelzés a tétel mellett, egy sorban; a mentést nem blokkolja, a jelzett mennyiség levonása csak elfogadás után -->
     <div v-for="n in tx.lifeOpen" :key="n.key" class="small row liferow" data-test="eletszeruseg">
-      <span class="badge b-yellow">Életszerűség</span><span>{{ n.text }}</span>
+      <span class="badge b-yellow">{{ n.kind === 'megerosites' ? 'Megerősítés' : 'Életszerűség' }}</span><span>{{ n.text }}</span>
       <!-- B-050: az érvénytelen fogszámú tétel fogválasztó kérdése -->
       <select v-if="n.ask === 'tooth' && n.tooth" class="inp auto sm" aria-label="Melyik fog?" data-test="eletszeruseg-fog" @change="pickLoose(n.tooth!, $event)">
         <option value="">Melyik fog?</option><option v-for="t in teeth" :key="t" :value="t">{{ t }}</option>
       </select>
       <button v-if="n.fix" class="btn sm go" type="button" data-test="eletszeruseg-javitas" @click="tx.acceptLife(n.key, 'fix')">{{ n.fix.qty !== undefined ? n.fix.label : 'Elfogadom: ' + n.fix.label }}</button>
-      <button class="btn sm" type="button" data-test="eletszeruseg-rendben" @click="tx.acceptLife(n.key, 'ok')">{{ n.kind === 'mennyiseg' ? 'Marad, levonható' : 'Rendben' }}</button>
+      <button class="btn sm" :class="{ go: n.kind === 'megerosites' }" type="button" data-test="eletszeruseg-rendben" @click="tx.acceptLife(n.key, 'ok')">{{ n.kind === 'mennyiseg' ? 'Marad, levonható' : n.kind === 'megerosites' ? 'Igen, elvégezve' : 'Rendben' }}</button>
+      <!-- v2.19b: a következtetett tétel elvetése (a tétel törlése, visszavonható) -->
+      <button v-if="n.kind === 'megerosites'" class="btn sm" type="button" data-test="megerosites-nem" @click="tx.removeItem(n.key.replace('life:megerosit:', ''))">Nem</button>
     </div>
     <div v-if="ai.state === 'err' && ui.devView" class="hint small">AI-értelmezés: {{ ai.error }} – a szabályalapú eredmény érvényes.</div>
     <!-- tanult javítás első alkalmazása (v2.4 6. pont, v2.5 4. pont 3.): jelölés „Korábbi javításod alapján” (a main ági egyszerű nézetben is)

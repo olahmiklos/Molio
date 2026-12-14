@@ -4,6 +4,7 @@ import type { Dentition, Item, StatusDef, TreatmentType } from './types'
 import { analyzeStatus, anyKw, findTeeth, kwMatchAt, tokenize, typeHitAt } from './parser'
 import { norm } from './dates'
 import { PERIO_IN_RE, PERIO_OUT_RE, perioShape } from './perio'
+import { PERFECT_TOK } from './v219b'
 
 /** a „Main-nézet előnézete” kapcsoló állapotának kulcsa (az adott böngészőben marad meg, amíg ki nem kapcsolják) */
 export const PREVIEW_KEY = 'molio-main-nezet'
@@ -126,7 +127,8 @@ function sentInfo(sent: string, c: RouteCtx, statusCtx = false): SentInfo {
   // v2.15 1. pont (B-076): státusz-nézetben / „státuszfelvétel” után a fogszám melletti állapotszó („46-os fog korona”) fogállapot –
   // kezelés csak művelet-igével („korona készült”); a „fog” szó megléte nem számít
   const op = statusCtx && toks.some(t => OP_VERB.test(t))
-  const treatTok = [...tyPos].filter(i => !STATUS_FORM.test(toks[i]!) && !(STATUS_NOUN.test(toks[i]!) && (pure.length > 0 || rest || bare || (statusCtx && ms.length > 0 && !op))))
+  // v2.19b 8. pont 2.: státusz-nézetben a befejezett alak („kihúzva”) és a „tömés” szó nélküli felszín csak állapot / lelet – kezelésben elvégzett tétel (⚠)
+  const treatTok = [...tyPos].filter(i => !STATUS_FORM.test(toks[i]!) && !(statusCtx && (PERFECT_TOK.test(toks[i]!) || toks[i] === 'tomesq')) && !(STATUS_NOUN.test(toks[i]!) && (pure.length > 0 || rest || bare || (statusCtx && ms.length > 0 && !op))))
   const treat = treatTok.length > 0 || mat
   const status = !treat && (stPos.size > 0 || (statusCtx && tyPos.size > 0)) && (ms.length > 0 || rest)
   return { treat, status, teeth: ms.length }
@@ -229,20 +231,22 @@ export function statusOfSentences(sents: string[], dict: StatusDef[], dentition:
   const add = (n: number | string, l: string[]) => { teeth[n] = [...new Set([...(teeth[n] || []), ...l])] }
   sents.forEach(s => {
     // a mondatrész foga a következő, fog nélküli mondatrész állapotára is vonatkozik („fog huszonegy, törött”)
-    let cur: number[] = []
+    let cur: number[] = [], listed = false
     s.split(/[,:]+/).forEach(seg => {
       const toks = tokenize(norm(seg)).filter(t => t !== '|')
       const ms = findTeeth(toks, { wisdomAll: true })
       const states = dict.filter(d => toks.some((_, i) => d.kw.some(kw => kwMatchAt(toks, i, kw) > 0))).map(d => d.id)
       if (toks.some(isRest) && !ms.length) {
         if (states.length) rest = [...new Set([...(rest || []), ...states])]
-        cur = []
+        cur = []; listed = false
         return
       }
       const ex = analyzeStatus(seg, dict, dentition, { explicitOnly: true }).teeth
-      if (Object.keys(ex).length) { Object.entries(ex).forEach(([n, l]) => add(n, l)); cur = Object.keys(ex).map(Number); return }
-      if (ms.length) { cur = ms.map(m => m.n); return }
+      // v2.19b 5. pont: „A tizennyolc, huszonnyolc, harmincnyolc, negyvennyolc hiányzik.” – a felsorolt (csak fogszámos) mondatrészek fogai is
+      if (Object.keys(ex).length) { const st = [...new Set(Object.values(ex).flat())]; if (listed) cur.forEach(n => add(n, st)); Object.entries(ex).forEach(([n, l]) => add(n, l)); cur = Object.keys(ex).map(Number); listed = false; return }
+      if (ms.length) { cur = listed ? [...cur, ...ms.map(m => m.n)] : ms.map(m => m.n); listed = !states.length; return }
       if (states.length) cur.forEach(n => add(n, states))
+      listed = false
     })
   })
   return { teeth, rest }

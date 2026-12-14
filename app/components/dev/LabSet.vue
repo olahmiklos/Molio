@@ -219,12 +219,12 @@ const sumCnt = (c: ReturnType<typeof sumCoverage>) => SUM_VERDICTS.map(v => `${v
 const sClass = (v?: SumVerdict) => (v === '✓' ? 'b-green' : v === 'részben' ? 'b-yellow' : v ? 'b-gray' : '')
 const lfCtx = () => { const d = db(); return { items: d.items, types: d.types, vocab: vocab.value, statusDict: d.settings.statusDict } }
 /** a jelenlegi értelmezővel (a mentett szövegen, Worker-hívás nélkül) – minden értelmező- és szótármódosítás után újraszámolódik */
-const lfLive = computed(() => lfInSet.value.map(it => { const m = lfMetaOf(it)!, v = lfVerdict(m.facts, lfFacts(it.whisper || it.ref, lfCtx())); return { id: m.id, cat: m.cat, round: m.round, baseline: m.baseline, text: it.ref, ...v } }))
+const lfLive = computed(() => lfInSet.value.map(it => { const m = lfMetaOf(it)!, v = lfVerdict(m.facts, lfFacts(it.whisper || it.ref, lfCtx()), m.absent); return { id: m.id, cat: m.cat, round: m.round, baseline: m.baseline, text: it.ref, ...v } }))
 /** az utolsó futtatás végső szövegein (ha voltak benne LF-tételek) */
 const lfLastRun = computed(() => {
   const r = lastRun.value; if (!r) return null
   const l = r.rows.map(row => ({ row, it: items.value.find(i => i.id === row.itemId) })).filter(x => x.it?.lf && !x.row.error)
-  return l.length ? coverage(l.map(x => { const m = lfMetaOf(x.it!)!; return { cat: m.cat, round: m.round, verdict: lfVerdict(m.facts, lfFacts(x.row.text, lfCtx())).verdict } })) : null
+  return l.length ? coverage(l.map(x => { const m = lfMetaOf(x.it!)!; return { cat: m.cat, round: m.round, verdict: lfVerdict(m.facts, lfFacts(x.row.text, lfCtx()), m.absent).verdict } })) : null
 })
 const lfCov = computed(() => coverage(lfLive.value))
 const lfBase = computed(() => coverage(lfInSet.value.map(i => { const m = lfMetaOf(i)!; return { cat: m.cat, round: m.round, verdict: m.baseline } })))

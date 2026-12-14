@@ -11,6 +11,7 @@ import { contentFilter } from '../v26'
 import { cachedLexicon, soundMatch, type SoundSwap } from './sound'
 import { activeSynonyms } from '../codesets'
 import { generalHit, ruleKey } from '../v211b'
+import { joinSplitTerms, removalObject } from '../v219b'
 
 export interface PersonalRule {
   id: string; from: string; to: string; active: boolean; source: 'kezi' | 'betanitas' | 'tanult' | 'javitas' | 'kozponti'; recognizer?: string; created: string
@@ -129,6 +130,12 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   // 4) közös szótár (alapszótár)
   const b = applyBase(t); t = b.text
   b.hits.forEach(x => steps.push({ kind: 'base', from: x.from, to: x.to }))
+  // v2.19b 9. pont 4.: a szétesett szakszó összevonása a szakszó-listával („kom pozit” → „kompozit”) – a hangzás szerinti illesztés előtt
+  if (o.vocab) {
+    const terms = new Set(o.vocab.entries.map(e => e.word).filter(w => w.length >= 6))
+    const j = joinSplitTerms(t, w => terms.has(w), w => o.vocab!.isKnown(w))
+    if (j.hits.length) { t = j.text; j.hits.forEach(x => steps.push({ kind: 'base', from: x.from, to: x.to })) }
+  }
   // 4b) v2.11 3. pont: hangzás szerinti illesztés (a szinonimák, a személyes javítások és az alapszótár után; a hasonlósági ⚠ előtt)
   let sound: SoundSwap[] = []
   if (o.vocab && o.sound !== false) {
@@ -149,6 +156,10 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
     const clause = clauseAround(all, off)
     if (/varrat|varrt|oltes/.test(clause)) { steps.push({ kind: 'base', from: w, to: 'szalszedes' }); return 'szalszedes' }
     if (/fogko/.test(clause)) { steps.push({ kind: 'base', from: w, to: '' }); return '' }
+    // v2.19b 4. pont (B-093): a tárgy dönt – fog / gyökér / bölcsességfog → foghúzás; régi tömés, korona → nem foghúzás (az értelmező kezeli, kérdés nélkül)
+    const obj = removalObject(clause)
+    if (obj === 'tooth') { steps.push({ kind: 'base', from: w, to: 'kihuztam' }); return 'kihuztam' }
+    if (obj === 'tomes' || obj === 'korona' || obj === 'gyokertomes') return w
     const key = `amb:${w}:${amb++}`
     const p = picks[key]
     if (p === 'extrakcio') { steps.push({ kind: 'pick', from: w, to: 'extrakció' }); return 'extrakcio' }
