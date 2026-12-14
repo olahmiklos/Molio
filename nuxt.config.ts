@@ -1,4 +1,6 @@
 import { execSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { manifestTransform } from './scripts/pwa-manifest.mjs'
 
 // a ténylegesen fordított kód azonosítója: commit, ág és a build ideje (a verziójelzés ebből készül, nem kézzel írt szöveg)
@@ -73,6 +75,10 @@ export default defineNuxtConfig({
       for (let i = pages.length - 1; i >= 0; i--) if (DEV_PAGES.includes(pages[i]!.path)) pages.splice(i, 1)
     },
     // a felhasználói kézikönyv PDF minden buildnél újra elkészül a docs/kezikonyv.md-ből (spec v2.0, 2.10)
+    // v2.19a (B-091): a kiszolgált build azonosítója a /version.json-ba (nincs a precache-ben; a régi, nyitott oldal ebből látja az új kiadást)
+    'nitro:build:public-assets': (nitro) => {
+      writeFileSync(join(nitro.options.output.publicDir, 'version.json'), JSON.stringify({ commit: BUILD.commit, branch: BUILD.branch, builtAt: BUILD.builtAt }))
+    },
     'build:before': async () => {
       const { buildManual } = await import('./scripts/build-manual.mjs')
       await buildManual()

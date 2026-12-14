@@ -28,7 +28,7 @@ export const sinceDays = (s: Suggestion) => dayDiff(s.createdAt, today())
 export const needsFollowUp = (s: Suggestion) => isOpenSuggestion(s) && dayDiff(lastTouch(s), today()) >= followUpDays(s)
 export const isOverdue = (s: Suggestion) => isOpenSuggestion(s) && !!s.due && s.due < today()
 export const defaultRemind = (s: Pick<Suggestion, 'urgency'>) => addDays(today(), s.urgency === 'urgent' ? FOLLOWUP_DAYS.urgent : FOLLOWUP_DAYS.normal)
-export const sugFee = (db: DB, s: Suggestion) => itemFee(db, s.typeId, s.surfaces)
+export const sugFee = (db: DB, s: Suggestion) => itemFee(db, s.typeId, s.surfaces, s.tooth)
 export const sugTotal = (db: DB, list: Suggestion[]) => list.reduce((sum, s) => sum + sugFee(db, s), 0)
 
 /** a „javasolt kezelés – egyeztessen időpontot” üzenet a sablonból: {név}, {kezelés}, {fogak}, {telefon}, {klinika} */

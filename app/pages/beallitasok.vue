@@ -22,6 +22,7 @@ import ClinicSchedule from '~/components/clinic/ClinicSchedule.vue'
 import SumSettings from '~/components/sum/SumSettings.vue'
 import ConflictList from '~/components/sum/ConflictList.vue'
 import { REQ_FIELDS, REQ_LABEL, type ReqField } from '~/utils/v211b'
+import { GROUPS, OWN_GROUP, FEE_CLASS, catalogIndex, groupOf } from '~/utils/v219'
 // v2.4 12. pont D: a Diktálás-labor csak a teszt / fejlesztői buildben létezik (a main buildből a kód kimarad)
 const DictLab = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DictLab.vue')) : null
 
@@ -38,6 +39,8 @@ const tab = ref<typeof TABS[number]>(okTab(route.query.tab) ? String(route.query
 watch(() => ui.devView, on => { if (!on && tab.value === 'lab') tab.value = 'clinic' })
 watch(() => route.query.tab, v => { if (okTab(v)) tab.value = String(v) as typeof TABS[number] })
 const pkgSel = ref(db.value.types[0]?.id || '')
+/** v2.19a: a kezeléstípusok a díjlista csoportjai szerint (a változatok is külön szerkeszthetők) */
+const pkgGroups = computed(() => [...GROUPS, OWN_GROUP].map(g => ({ ...g, types: db.value.types.filter(x => groupOf(x) === g.id).sort((a, b) => catalogIndex(a) - catalogIndex(b)) })).filter(g => g.types.length))
 const t = computed(() => db.value.types.find(x => x.id === pkgSel.value))
 const hours = Array.from({ length: 17 }, (_, i) => i + 6)
 const saved = () => ui.toast('Mentve')
@@ -185,7 +188,7 @@ async function resetDemo() {
       <div class="card">
         <div class="row" style="margin-bottom:14px">
           <h2 style="margin:0">Kezelési csomag</h2>
-          <select v-model="pkgSel" class="inp auto" style="min-width:260px;font-weight:700"><option v-for="x in db.types" :key="x.id" :value="x.id">{{ x.name }}</option></select>
+          <select v-model="pkgSel" class="inp auto" style="min-width:260px;font-weight:700"><optgroup v-for="g in pkgGroups" :key="g.id" :label="g.name"><option v-for="x in g.types" :key="x.id" :value="x.id">{{ x.name }}</option></optgroup></select>
           <div class="spacer" />
           <AddButton label="Új kezeléstípus" @click="addType" />
           <button v-if="t" class="btn danger" @click="delType(t.id)">Törlés</button>
@@ -194,13 +197,16 @@ async function resetDemo() {
         <div v-if="t" class="pkg-card" :style="`border-left-color:${t.color}`">
           <div class="grid3">
             <div class="field"><label class="f">Kezelés neve</label><input v-model.lazy="t.name" class="inp" @change="saved"></div>
-            <div class="field"><label class="f">Alapidő</label><select v-model.number="t.dur" class="inp" @change="saved"><option v-for="m in [30, 60, 90, 120, 150, 180]" :key="m" :value="m">{{ m }} perc</option></select></div>
+            <div class="field"><label class="f">Alapidő</label><select v-model.number="t.dur" class="inp" @change="saved"><option v-for="m in [10, 15, 20, 30, 45, 60, 90, 120, 150, 180]" :key="m" :value="m">{{ m }} perc</option></select></div>
             <div class="field"><label class="f">Ráhagyási idő utána</label><select v-model.number="t.buffer" class="inp" @change="saved"><option :value="0">nincs</option><option :value="30">30 perc</option><option :value="60">60 perc</option></select></div>
             <div class="field">
               <label class="f">Díj</label>
               <label class="switch" :class="{ on: !!t.priceBySurf }" style="margin-bottom:6px" @click.prevent="togglePriceBySurf(!t.priceBySurf)"><i />felszínszám szerint (felszín kötelező)</label>
-              <input v-if="!t.priceBySurf" v-model.number="t.price" class="inp" type="number" min="0" step="1000" @change="saved">
+              <input v-if="!t.priceBySurf && !t.byTooth" v-model.number="t.price" class="inp" type="number" min="0" step="1000" @change="saved">
             </div>
+            <template v-if="t.byTooth && !t.priceBySurf">
+              <div v-for="(l, k) in FEE_CLASS" :key="l" class="field"><label class="f">{{ l }} (Ft)</label><input v-model.number="t.byTooth[k]" class="inp" type="number" step="1000" @change="saved"></div>
+            </template>
             <template v-if="t.priceBySurf">
               <div class="field"><label class="f">1 felszín (Ft)</label><input v-model.number="t.priceBySurf[0]" class="inp" type="number" step="1000" @change="saved"></div>
               <div class="field"><label class="f">2 felszín (Ft)</label><input v-model.number="t.priceBySurf[1]" class="inp" type="number" step="1000" @change="saved"></div>

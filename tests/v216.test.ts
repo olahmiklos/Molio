@@ -119,7 +119,7 @@ describe('B-082: Státuszfelvétel tétel csak előzetes kiválasztással vagy k
     expect(marks(L)).toEqual([['statuszfelvetel', 'done', null], ['tomes', 'done', null]])
     expect(doneN(L)).toBe('2/2')
     expect(t.pendingPlan).toEqual([])
-    expect(t.itemTotal).toBe(12000 + 32000)
+    expect(t.itemTotal).toBe(12000 + 43000)
     // ha a státusz-vázlat minden sorát elvetik, a kimondott szóval elvégzett tétel a tételek között marad
     t.statusChanges.map(c => c.tooth).forEach(n => t.setStatusChange(n, null))
     expect(t.statusChanges).toEqual([])
@@ -151,7 +151,7 @@ describe('B-082: Státuszfelvétel tétel csak előzetes kiválasztással vagy k
     expect(t.items.map(i => [i.tooth, i.typeId, i.surfaces.join(''), i.state])).toEqual([[36, 'tomes', 'MO', 'done']])
     expect(t.statusChanges.find(c => c.tooth === 16)?.to).toEqual(['korona'])
     expect(t.planMarksNow).toEqual([])
-    expect(t.itemTotal).toBe(32000)
+    expect(t.itemTotal).toBe(43000)
     // a „16-os fog korona” puszta kijelentés kezelési nézetben is fogállapot; a „fog” szó nélküli „Tizenhat korona.” kezelés marad (v2.12c)
     expect(classifySentence('16-os fog korona.', C)).toBe('status')
     expect(classifySentence('16-os fog implantátum.', C)).toBe('status')
@@ -176,9 +176,9 @@ describe('B-082: Státuszfelvétel tétel csak előzetes kiválasztással vagy k
 })
 
 describe('verziójelzés: demó v2.16', () => {
-  it('a v2.16 Névjegy-sor megmarad (a verziójelzés a v2.18-tól „Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült”)', async () => {
+  it('a v2.16 Névjegy-sor megmarad (a verziójelzés a v2.19a-tól „Demó v2.19a – a v2.19 módosítási gyűjtő alapján készült”)', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.18')
+    expect(m.RELEASE_SHORT).toBe('v2.19a')
     const nv = src('../app/pages/nevjegy.vue')
     expect(nv).toContain('<b>Új a v2.16 módosítási gyűjtőben:</b> hibajavítások – a „Most a kezelés.”')
     expect(nv).toContain('<b>Új a v2.15 módosítási gyűjtőben:</b> hibajavítások – a státusz-diktálás')

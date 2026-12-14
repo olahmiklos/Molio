@@ -534,3 +534,11 @@ tr.mhl, .mat-hl { background: #fff1f6 }
 .today-row .t-time { width: 52px; font-weight: 800; flex: none }
 .today-row .t-name { font-weight: 700 }
 .today-row .t-type { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+/* v2.19a (gyűjtő v2.19 11. pont): a csoportos kezelésválasztó nyitógombja és a kiválasztott kezelés eltávolító „×”-e */
+.pick-btn { display: inline-flex; align-items: center; gap: 6px; border-color: var(--teal); color: #0b7a72; font-weight: 700 }
+.pick-btn:hover { background: #e6f7f5 }
+.chip-x { border: 0; background: rgba(255, 255, 255, .25); color: inherit; width: 22px; height: 22px; border-radius: 999px; margin-right: -8px; font-size: 15px; line-height: 1; display: inline-flex; align-items: center; justify-content: center }
+.upd-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; background: linear-gradient(90deg, #0b7a72, #13b0a5); color: #fff; font-weight: 600 }
+.upd-bar .btn { background: #fff; color: #0b7a72; border-color: #fff; font-weight: 800 }
+.upd-bar .btn.ghost { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .6) }

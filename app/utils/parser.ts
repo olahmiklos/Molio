@@ -7,6 +7,7 @@ import type { Dentition, Item, StatusDef, Surface, SurfaceMap, TreatmentType } f
 import { allTeeth, dentitionOf, isPrimary, toothRange, validTooth } from './teeth'
 import { decodeDecimal } from './dict/numbers'
 import { wordNumber } from './v210'
+import { dropVariantBase, resolveForTooth } from './v219'
 
 export const NUMW: Record<string, number> = {
   egy: 1, egyet: 1, ket: 2, ketto: 2, kettot: 2, harom: 3, harmat: 3, negy: 4, negyet: 4, ot: 5, otot: 5, hat: 6, hatot: 6, het: 7, hetet: 7,
@@ -280,12 +281,28 @@ export function findRanges(toks: string[], mentions: ToothMention[]): ToothRange
 const toothRangeOrdered = (a: number, _b: number, r: number[]) => (r[0] === a ? r : [...r].reverse())
 
 /* ---------- v2.11: kezeléstípus kulcsszava a szóhatáron (notAfter / notBefore) ---------- */
+/** a típus ponton illeszkedő legjobb kulcsszava (szóhossz, betűhossz), a notAfter / notBefore feltétellel; a kikapcsolt csoport tétele nem illeszkedik (v2.19a) */
+function typeKwAt(toks: string[], i: number, t: TreatmentType): { sp: number; sc: number } {
+  if (t.off) return { sp: 0, sc: 0 }
+  let sp = 0, sc = 0
+  for (const kw of t.kw || []) { const s = kwMatchAt(toks, i, kw); if (!s) continue; const c = norm(kw).replace(/[*\s]/g, '').length; if (c > sc) { sc = c; sp = s } }
+  if (!sp) return { sp: 0, sc: 0 }
+  if (t.notAfter && i > 0 && anyKw(toks, i - 1, t.notAfter)) return { sp: 0, sc: 0 }
+  if (t.notBefore && anyKw(toks, i + sp, t.notBefore)) return { sp: 0, sc: 0 }
+  return { sp, sc }
+}
 export function typeHitAt(toks: string[], i: number, types: TreatmentType[]): TreatmentType[] {
-  return types.filter(t => {
-    const sp = Math.max(0, ...(t.kw || []).map(kw => kwMatchAt(toks, i, kw)))
-    if (!sp) return false
-    if (t.notAfter && i > 0 && anyKw(toks, i - 1, t.notAfter)) return false
-    if (t.notBefore && anyKw(toks, i + sp, t.notBefore)) return false
+  const hits = types.filter(t => typeKwAt(toks, i, t).sp > 0)
+  if (hits.length === 0 || !types.some(t => t.v219)) return hits
+  // v2.19a (gyűjtő v2.19 11. pont 6.): a díjlista új tételeinél a konkrétabb (hosszabb, a szót lefedő) kulcsszó nyer – „korona eltávolítása”
+  // nem koronaelőkészítés, „ideiglenes gyökértömés” nem végleges gyökértömés. Csak ha az egyik fél új tétel: a meglévő típusok egymás közti viselkedése változatlan.
+  return hits.filter(t => {
+    const mine = typeKwAt(toks, i, t).sc
+    for (let j = Math.max(0, i - 3); j <= i; j++) for (const u of types) {
+      if (u === t || !(u.v219 || t.v219)) continue
+      const b = typeKwAt(toks, j, u)
+      if (b.sp && j + b.sp > i && b.sc > mine && (b.sp > 1 || j === i)) return false
+    }
     return true
   })
 }
@@ -365,6 +382,7 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
   // kezeléstípusok
   const typeHit = (i: number) => typeHitAt(toks, i, st.types)
   toks.forEach((_, i) => typeHit(i).forEach(t => types.add(t.id)))
+  dropVariantBase(types, st.types)
   const isTypeKw = (i: number) => typeHit(i).length > 0
 
   // anyagok: szavanként a leghosszabb (legkonkrétabb) kulcsszó nyer;
@@ -605,6 +623,7 @@ export function analyzeItems(text: string, st: ParseCtx): ItemParse {
     else if (bad) { current = []; curInvalid = bad.n }
     const types = new Set<string>()
     for (let i = c.from; i <= c.to; i++) if (!toothIdx.has(i)) typeHit(i).forEach(t => types.add(t.id))
+    dropVariantBase(types, st.types)
     let cue = false
     for (let i = c.from; i <= c.to; i++) if (isCue(toks[i])) cue = true
     // v2.11 2. pont (c): jövőre utaló kifejezés („két hét múlva kontroll”, „jövő héten varratszedés”) – következő teendő, nem elvégzett
@@ -671,5 +690,11 @@ export function analyzeItems(text: string, st: ParseCtx): ItemParse {
     const jMis = jaw && (jaw === 'U' ? 'felső' : 'alsó') !== ej
     if (sMis || jMis) conflicts.push({ n: m.n, said: (jaw ? [side && (side === 'R' ? 'jobb' : 'bal'), jaw === 'U' ? 'felső' : 'alsó'] : [said[0]]).filter(Boolean).join(' '), expected: `${es} ${ej}`, key: `${m.n}:${said.join(' ')}` })
   })
+  // v2.19a: tejfogszámnál (51–85) a foghúzás „Tejfog eltávolítása”
+  ;done.forEach(p => { const id = resolveForTooth(st.types, p.typeId, p.tooth); if (id !== p.typeId) { p.typeId = id; doneTypes.add(id) } })
+  suggested.forEach(p => { p.typeId = resolveForTooth(st.types, p.typeId, p.tooth) })
+  if (doneTypes.has('huzas') && !done.some(d => d.typeId === 'huzas')) doneTypes.delete('huzas')
+  // v2.19a: a kimondott változat (külön mondatrészben is: „bölcsességfog eltávolítása, harmadik fokozat”) az alaptétel helyett
+  for (let k = done.length - 1; k >= 0; k--) { const d = done[k]!; if (done.some(e => e !== d && e.tooth === d.tooth && st.types.find(t => t.id === e.typeId)?.variantOf === d.typeId)) { done.splice(k, 1); if (!done.some(e => e.typeId === d.typeId)) doneTypes.delete(d.typeId) } }
   return { done, suggested, suggestOnlyTeeth, doneTypes: [...doneTypes], conflicts }
 }

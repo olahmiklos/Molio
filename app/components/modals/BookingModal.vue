@@ -22,6 +22,8 @@ import type { PatientDraft } from '../PatientFields.vue'
 import { DURS, NEAR_DAYS, itemFromSuggestion, lateDue, patientDayCheck, patientFuture, recalcAppt, performerOf, schedulable, scheduleRatio } from '~/utils/v22'
 import { isOverdue, URGENCY } from '~/utils/suggest'
 import { sugSourceText } from '~/utils/v22'
+import { resolveForTooth } from '~/utils/v219'
+import TypePicker from '../TypePicker.vue'
 
 const props = defineProps<{ editId?: string; patientId?: string; date?: string; start?: string; doctorId?: string; typeId?: string; suggestionIds?: string[] }>()
 const data = useDataStore()
@@ -129,10 +131,23 @@ const otherDoc = computed(() => picked.value.map(id => sugs.byId(id)!).filter(g 
 const docName = (id?: string | null) => db.value.doctors.find(d => d.id === id)?.name || '–'
 function setPerformer(id: string, d: string) { sugs.setPerformer(id, d); const it = items.value.find(i => i.suggestionId === id); if (it) it.doctorId = d }
 const newItemTooth = ref<number | ''>(''), newItemType = ref('')
-function addItem() { if (!newItemType.value) return; itemsManual.value = true; items.value.push({ tooth: isBound(newItemType.value) && newItemTooth.value ? Number(newItemTooth.value) : null, typeId: newItemType.value, surfaces: [] }); if (!types.value.includes(newItemType.value)) types.value.push(newItemType.value); newItemType.value = '' }
+function addItem() {
+  if (!newItemType.value) return; itemsManual.value = true
+  const tooth = isBound(newItemType.value) && newItemTooth.value ? Number(newItemTooth.value) : null
+  // v2.19a: tejfogszámnál a foghúzás „Tejfog eltávolítása”
+  const tid = resolveForTooth(db.value.types, newItemType.value, tooth)
+  items.value.push({ tooth, typeId: tid, surfaces: [] }); if (!types.value.includes(tid)) types.value.push(tid); newItemType.value = ''
+}
+/* v2.19a (gyűjtő v2.19 11. pont 4.): a kezelés és az előjegyzett tétel a csoportos kezelésválasztóval */
+const pickerFor = ref<'' | 'types' | 'item'>('')
+function onPick(ids: string[]) {
+  if (pickerFor.value === 'types') types.value = ids
+  else ids.forEach(id => { newItemType.value = id; addItem() })
+  pickerFor.value = ''
+}
 function rmItem(i: number) { itemsManual.value = true; items.value.splice(i, 1) }
 const tName = (id: string) => db.value.types.find(t => t.id === id)?.name || id
-const fee = computed(() => (items.value.length ? items.value.reduce((s, i) => s + itemFee(db.value, i.typeId, i.surfaces), 0) : feeFor(db.value, types.value, planned.value?.teeth || [], planned.value?.surfaces)))
+const fee = computed(() => (items.value.length ? items.value.reduce((s, i) => s + itemFee(db.value, i.typeId, i.surfaces, i.tooth), 0) : feeFor(db.value, types.value, planned.value?.teeth || [], planned.value?.surfaces)))
 const typeById2 = (id: string) => db.value.types.find(t => t.id === id)?.name || id
 const slots = computed(() => slotsList(db.value))
 const free = computed(() => freeSlots(db.value, doctorId.value, dur.value, buffer.value, 10, props.editId))
@@ -360,7 +375,8 @@ async function save() {
     <div class="field">
       <label class="f">Kezelés (több is választható)</label>
       <div class="row">
-        <span v-for="t in db.types" :key="t.id" class="chip" :class="{ on: types.includes(t.id) }" @click="toggleType(t.id)">{{ t.name }} <span class="small" style="opacity:.7">{{ t.dur }}'{{ t.buffer ? ` +${t.buffer}'` : '' }}</span></span>
+        <span v-for="id in types" :key="id" class="chip on" data-test="foglalas-kezeles">{{ tName(id) }} <span class="small" style="opacity:.8">{{ db.types.find(t => t.id === id)?.dur }}'</span><button type="button" class="chip-x" :aria-label="tName(id) + ' eltávolítása'" @click="toggleType(id)">×</button></span>
+        <button type="button" class="btn sm pick-btn" data-test="foglalas-valaszto" @click="pickerFor = 'types'"><AppIcon name="list" :size="15" />{{ types.length ? 'Módosítás' : 'Kezelés választása' }}</button>
       </div>
     </div>
     <div v-if="patient && (sched.length || sgRatio?.total)" class="field">
@@ -395,8 +411,7 @@ async function save() {
       </div>
       <div class="row" style="margin-top:6px">
         <select v-model="newItemTooth" class="inp auto"><option value="">fog…</option><option v-for="n in selectTeeth('permanent')" :key="n" :value="n">{{ n }}</option></select>
-        <select v-model="newItemType" class="inp auto"><option value="">művelet…</option><option v-for="t in db.types" :key="t.id" :value="t.id">{{ t.name }}</option></select>
-        <AddButton label="Tétel" @click="addItem" />
+        <button type="button" class="btn sm pick-btn" data-test="foglalas-tetel-valaszto" @click="pickerFor = 'item'"><AppIcon name="list" :size="15" />Művelet…</button>
       </div>
     </div>
     <div class="grid3">
@@ -450,5 +465,6 @@ async function save() {
       <button class="btn" @click="ui.close()">Mégse</button>
       <button class="btn pri" @click="save">{{ ed ? 'Módosítás mentése' : 'Foglalás' }}</button>
     </template>
+    <TypePicker v-if="pickerFor" :tooth="pickerFor === 'item' && newItemTooth ? Number(newItemTooth) : (planned?.teeth.length === 1 ? planned.teeth[0] : null)" :preselected="pickerFor === 'types' ? types : []" :title="pickerFor === 'types' ? 'Kezelés' : 'Előjegyzett tétel'" :confirm-label="pickerFor === 'types' ? 'Kész' : 'Hozzáadás'" @pick="onPick" @close="pickerFor = ''" />
   </ModalShell>
 </template>

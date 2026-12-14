@@ -27,9 +27,28 @@ export function checkPrecache(dir) {
   return { ok: !errors.length, errors, urls }
 }
 
+/** v2.19a (B-091): a frissítési lánc fájljai – a _headers a /sw.js-t és a /manifest.webmanifest-et gyorsítótár nélkül adja, a /version.json létezik */
+export function checkUpdateChain(dir) {
+  const errors = []
+  const h = join(dir, '_headers')
+  if (!existsSync(h)) errors.push('nincs _headers a kimenetben')
+  else {
+    const txt = readFileSync(h, 'utf8')
+    for (const path of ['/sw.js', '/manifest.webmanifest', '/version.json']) {
+      const m = txt.match(new RegExp('^' + path.replace(/[.*]/g, '\\$&') + '\\s*\\n\\s+Cache-Control:\\s*([^\\n]+)', 'm'))
+      if (!m || !/no-cache|no-store/.test(m[1])) errors.push(`a _headers-ben a ${path} nem „no-cache”`)
+    }
+  }
+  const v = join(dir, 'version.json')
+  if (!existsSync(v)) errors.push('nincs version.json a kimenetben')
+  else { try { const j = JSON.parse(readFileSync(v, 'utf8')); if (!j.builtAt) errors.push('a version.json-ból hiányzik a builtAt') } catch { errors.push('a version.json nem érvényes JSON') } }
+  return { ok: !errors.length, errors }
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const dir = resolve(process.argv[2] || '.output/public')
   const r = checkPrecache(dir)
-  if (!r.ok) { console.error('[check-sw] HIBA:\n  ' + r.errors.join('\n  ')); process.exit(1) }
-  console.log(`[check-sw] rendben: ${r.urls.length} precache-elem, latest.json nincs benne, mind létezik (${dir})`)
+  const u = checkUpdateChain(dir)
+  if (!r.ok || !u.ok) { console.error('[check-sw] HIBA:\n  ' + [...r.errors, ...u.errors].join('\n  ')); process.exit(1) }
+  console.log(`[check-sw] rendben: ${r.urls.length} precache-elem, latest.json nincs benne, mind létezik; _headers (sw.js, manifest, version.json: no-cache) és version.json rendben (${dir})`)
 }

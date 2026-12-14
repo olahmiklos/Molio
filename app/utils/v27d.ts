@@ -37,7 +37,7 @@ export interface AssembleIn {
   hasPlan: boolean
   isBound: (typeId: string) => boolean
   surfaces: SurfaceMap
-  fee: (typeId: string, sf: Surface[]) => number
+  fee: (typeId: string, sf: Surface[], tooth?: number | null) => number
   notes?: Record<string, string>
   /** B-050: érvénytelen fogszámú mondatból jött, fog nélküli diktált tételek – külön (fog nélküli, jelölt) sor; a típus nem kerül a kijelölt fogakra */
   loose?: Pair[]
@@ -85,12 +85,12 @@ export function assembleItems(x: AssembleIn): SItem[] {
   plan.forEach(p => {
     const sf = p.tooth ? [...(x.surfaces[p.tooth]?.length ? x.surfaces[p.tooth]! : p.surfaces)] : []
     const key = pairKey(p.tooth, p.typeId)
-    out.push({ key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin: 'planned', state: planState(p, x, match), fee: x.fee(p.typeId, sf), note: x.notes?.[key] || undefined })
+    out.push({ key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin: 'planned', state: planState(p, x, match), fee: x.fee(p.typeId, sf, p.tooth), note: x.notes?.[key] || undefined })
   })
   pairs.forEach(p => {
     const key = pairKey(p.tooth, p.typeId)
     const sf = p.tooth ? [...(x.surfaces[p.tooth] || [])] : []
-    out.push({ key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin: x.hasPlan ? 'added' : 'manual', state: x.itemState[key] === 'postponed' ? 'postponed' : 'done', fee: x.fee(p.typeId, sf) })
+    out.push({ key, tooth: p.tooth, typeId: p.typeId, surfaces: sf, origin: x.hasPlan ? 'added' : 'manual', state: x.itemState[key] === 'postponed' ? 'postponed' : 'done', fee: x.fee(p.typeId, sf, p.tooth) })
   })
   return out.sort((a, b) => (a.tooth ?? 999) - (b.tooth ?? 999))
 }

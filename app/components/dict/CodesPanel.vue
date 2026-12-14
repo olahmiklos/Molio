@@ -9,12 +9,13 @@ import { HALLU_VERSION, DEFAULT_HALLU } from '~/utils/dict/filters'
 import { codeTables, DEFAULT_SYNONYMS, setSynonyms } from '~/utils/codesets'
 import { parseKw, uid, fmtDT } from '~/utils/dates'
 import { STATUS_STYLE } from '~/utils/defaults'
+import FeeList from './FeeList.vue'
 
 const data = useDataStore(), dict = useDictStore(), ui = useUiStore()
 const db = computed(() => data.db), st = computed(() => db.value.settings)
 onMounted(() => dict.init())
-const sub = ref<'syn' | 'tables' | 'status' | 'base' | 'personal' | 'hallu' | 'unknown' | 'compat' | 'learned' | 'log'>('syn')
-const SUBS: [typeof sub.value, string][] = [['syn', 'Szinonimák'], ['tables', 'Kódtáblák'], ['status', 'Fogállapotok – felismerési szótár'], ['base', 'Alapszótár'], ['personal', 'Személyes javítások'], ['hallu', 'Kitaláció-szűrő'], ['unknown', 'Ismeretlen kifejezések'], ['compat', 'Összeférhetőség'], ['learned', 'Tanult szabályok'], ['log', 'Javítási napló']]
+const sub = ref<'fees' | 'syn' | 'tables' | 'status' | 'base' | 'personal' | 'hallu' | 'unknown' | 'compat' | 'learned' | 'log'>('syn')
+const SUBS: [typeof sub.value, string][] = [['fees', 'Díjlista'], ['syn', 'Szinonimák'], ['tables', 'Kódtáblák'], ['status', 'Fogállapotok – felismerési szótár'], ['base', 'Alapszótár'], ['personal', 'Személyes javítások'], ['hallu', 'Kitaláció-szűrő'], ['unknown', 'Ismeretlen kifejezések'], ['compat', 'Összeférhetőség'], ['learned', 'Tanult szabályok'], ['log', 'Javítási napló']]
 const saved = () => ui.toast('Mentve')
 
 /* szinonimák */
@@ -62,7 +63,9 @@ const measured = computed(() => [
       <button v-for="[k, l] in SUBS" :key="k" :class="{ on: sub === k }" :data-sub="k" @click="sub = k">{{ l }}</button>
     </div>
 
-    <div v-if="sub === 'syn'" class="card">
+    <!-- v2.19a (gyűjtő v2.19 11. pont 5.): díjlista, csoportonként kikapcsolható -->
+    <FeeList v-if="sub === 'fees'" />
+    <div v-else-if="sub === 'syn'" class="card">
       <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Szinonimatábla</h2><span class="badge b-gray">{{ syn.length }} bejegyzés</span><div class="spacer" /><AddButton label="Új szinonima" @click="addSyn" /><button class="btn sm" @click="resetSyn">Alapértékek</button></div>
       <div class="scroll-x"><table class="t">
         <thead><tr><th>Ha ezt mondja…</th><th>…ezt értjük alatta</th><th>Csoport</th><th /></tr></thead>

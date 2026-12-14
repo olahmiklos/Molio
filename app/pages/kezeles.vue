@@ -43,6 +43,8 @@ import { perioOn } from '~/utils/v212b'
 import { classifySentence, matsOfType, recBadge, splitSentences, toothHistory } from '~/utils/v212c'
 import { liveDrafts } from '~/utils/v22'
 import { toothMats } from '~/utils/v217'
+import { resolveForTooth } from '~/utils/v219'
+import TypePicker from '~/components/TypePicker.vue'
 
 const data = useDataStore()
 const tx = useTreatmentStore()
@@ -253,7 +255,18 @@ function addItem() {
   if (!addType.value) return
   const bound = db.value.types.find(x => x.id === addType.value)?.toothBound
   if (bound && !addTooth.value) { ui.toast('Ehhez a művelethez fogszám kell.'); return }
-  tx.addItem(bound ? Number(addTooth.value) : null, addType.value); addType.value = ''; addTypeQ.value = ''
+  tx.addItem(bound ? Number(addTooth.value) : null, resolveForTooth(db.value.types, addType.value, bound ? Number(addTooth.value) : null)); addType.value = ''; addTypeQ.value = ''
+}
+/* v2.19a (gyűjtő v2.19 11. pont 4.): csoportos kezelésválasztó a tétel hozzáadásához (a tétellistánál és a Fog-panelen); több tétel egyszerre,
+   foghoz kötött tételnél a kiválasztott foggal (tejfognál a foghúzás „Tejfog eltávolítása”) */
+const pickerAt = ref<'' | 'add' | 'fp'>('')
+const pickerTooth = computed(() => (pickerAt.value === 'fp' ? focus.value : addTooth.value ? Number(addTooth.value) : focus.value) || null)
+function onPick(ids: string[]) {
+  const tooth = pickerTooth.value
+  const miss = ids.filter(id => db.value.types.find(x => x.id === id)?.toothBound && !tooth)
+  if (miss.length) { ui.toast('Ehhez a művelethez fogszám kell.'); return }
+  ids.forEach(id => { const bound = db.value.types.find(x => x.id === id)?.toothBound; tx.addItem(bound ? tooth : null, resolveForTooth(db.value.types, id, bound ? tooth : null)) })
+  pickerAt.value = ''; addOpen.value = false; fpOpen.value = false
 }
 function addSug() {
   if (!sugType.value) return
@@ -266,6 +279,7 @@ const fpItems = computed(() => (focus.value ? tx.items.filter(i => i.tooth === f
 const fpToggle = (i: { key: string; state: string; origin: string }) => tx.setItemState(i.key, i.state === 'done' ? (i.origin === 'planned' ? 'planned' : 'postponed') : 'done')
 function fpAddItem() {
   if (!focus.value || !fpType.value) return
+  fpType.value = resolveForTooth(db.value.types, fpType.value, focus.value) // v2.19a: tejfognál „Tejfog eltávolítása”
   tx.addItem(focus.value, fpType.value); fpType.value = ''; fpTypeQ.value = ''; fpOpen.value = false
 }
 /** B-087: a fog tételkártyájának 📦 sora – a ténylegesen levonásra kerülő mennyiséggel (v217.ts: toothMats) */
@@ -564,6 +578,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                 <template v-if="fpOpen">
                   <input v-model="fpTypeQ" class="inp auto" list="muvelet-lista-fp" placeholder="művelet…" data-test="fog-muvelet" @change="fpTypeQ = settle(fpTypeQ)" @keydown.enter="fpTypeQ = settle(fpTypeQ)">
                   <span v-if="typeNote(fpTypeQ)" class="small muted" data-test="fog-muvelet-jelzes">{{ typeNote(fpTypeQ) }}</span>
+                  <button class="btn sm pick-btn" type="button" title="Csoportos kezelésválasztó" data-test="fog-valaszto" @click="pickerAt = 'fp'"><AppIcon name="list" :size="15" /></button>
                   <datalist id="muvelet-lista-fp"><option v-for="t in typeOpts(fpTypeQ)" :key="t.id" :value="t.name" /></datalist>
                   <button class="btn sm pri" type="button" :disabled="!fpType" data-test="fog-hozzaadas" @click="fpAddItem">Hozzáadás</button>
                 </template>
@@ -632,6 +647,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
               <select v-model="addTooth" class="inp auto" data-test="tetel-fog" @change="addTooth && tx.focus(Number(addTooth))"><option value="">fog…</option><option v-for="n in teethList" :key="n" :value="n">{{ n }}</option></select>
               <input v-model="addTypeQ" class="inp auto" list="muvelet-lista" placeholder="művelet…" data-test="tetel-muvelet" @change="addTypeQ = settle(addTypeQ)" @keydown.enter="addTypeQ = settle(addTypeQ)">
               <span v-if="typeNote(addTypeQ)" class="small muted" data-test="tetel-muvelet-jelzes">{{ typeNote(addTypeQ) }}</span>
+              <button class="btn sm pick-btn" type="button" title="Csoportos kezelésválasztó" data-test="tetel-valaszto" @click="pickerAt = 'add'"><AppIcon name="list" :size="15" />Lista</button>
               <button class="btn sm pri" type="button" :disabled="!addType" data-test="tetel-hozzaadas" @click="addItem">Hozzáadás</button>
               <button class="btn sm ghost" type="button" :disabled="!addType" title="Javasolt kezelésként (az asszisztens kapja meg)" @click="addTooth && (sugTooth = addTooth); sugType = addType; addSug(); addType = ''; addTypeQ = ''">Javaslat</button>
             </template>
@@ -899,6 +915,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         <button class="btn go" @click="approve()"><AppIcon name="check" :size="16" />Mentés</button>
       </div>
     </template>
+    <TypePicker v-if="pickerAt" :tooth="pickerTooth" @pick="onPick" @close="pickerAt = ''" />
   </div>
 </template>
 

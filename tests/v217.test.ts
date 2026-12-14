@@ -266,7 +266,7 @@ describe('B-086: a karton-PDF vektoros, beágyazott betűvel', () => {
     expect([...idx].sort((a, b) => a - b)).toEqual(idx)
     expect(all).toContain('1114 Budapest, Bartók Béla út 56.')
     expect(pg).toContain('• 36 MO: Esztétikus (kompozit) tömés, fogszín A2')
-    expect(pg.some(x => /^32\s000 Ft$/.test(x))).toBe(true)
+    expect(pg.some(x => /^43\s000 Ft$/.test(x))).toBe(true)
     // a kezelési összefoglaló soronként (a Lelet / státusz külön sor)
     const lel = rec.summary!.text.split('\n').find(l => l.startsWith('Lelet / státusz: '))!
     expect(pg[pg.indexOf('Lelet / státusz:') + 1]).toBe(lel.slice('Lelet / státusz: '.length))
@@ -319,7 +319,7 @@ describe('B-086: a karton-PDF vektoros, beágyazott betűvel', () => {
 describe('verziójelzés: demó v2.17', () => {
   it('a v2.17 Névjegy-sor megmarad (a verziójelzés a v2.18-tól „Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült”)', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.18')
+    expect(m.RELEASE_SHORT).toBe('v2.19a')
     const nv = readFileSync(new URL('../app/pages/nevjegy.vue', import.meta.url), 'utf8')
     expect(nv).toContain('<b>Új a v2.17 módosítási gyűjtőben:</b> hibajavítások – a diktált fogszín a kezelt fogra kerül')
     expect(nv).toContain('<b>Új a v2.16 módosítási gyűjtőben:</b> hibajavítások – a „Most a kezelés.”')

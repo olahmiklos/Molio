@@ -29,6 +29,7 @@ export function matchType(q: string, types: TreatmentType[], synonyms?: Synonym[
   const raw = (q || '').trim()
   if (!raw) return { state: 'empty', id: '', candidates: [] }
   const n = norm(raw).trim()
+  types = types.filter(t => !t.off)
   const exact = types.find(t => norm(t.name).trim() === n)
   if (exact) return { state: 'exact', id: exact.id, candidates: [exact] }
   const toks = words(synonyms ? applySynonyms(raw, synonyms) : applySynonyms(raw))
@@ -50,7 +51,9 @@ export function matchType(q: string, types: TreatmentType[], synonyms?: Synonym[
   }
   if (!scored.length) return { state: 'none', id: '', candidates: [] }
   scored.sort((a, b) => b.sc - a.sc)
-  const top = scored.filter(x => x.sc === scored[0]!.sc)
+  let top = scored.filter(x => x.sc === scored[0]!.sc)
+  // v2.19a: döntetlennél a meglévő (nem díjlista-bővítésből származó) típus nyer – a korábbi illesztés („gyökér” → Gyökérkezelés) változatlan
+  if (top.length > 1) { const legacy = top.filter(x => !x.t.v219); if (legacy.length === 1) top = legacy }
   const candidates = scored.map(x => x.t)
   return top.length === 1 ? { state: 'one', id: top[0]!.t.id, candidates } : { state: 'many', id: '', candidates }
 }

@@ -152,6 +152,21 @@ export interface TreatmentType {
   consent?: string
   /** fogra (nem a teljes szájra) végzett művelet: a kezelési tétel foghoz kötött */
   toothBound?: boolean
+  /** v2.19a (gyűjtő v2.19 11. pont): díjlista-kód (pl. „GY02”), csoport (kódelőtag, pl. „GY”) és egység (alkalom, fog, kvadráns…) */
+  code?: string
+  group?: string
+  unit?: string
+  /** fogtípus szerinti ár: [frontfog 1–3, kisőrlő 4–5, nagyőrlő 6–8] – az ár a fogszámból automatikusan */
+  byTooth?: [number, number, number] | null
+  /** választható változat: az alaptétel azonosítója és a változat neve (a választó rákérdez; diktálásnál a kimondott változat dönt) */
+  variantOf?: string
+  variantLabel?: string
+  /** csak a választó keresőjében használt szinonimák (a diktálásban nem keletkeztetnek tételt) */
+  search?: string[]
+  /** a rendelő kikapcsolta a csoportját: a választóban nem látszik, a diktálásban nem keletkezik */
+  off?: boolean
+  /** v2.19a: a díjlistával érkezett új tétel (a kulcsszó-elsőbbség csak ezeket érinti; a meglévő 20 típus viselkedése változatlan) */
+  v219?: boolean
 }
 
 export interface RemindChoice { sms: boolean; email: boolean; timing?: NotifySettings['timing'] }

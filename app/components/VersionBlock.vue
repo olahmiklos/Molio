@@ -7,7 +7,7 @@ import { useDictStore } from '~/stores/dict'
 import { useVoiceStore } from '~/stores/voice'
 import { AI_MODEL_LABEL, WHISPER_MODEL } from '~/utils/dict/prompt'
 import { APP_VERSION, BUILD_TIME_HU, SPEC, VERSION_LINE, buildInfo, versionReport } from '~/utils/meta'
-import { checkForUpdate, lastUpdateCheck, NUXT_WATCHER_OFF } from '~/utils/updates'
+import { checkForUpdate, fetchServedVersion, hardRefresh, isNewer, lastUpdateCheck, NUXT_WATCHER_OFF } from '~/utils/updates'
 import { fmtDT } from '~/utils/dates'
 
 const data = useDataStore()
@@ -28,15 +28,18 @@ async function check() {
   state.value = 'checking'
   try {
     const reg = await checkForUpdate()
-    if (!reg) { state.value = 'unsupported'; return }
+    // v2.19a (B-091): a kiszolgált build (/version.json) összevetése is – a várakozó worker nélküli esetre
+    const newer = isNewer(await fetchServedVersion(), b)
+    if (!reg && !newer) { state.value = 'unsupported'; return }
     await new Promise(r => setTimeout(r, 1500))
-    if (reg.waiting || $pwa?.needRefresh) state.value = 'found'
+    if (newer || reg?.waiting || $pwa?.needRefresh) state.value = 'found'
     else state.value = 'latest'
   } catch { state.value = 'unsupported' }
 }
 /** az új service worker átvétele: a tárolt adatok megmaradnak, csak a program kódja cserélődik */
 function swap() {
   ui.toast('Frissítés…')
+  if (!$pwa?.needRefresh) { void hardRefresh(); return }
   $pwa?.updateServiceWorker?.(true)
   setTimeout(() => window.location.reload(), 2500)
 }

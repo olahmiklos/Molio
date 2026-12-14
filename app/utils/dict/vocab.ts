@@ -23,7 +23,7 @@ export interface Vocab {
 let cache: { key: string; v: Vocab } | null = null
 
 export function buildVocab(ctx: VocabCtx): Vocab {
-  const key = ctx.items.map(i => i.id + (i.kw || []).join()).join('|') + ctx.types.map(t => t.id + (t.kw || []).join()).join('|') + ctx.statusDict.map(d => d.id + d.kw.join()).join('|')
+  const key = ctx.items.map(i => i.id + (i.kw || []).join()).join('|') + ctx.types.map(t => t.id + (t.off ? '-' : '') + (t.kw || []).join()).join('|') + ctx.statusDict.map(d => d.id + d.kw.join()).join('|')
   if (cache?.key === key) return cache.v
   const parts = new Set<string>(), exact = new Set<string>()
   const entries: VocabEntry[] = []
@@ -38,7 +38,7 @@ export function buildVocab(ctx: VocabCtx): Vocab {
     if (w.length >= 5) entries.push({ word: w, label: label || w, cat })
   })
   ctx.items.forEach(i => (i.kw || []).forEach(k => add(k, k.replace(/\*$/, ''), 'anyag')))
-  ctx.types.forEach(t => (t.kw || []).forEach(k => add(k, k.replace(/\*$/, ''), 'művelet')))
+  ctx.types.filter(t => !t.off).forEach(t => (t.kw || []).forEach(k => add(k, k.replace(/\*$/, ''), 'művelet')))
   ctx.statusDict.forEach(d => d.kw.forEach(k => add(k, k.replace(/\*$/, ''), 'fogállapot')))
   SURFACE_WORDS.forEach(w => add(w, w, 'felszín'))
   LATIN_TOOTH.forEach(w => add(w, w, 'fogszám'))

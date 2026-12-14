@@ -87,7 +87,7 @@ describe('1. pont (B-076): a „<fogszám>-as fog <állapot>” státusz-mondat 
     // a státuszfelvétel a rögzített státusszal elvégzett; a díj: státuszfelvétel + egy (kétfelszínes) tömés
     expect(t.recordedKinds).toEqual(['status', 'treat'])
     t.autoConfirmVisit()
-    expect(t.itemTotal).toBe(12000 + 32000)
+    expect(t.itemTotal).toBe(12000 + 43000)
   })
   it('terv nélkül a kimondott „Státuszfelvétel” Státuszfelvétel tétel (v2.18, B-089 – korábban „Állapotfelmérés, kontroll”); a státusz-mondatok fogállapotok', async () => {
     const L = await load(); const { t, p, data } = L
@@ -151,24 +151,24 @@ describe('3. pont (B-078): fog nélkül tervezett tömés + diktált tömés –
     expect(fillPlan([...plan, { tooth: 36, typeId: 'tomes', surfaces: [] }], [{ tooth: 36, typeId: 'tomes' }]).plan[0]!.tooth).toBeNull()
     expect(fillPlan(plan, [{ tooth: 36, typeId: 'gyoker' }]).plan[0]!.tooth).toBeNull()
   })
-  it('az élő eset: egy „36 MO Esztétikus (kompozit) tömés” tétel, a felszín szerinti díjjal (32 000 Ft) – nincs dupla díj', async () => {
+  it('az élő eset: egy „36 MO Esztétikus (kompozit) tömés” tétel, a felszín szerinti díjjal (43 000 Ft; v2.19a díjlista) – nincs dupla díj', async () => {
     const L = await load(); const { t } = L
     appt(L, ['statuszfelvetel', 'tomes'])
     dictate(L, D1)
-    expect(t.items.filter(i => i.typeId === 'tomes').map(i => [i.tooth, i.surfaces.join(''), i.origin, i.state, i.fee])).toEqual([[36, 'MO', 'planned', 'done', 32000]])
+    expect(t.items.filter(i => i.typeId === 'tomes').map(i => [i.tooth, i.surfaces.join(''), i.origin, i.state, i.fee])).toEqual([[36, 'MO', 'planned', 'done', 43000]])
     const c = t.closing()!
-    // a Lezárás ablak: egy „36 MO tömés” sor (nem „36 MO tömés, státuszfelvétel, tömés”); a díjban a tömés egyszer (32 000 Ft)
+    // a Lezárás ablak: egy „36 MO tömés” sor (nem „36 MO tömés, státuszfelvétel, tömés”); a díjban a tömés egyszer (43 000 Ft; v2.19a díjlista)
     // v2.16 (B-082): a kimondott „Státuszfelvétel” a tervezett státuszfelvételt azonnal elvégzetté teszi (korábban csak a mentés előtti ellenőrzés tette) – a díjban egyszer (12 000 Ft)
     expect(c.rows.find(r => r.kind === 'chart')!.text).toBe('36 MO tömés, státuszfelvétel')
     expect(c.rows.find(r => r.kind === 'status')!.text).toBe('Státusz: 4 fog')
-    expect(t.itemTotal).toBe(12000 + 32000)
+    expect(t.itemTotal).toBe(12000 + 43000)
   })
   it('csak tömés tervezve, a diktálás egy fogat mond: a tervezett tétel töltődik ki', async () => {
     const L = await load(); const { t } = L
     appt(L, ['tomes'])
     dictate(L, '36-os fog, meziális okkluzális kompozit tömés.')
-    expect(rows(L)).toEqual([[36, 'tomes', 'MO', 'done', 32000]])
-    expect(t.itemTotal).toBe(32000)
+    expect(rows(L)).toEqual([[36, 'tomes', 'MO', 'done', 43000]])
+    expect(t.itemTotal).toBe(43000)
     expect(t.planAsks).toEqual([])
   })
   it('két tömés elhangzik, egy tervezett: kérdés („A tervezett … a 36-os fog?”); válaszig a terv tervezett, a válasz után a másik „kezelés közben hozzáadva”', async () => {
@@ -181,9 +181,9 @@ describe('3. pont (B-078): fog nélkül tervezett tömés + diktált tömés –
     expect(t.doneItems.map(i => i.tooth)).toEqual([36, 37])
     t.answerPlanAsk(t.planAsks[0]!.key, 37)
     expect(t.planAsks).toEqual([])
-    expect(rows(L)).toEqual([[36, 'tomes', 'O', 'done', 25000], [37, 'tomes', 'O', 'done', 25000]])
+    expect(rows(L)).toEqual([[36, 'tomes', 'O', 'done', 39500], [37, 'tomes', 'O', 'done', 39500]])
     expect(t.items.map(i => i.origin)).toEqual(['added', 'planned'])
-    expect(t.itemTotal).toBe(50000)
+    expect(t.itemTotal).toBe(79000)
   })
   it('a fog nélküli diktálás („a tömés kész”) továbbra is megerősíti a tervezett tételt', async () => {
     const L = await load(); const { t } = L
@@ -289,9 +289,9 @@ afterEach(() => { vi.unstubAllGlobals() })
 describe('verziójelzés (v2.15)', () => {
   it('Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült (v2.18-tól); egy verzióforrás (meta.ts); a v2.15 Névjegy-sor megmarad', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.18')
-    expect(m.VERSION_LINE).toBe('Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült')
-    expect(m.APP_VERSION).toBe('2.18.0')
+    expect(m.RELEASE_SHORT).toBe('v2.19a')
+    expect(m.VERSION_LINE).toBe('Demó v2.19a – a v2.19 módosítási gyűjtő alapján készült')
+    expect(m.APP_VERSION).toBe('2.19.0')
     const n = src('../app/pages/nevjegy.vue')
     expect(n).toMatch(/<b>Új a v2\.15 módosítási gyűjtőben:<\/b> hibajavítások/)
     expect(n.indexOf('Új a v2.15')).toBeGreaterThan(n.indexOf('Új a v2.14'))

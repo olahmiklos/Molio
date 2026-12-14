@@ -50,6 +50,8 @@ const refText = computed(() => (mode.value === 'sec' ? TRAIN_SECTIONS.find(s => 
 const o = reactive<DictOpts>({ noise: dict.s.prefs.noise, resample: 'uj', promptStyle: 'mondat', vad: true, recognizer: 'whisper', method: 'A', fallback: false })
 /** v2.6 2. pont 5.: kitalált „tervezett kezelés” a szakszó-szöveg alkalmi részének kiméréséhez */
 const planType = ref(''), planTooth = ref<number | null>(null)
+/** v2.19a (gyűjtő v2.19 11. pont 4.): a tervezett kezelés a csoportos kezelésválasztóból */
+const planPick = ref(false)
 const promptFn = (st?: PromptStyle) => tx.promptText(st, planType.value ? { types: [planType.value], teeth: planTooth.value ? [planTooth.value] : [] } : undefined)
 const cur = ref('')
 
@@ -285,7 +287,8 @@ async function toTreatment(t: Trial) {
       </div>
       <div class="grid3">
         <div class="field"><label class="f">Módszer</label><select v-model="o.method" class="inp" data-test="labor-modszer"><option v-for="(l, k) in MERGE_METHODS" :key="k" :value="k">{{ l }}</option></select></div>
-                <div class="field"><label class="f">Tervezett kezelés (kitalált, 2. pont)</label><select v-model="planType" class="inp"><option value="">– nincs –</option><option v-for="t in dbTypes" :key="t.id" :value="t.id">{{ t.name }}</option></select></div>
+                <div class="field"><label class="f">Tervezett kezelés (kitalált, 2. pont)</label><div class="row" style="gap:6px;flex-wrap:nowrap"><button type="button" class="btn sm pick-btn" style="flex:1;justify-content:flex-start" data-test="labor-tervezett" @click="planPick = true"><AppIcon name="list" :size="15" />{{ dbTypes.find(t => t.id === planType)?.name || '– nincs –' }}</button><button v-if="planType" type="button" class="btn sm ghost" aria-label="Tervezett kezelés törlése" @click="planType = ''">×</button></div>
+          <TypePicker v-if="planPick" :multi="false" :tooth="planTooth" title="Tervezett kezelés" :preselected="planType ? [planType] : []" @pick="ids => { planType = ids[0] || ''; planPick = false }" @close="planPick = false" /></div>
         <div v-if="planType" class="field"><label class="f">Tervezett fog</label><input v-model.number="planTooth" class="inp" type="number" min="11" max="85" placeholder="pl. 36"></div>
       </div>
       <div class="row" style="gap:10px 20px">

@@ -654,7 +654,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value; if (!x) return []
     // v2.11 2. pont (e): a tartományra vonatkozó tétel (híd) egy sor a tartomány első fogán, tagonkénti díjjal
     // v2.15 3. pont (B-078): a fog nélküli tervezett tétel a diktált foggal töltődik ki (nem lesz mellette új, dupla díjú tétel)
-    return spanItems(assembleItems({ planItems: planFill.value.plan, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf) => itemFee(db.value, tid, sf), notes: x.planNotes, loose: loosePairs.value }), itemParse.value.done, db.value.types)
+    return spanItems(assembleItems({ planItems: planFill.value.plan, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf, tooth) => itemFee(db.value, tid, sf, tooth), notes: x.planNotes, loose: loosePairs.value }), itemParse.value.done, db.value.types)
   })
   /** v2.15 3. pont (B-078): a fog nélküli tervezett tételek kitöltése; több jelöltnél kérdés (egy koppintás) */
   const planFill = computed(() => {

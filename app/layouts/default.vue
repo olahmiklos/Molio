@@ -9,7 +9,7 @@ import { useRepository } from '~/repositories'
 import { DEMO_LABEL, DEV_TOOLS, VERSION_BADGE, buildInfo } from '~/utils/meta'
 import { logVisit } from '~/utils/visit'
 import { todoAlerts } from '~/utils/v24'
-import { checkForUpdate } from '~/utils/updates'
+import { autoUpdateAllowed, checkForUpdate, fetchServedVersion, hardRefresh, isNewer } from '~/utils/updates'
 
 const data = useDataStore()
 const ui = useUiStore()
@@ -35,10 +35,15 @@ const nav = [
 const { $pwa } = useNuxtApp() as any
 const busy = computed(() => tx.active || ui.modals.length > 0 || !!ui.confirmState)
 // az új service worker aktiválása; ha a lapot még nem ő vezérli (első látogatás), nincs controllerchange, ezért biztonsági újratöltés
+// v2.19a (B-091): ha nincs várakozó új worker (a régi worker a régi programot adja), a worker leregisztrálása és a program-gyorsítótár törlése után tölt újra
 function applyUpdate() {
+  if (!$pwa?.needRefresh) { void hardRefresh(); return }
   $pwa.updateServiceWorker(true)
   setTimeout(() => window.location.reload(), 2500)
 }
+/** v2.19a (B-091): a betöltés első pillanataiban (még nincs folyamatban lévő munka) az új verzió magától átvehető – minden ágon */
+const startedAt = Date.now()
+const justStarted = () => Date.now() - startedAt < 20000
 // v2.3 6. pont: a main ágon (nyilvános demó) nincs csendes frissítés – felugró „Új verzió érhető el” ablak, OK után (piszkozatmentéssel) újratöltés;
 // a teszt ágon a korábbi működés marad (magától frissít, ha nincs folyamatban lévő munka)
 const isMain = buildInfo().env === 'DEMÓ'
@@ -46,11 +51,21 @@ const showUpdate = ref(false)
 const RESUME = 'molio-resume-v23'
 function tryAutoUpdate() {
   if (!$pwa?.needRefresh) return
+  if (justStarted() && !busy.value) { applyUpdate(); return }
   if (isMain) { showUpdate.value = true; return }
   if (busy.value) { ui.setUpdate(applyUpdate); return }
   applyUpdate()
 }
 watch(() => $pwa?.needRefresh, tryAutoUpdate, { immediate: true })
+/** v2.19a (B-091): a service workertől független verzió-ellenőrzés (/version.json): betöltéskor magától frissít (munkamenetenként célverziónként egyszer),
+ * nyitott programnál a main ágon a felugró ablak, a teszt ágon szabad állapotban a frissítés, folyamatban lévő munkánál a „Frissítés” sáv */
+async function versionCheck() {
+  const served = await fetchServedVersion()
+  if (!served || !isNewer(served, buildInfo())) return
+  if (justStarted() && !busy.value && autoUpdateAllowed(served)) { void hardRefresh(); return }
+  if (isMain && !busy.value) { showUpdate.value = true; return }
+  ui.setUpdate(applyUpdate)
+}
 // v2.5 1. pont 4. (B-008): hiányzó régi programfájlnál (régi build chunkja már nincs a szerveren) sincs csendes újratöltés navigáció közben –
 // a Nuxt automatikus chunk-reload bővítménye ki van kapcsolva (emitRouteChunkError: 'manual'); helyette a felugró ablak jelenik meg,
 // és az OK előtt a folyamatban lévő munka piszkozatba kerül (minden ágon, mert ilyenkor a program nem tud tovább dolgozni).
@@ -99,12 +114,14 @@ onMounted(() => {
   // a main ágon 4 óránként háttér-ellenőrzés a nyitott oldalon (előtérbe kerüléskor és betöltéskor is)
   // v2.5 1. pont: betöltéskor is ellenőriz (az időpont a teszt ági fejlesztői részletekben látszik)
   void checkForUpdate()
+  void versionCheck()
   if (isMain) setInterval(() => { void checkForUpdate() }, 4 * 3600 * 1000)
+  setInterval(() => { void versionCheck() }, (isMain ? 30 : 5) * 60 * 1000)
   const set = () => { ui.online = navigator.onLine }
   set(); window.addEventListener('online', set); window.addEventListener('offline', set)
   // előtérbe kerüléskor azonnal keres új verziót (telefonon, tableten a háttérből visszatérve)
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void checkForUpdate()
+    if (document.visibilityState === 'visible') { void checkForUpdate(); void versionCheck() }
   })
   window.addEventListener('keydown', e => { if (e.key === 'Escape') { if (ui.confirmState) ui.answer(false); else ui.close() } })
 })
@@ -141,10 +158,11 @@ onMounted(() => {
     <NuxtLink v-if="ap.signals.length" to="/emlekeztetok" class="alertbar" style="background:#fdecea;color:#a1241a">
       ✉ {{ ap.signals.length }} páciens lemondást jelzett az emlékeztetőre (NEM válasz) – az asszisztens döntése szükséges →
     </NuxtLink>
-    <div v-if="ui.updateAvailable" class="hint" style="margin:0;border-radius:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <b>Új verzió érhető el.</b><span>A folyamatban lévő munka befejezése után magától frissül, vagy most is újratöltheted.</span>
-      <button class="btn sm pri" @click="ui.applyUpdate()">Újratöltés most</button>
-      <button class="btn sm" @click="ui.updateAvailable = false">Később</button>
+    <!-- v2.19a (B-091): rövid, jól látható jelzés; egy kattintással frissít (az adatok megmaradnak); folyamatban lévő munkánál nem indul magától -->
+    <div v-if="ui.updateAvailable" class="upd-bar" role="status" data-test="uj-verzio-sav">
+      <b>Új verzió érhető el</b>
+      <button class="btn sm" data-test="uj-verzio-frissites" @click="ui.applyUpdate()">Frissítés</button>
+      <button class="btn sm ghost" @click="ui.updateAvailable = false">Később</button>
     </div>
     <main class="main">
       <slot />

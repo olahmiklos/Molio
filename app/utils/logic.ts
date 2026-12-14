@@ -2,6 +2,7 @@
 import { addDays, dayDiff, fmtDate, fromYmd, norm, toMin, today } from './dates'
 import type { Appointment, DB, Item, Order, Patient, Surface, SurfaceMap, TreatmentType } from './types'
 import { surfaceCount } from './teeth'
+import { priceOf } from './v219'
 
 export const HORIZON = 60 // nap – előrejelzési ablak
 
@@ -42,16 +43,17 @@ export function typeFee(t: TreatmentType, teeth: number[], surfaces?: SurfaceMap
       return s + t.priceBySurf![Math.min(3, c) - 1]!
     }, 0)
   }
+  // v2.19a: fogtípus szerinti ár (frontfog / kisőrlő / nagyőrlő) – foganként
+  if (t.byTooth && teeth.length) return teeth.reduce((s, n) => s + priceOf(t, n), 0)
   return t.price || 0
 }
 export function feeFor(db: DB, typeIds: string[], teeth: number[], surfaces?: SurfaceMap) {
   return typeIds.reduce((s, id) => { const t = typeById(db, id); return s + (t ? typeFee(t, teeth, surfaces) : 0) }, 0)
 }
-/** egy kezelési tétel díja: tömésnél a felszínek száma (1 / 2 / 3+) szerint, egyébként a művelet díja */
-export function itemFee(db: Pick<DB, 'types'>, typeId: string, surfaces: Surface[] = []) {
+/** egy kezelési tétel díja: tömésnél a felszínek száma (1 / 2 / 3+) szerint, v2.19a: fogtípus szerinti árnál a fogszámból, egyébként a művelet díja */
+export function itemFee(db: Pick<DB, 'types'>, typeId: string, surfaces: Surface[] = [], tooth?: number | null) {
   const t = db.types.find(x => x.id === typeId); if (!t) return 0
-  if (t.priceBySurf && t.needsSurface) return t.priceBySurf[Math.min(3, Math.max(1, surfaces.length)) - 1]!
-  return t.price || 0
+  return priceOf(t, tooth, surfaces.length)
 }
 /** kezelési csomag tételenként: alkalmanként = legnagyobb érték, foganként = tételenként, felszínenként = a tétel felszínei (legalább 1) */
 export function pkgForItems(db: Pick<DB, 'types'>, items: { tooth: number | null; typeId: string; surfaces: Surface[] }[]) {
@@ -68,7 +70,7 @@ export function pkgForItems(db: Pick<DB, 'types'>, items: { tooth: number | null
   new Set([...Object.keys(visit), ...Object.keys(mult)]).forEach(k => { out[k] = (visit[k] || 0) + (mult[k] || 0) })
   return out
 }
-export const apptPrice = (db: DB, a: Appointment) => (a.items?.length ? a.items.reduce((s, i) => s + itemFee(db, i.typeId, i.surfaces), 0) : feeFor(db, a.typeIds, a.planned?.teeth || [], a.planned?.surfaces))
+export const apptPrice = (db: DB, a: Appointment) => (a.items?.length ? a.items.reduce((s, i) => s + itemFee(db, i.typeId, i.surfaces, i.tooth), 0) : feeFor(db, a.typeIds, a.planned?.teeth || [], a.planned?.surfaces))
 
 /** a felszínszám a csomaghoz: ha nincs megadva, a fogak száma */
 export const surfacesFor = (teeth: number[], surfaces?: SurfaceMap) => {

@@ -3,6 +3,7 @@
 // (felszínenkénti anyagok és díjak, ráhagyási idő, színkód).
 // A beszállítók kitaláltak, az egységárak és díjak becsült, bemutató célú értékek.
 import { REMIND_SUBJ, REMIND_TPL } from './v213b'
+import { catalogMeta, v219Types } from './v219'
 import type { Item, MsgTemplate, NotifySettings, PackageLine, TreatmentType } from './types'
 
 export const SITE_ID = 'site-buda'
@@ -83,7 +84,13 @@ export function defaultTypes(): TreatmentType[] {
         { item: 'impl41', qty: 1, per: 'tooth' }, { item: 'gyogy', qty: 1, per: 'tooth' }, { item: 'varrat', qty: 1, per: 'tooth' }, { item: 'gez', qty: 2, per: 'tooth' }] },
     ...v211Types(),
     ...v214Types(),
-  ]
+  ].map(withCatalog).concat(v219Types())
+}
+/** v2.19a (gyűjtő v2.19 11. pont): a meglévő 20 típus a díjlista kódjával, csoportjával, egységével és Cooldent minta-árával
+ * (pl. kompozit tömés 39 500 / 43 000 / 46 000, foghúzás 33 000, gyökérkezelés fogtípus szerint); az azonosító, a név és a kulcsszavak változatlanok */
+function withCatalog(t: TreatmentType): TreatmentType {
+  const m = catalogMeta(t.id)
+  return m ? { ...t, ...m } : t
 }
 /** v2.14 8. pont: a vizit fajtája a tervezett kezelésből – „Státuszfelvétel” és „Parodontális státusz” időpont-típus (kitalált Cooldent-árak).
  * Diktálási kulcsszavuk nincs: a státusz- és a parodontális mondatokat a v2.12c 11. pont értelmezője ismeri fel, tételt nem képeznek. */

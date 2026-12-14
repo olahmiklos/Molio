@@ -97,6 +97,14 @@ export const LF_ROWS: LfRow[] = [
   R('LF-051', 'Státusz és kezelés (váltószavakkal)', 'Státuszfelvétel. 18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. 36-os fog, meziális okkluzális kompozit tömés.', 'állapot: 18 hiányzik, 17 tömött, 16 ép, 46 korona; 36 MO kompozit tömés; időpont nélkül Státuszfelvétel tétel; a „Most a kezelés.” nem Megjegyzés', 'fogállapot (vázlat) + kezelési tétel', '✓', 'a tételek rendben; az összefoglalóban a „Most a kezelés.” Megjegyzés-jelölt lett, a páciens-változatban AI-átírással „Most kezdődik a kezelése.”', 'v2.16 (B-081)', { fogszám: ['16', '17', '18', '36', '46'], felszín: ['36M', '36O'], elvégzett: ['statuszfelvetel', '36:tomes'], állapot: ['18:hianyzik', '17:tomott', '16:ep', '46:korona'] }),
   // v2.17 (B-083): a fogszám nélküli fogszín a kezelés fogszínt igénylő tételéhez (a közbeiktatott státusz-mondat foga nem), nem külön Megjegyzés
   R('LF-052', 'Fogszín (tételhez, státusz-mondat után)', 'Státuszfelvétel. 18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. 36-os fog, meziális okkluzális kompozit tömés. 47-es fog szuvas. A2-es fogszín. A beteg két óráig ne egyen.', '36 MO kompozit tömés, fogszín A2 (a tételen); 47 szuvas; nincs „Hiányzik: fogszín”, nincs külön Megjegyzés', 'kezelési tétel adata + fogállapot', 'részben', 'a fogszín a 47-es foghoz került: „Hiányzik: fogszín (36)”, a fogszín Megjegyzés sor lett', 'v2.17 (B-083)', { fogszám: ['16', '17', '18', '36', '46', '47'], felszín: ['36M', '36O'], elvégzett: ['statuszfelvetel', '36:tomes'], állapot: ['18:hianyzik', '17:tomott', '16:ep', '46:korona', '47:szuvas'] }),
+  // v2.19a (gyűjtő v2.19 11. pont 6.): a díjlista gyakoribb új tételei – diktálási kulcsszó a táblázat szerint, ütközés nélkül
+  R('LF-053', 'Díjlista (új tétel)', 'Harminchat, végleges gyökértömés.', '36: végleges gyökértömés (nagyőrlő ár)', 'kezelési tétel', '✗', 'a v2.18-ban nem volt ilyen kezeléstípus', 'v2.19a (11. pont)', { fogszám: ['36'], elvégzett: ['36:gy03'] }),
+  R('LF-054', 'Díjlista (új tétel)', 'Negyvenhat, korona eltávolítása.', '46: korona eltávolítása (nem koronaelőkészítés)', 'kezelési tétel', 'téves', 'koronaelőkészítés lett', 'v2.19a (11. pont)', { fogszám: ['46'], elvégzett: ['46:ko06'] }),
+  R('LF-055', 'Díjlista (tejfog)', 'Tejfog hetvenöt, foghúzás.', '75: tejfog eltávolítása', 'kezelési tétel', 'részben', 'foghúzás (maradó fog díjával)', 'v2.19a (11. pont)', { fogszám: ['75'], elvégzett: ['75:ss02'] }),
+  R('LF-056', 'Díjlista (új tétel)', 'Huszonhat, a régi gyökértömés eltávolítása, revízió.', '26: régi gyökértömés eltávolítása (revízió)', 'kezelési tétel', '✗', 'a v2.18-ban nem volt ilyen kezeléstípus', 'v2.19a (11. pont)', { fogszám: ['26'], elvégzett: ['26:gy06'] }),
+  R('LF-057', 'Díjlista (új tétel)', 'CBCT felvétel készült.', 'CBCT (3D) felvétel', 'kezelési tétel', '✗', 'a v2.18-ban nem volt ilyen kezeléstípus', 'v2.19a (11. pont)', { elvégzett: ['vd11'] }),
+  R('LF-058', 'Díjlista (új tétel)', 'Barázdazárás a harminchatoson.', '36: barázdazárás', 'kezelési tétel', '✗', 'a v2.18-ban nem volt ilyen kezeléstípus', 'v2.19a (11. pont)', { fogszám: ['36'], elvégzett: ['36:sz05'] }),
+  R('LF-059', 'Díjlista (változat)', 'Harmincnyolc, bölcsességfog eltávolítása, harmadik fokozat.', '38: bölcsességfog eltávolítása – III. fokozat', 'kezelési tétel', '✗', 'a v2.18-ban nem volt ilyen kezeléstípus', 'v2.19a (11. pont)', { fogszám: ['38'], elvégzett: ['38:ss05_3'] }),
 ]
 /** v2.11c 14. pont: az elvárt összefoglaló-sor soronként (szakasz, tartalom, kulcsadatok – a Drive-lista „Elvárt összefoglaló-sor” oszlopa) */
 const E = 'Elvégzett kezelés', L = 'Lelet / státusz', D = 'Diagnózis', T = 'Tanács a páciensnek', P = 'Terv / következő teendő', M = 'Megjegyzés'
@@ -154,6 +162,13 @@ export const LF_SUM: Record<string, SumExpect> = {
   'LF-050': S(L, '16: ép; 17: tömött; 18: hiányzik; 46: korona', ['18', 'hianyzik', '17', 'tomott', '46', 'korona']),
   'LF-051': S(L, '16: ép; 17: tömött; 18: hiányzik; 46: korona', ['18', 'hianyzik', '17', 'tomott', '46', 'korona'], ['kezeles']),
   'LF-052': S(E, '36 MO: tömés, fogszín A2', ['36', '(mo)', 'tomes', 'fogszin a2']),
+  'LF-053': S(E, '36: végleges gyökértömés', ['36', 'vegleges gyokertomes']),
+  'LF-054': S(E, '46: korona eltávolítása', ['46', 'korona eltavolitasa']),
+  'LF-055': S(E, '75: tejfog eltávolítása', ['75', 'tejfog eltavolitasa']),
+  'LF-056': S(E, '26: régi gyökértömés eltávolítása', ['26', 'gyokertomes eltavolitasa']),
+  'LF-057': S(E, 'CBCT (3D) felvétel', ['cbct']),
+  'LF-058': S(E, '36: barázdazárás', ['36', 'barazdazaras']),
+  'LF-059': S(E, '38: bölcsességfog eltávolítása, III. fokozat', ['38', 'bolcsessegfog', 'iii. fokozat']),
 }
 LF_ROWS.forEach(r => { r.sum = LF_SUM[r.id] })
 export const LF_TAG = 'lefedettség'

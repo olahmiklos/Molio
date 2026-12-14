@@ -1,17 +1,31 @@
 // Diktálási alapszótár (spec v2.3, 4. pont): szleng / köznyelvi kifejezés → hivatalos elnevezés.
 // A táblázat sorai (SZ-001…SZ-132) betöltéskor szinonimaszabályokká válnak; a demóban mind a 132 sor működik, ellenőrzési állapot nélkül.
+// v2.19a: + a díjlista 97 új tétele (SZ-133…SZ-229, „fogorvosi ellenőrzés: nincs”).
 import { norm } from '../dates'
 import { BASE_RAW } from './baseData'
+import { CATALOG_ROWS } from '../catalog219'
 import { FDI_TEETH, numberWord } from './numbers'
 import { lev, phon, similarity } from './similar'
 
 export interface BaseRow { id: string; cat: string; forms: string[]; official: string; code: string; note: string }
-export const BASE_VERSION = { version: 'v0.2', date: '2026. 11. 30.', rows: 132 }
 
-export const BASE_ROWS: BaseRow[] = BASE_RAW.split('\n').map(l => {
+/** v2.19a (gyűjtő v2.19 11. pont 6.): a díjlista új tételei „Művelet” sorként (SZ-133-tól), „fogorvosi ellenőrzés: nincs” jelöléssel.
+ * A sor kódja a díjlista-kód (a CANON-ban nincs), ezért átírást nem végez: ismert kifejezés és szakszó (a felismerést a kezeléstípus kulcsszavai végzik). */
+export const V219_CHECK_NOTE = 'fogorvosi ellenőrzés: nincs'
+function v219Rows(start: number): BaseRow[] {
+  return CATALOG_ROWS.filter(r => !r[8]).map((r, k) => {
+    const [code, name, , , , , , kw] = r
+    const paren = (name.match(/\(([^)]*)\)/)?.[1] || '').split(/\s*[/,]\s*/).filter(x => x && !/^pl\./.test(x))
+    const forms = [...new Set([name.replace(/\s*\([^)]*\)/g, '').toLowerCase(), ...paren.map(x => x.toLowerCase())])]
+    return { id: `SZ-${start + k}`, cat: 'Művelet', forms, official: name, code, note: `v2.19 11. pont – ${V219_CHECK_NOTE}; diktálási kulcsszavak: ${kw.join(', ')}` }
+  })
+}
+const RAW_ROWS: BaseRow[] = BASE_RAW.split('\n').map(l => {
   const [id, cat, forms, official, code, note] = l.split('|')
   return { id: id!, cat: cat!, forms: forms!.split(';').map(x => x.trim()).filter(Boolean), official: official!, code: code!, note: note || '' }
 })
+export const BASE_ROWS: BaseRow[] = [...RAW_ROWS, ...v219Rows(RAW_ROWS.length + 1)]
+export const BASE_VERSION = { version: 'v0.3', date: '2026. 12. 14.', rows: BASE_ROWS.length }
 
 /** a szótár sorának kódja → az értelmezőben (kulcsszavak, kódkészletek) már ismert alak; ahol nincs, a sor csak „ismert kifejezés”, tételt nem hoz létre a demó katalógusában */
 const CANON: Record<string, string> = {

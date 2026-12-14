@@ -8,6 +8,7 @@ import { useUiStore } from '~/stores/ui'
 import { useVoiceStore } from '~/stores/voice'
 import { nameConflict, nameSimilar, type Macro, type MacroLine } from '~/utils/dict/macro'
 import { uid } from '~/utils/dates'
+import TypePicker from '../TypePicker.vue'
 
 const props = defineProps<{ id?: string; fromResult?: boolean; preset?: { typeIds: string[]; mats: { item: string; qty: number }[]; sig?: string } }>()
 const data = useDataStore(), dict = useDictStore(), tx = useTreatmentStore(), ui = useUiStore(), voice = useVoiceStore()
@@ -35,6 +36,8 @@ function add(kind: 'type' | 'mat') {
   if (!lines.value.some(l => l.kind === kind && l.id === id)) lines.value.push({ kind, id, qty: kind === 'mat' ? 1 : undefined, on: true })
   addType.value = ''; addMat.value = ''
 }
+/** v2.19a: a művelet a csoportos kezelésválasztóból */
+const picker = ref(false)
 async function dictateName() {
   if (voice.recording) { voice.stop(); return }
   name.value = ''
@@ -83,11 +86,12 @@ function save() {
       <div class="spacer" /><button class="btn sm" type="button" @click="lines.splice(i, 1)">×</button>
     </div>
     <div class="row" style="margin-top:8px">
-      <select v-model="addType" class="inp auto" @change="add('type')"><option value="">+ művelet a katalógusból…</option><option v-for="t in db.types" :key="t.id" :value="t.id">{{ t.name }}</option></select>
+      <button type="button" class="btn sm pick-btn" data-test="rovidites-valaszto" @click="picker = true"><AppIcon name="list" :size="15" />+ művelet a katalógusból…</button>
       <select v-model="addMat" class="inp auto" @change="add('mat')"><option value="">+ anyag a raktárlistából…</option><option v-for="it in db.items" :key="it.id" :value="it.id">{{ it.name }} ({{ it.unit }})</option></select>
     </div>
     <div v-if="msg" class="err" style="margin-top:8px">{{ msg }}</div>
     <div v-else-if="warn" class="warn" style="margin-top:8px" data-test="rovidites-nev-figyelmeztetes">{{ warn }} A mentés így is lehetséges: kattints újra a mentésre.</div>
+    <TypePicker v-if="picker" title="Művelet a rövidítéshez" @pick="ids => { ids.forEach(id => { addType = id; add('type') }); picker = false }" @close="picker = false" />
     <template #foot>
       <button class="btn" @click="ui.close()">Mégse</button><div class="spacer" />
       <button class="btn pri" data-test="rovidites-mentes" @click="save">Rövidítés mentése</button>

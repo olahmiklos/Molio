@@ -1,0 +1,16 @@
+# v2.19a (gyűjtő v2.19 1. pont, B-091): a service worker, a regisztráló szkript, a manifest és a verziófájl gyorsítótár nélkül –
+# új kiadás után a korábban megnyitott böngésző (és a főképernyőre tett iOS PWA) is azonnal az új fájlt kapja.
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+/registerSW.js
+  Cache-Control: no-cache, no-store, must-revalidate
+/manifest.webmanifest
+  Cache-Control: no-cache
+/version.json
+  Cache-Control: no-cache, no-store, must-revalidate
+/workbox-*.js
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
