@@ -7,7 +7,7 @@ import { useUiStore } from '~/stores/ui'
 import { esc, fmtBirth, fmtDate, fmtFt, fmtLong, today } from '~/utils/dates'
 import type { Dentition } from '~/utils/types'
 import { doctorName, suggestBufferFlag, typeNames } from '~/utils/logic'
-import { teethStr } from '~/utils/teeth'
+import { teethStr, toothLabel } from '~/utils/teeth'
 import { STATUS_STYLE } from '~/utils/defaults'
 import PatientFormModal from '~/components/modals/PatientFormModal.vue'
 import BookingModal from '~/components/modals/BookingModal.vue'
@@ -250,7 +250,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
       </div>
       <div v-for="g in pending" :key="g.id" class="rec" style="cursor:pointer;border-left:3px solid var(--orange)" @click="ui.open(SuggestionModal, { id: g.id })">
         <div class="row">
-          <b>{{ tname(g.typeId) }}{{ g.tooth ? ' · ' + g.tooth + '-es fog' : '' }}</b><span class="badge" :class="URGENCY[g.urgency].cls">{{ URGENCY[g.urgency].label }}</span>
+          <b>{{ tname(g.typeId) }}{{ g.tooth ? ' · ' + toothLabel(g.tooth) : '' }}</b><span class="badge" :class="URGENCY[g.urgency].cls">{{ URGENCY[g.urgency].label }}</span>
           <span class="badge" :class="SUG_STATUS[g.status].cls">{{ SUG_STATUS[g.status].label }}</span>
           <span v-if="g.due" class="small" :style="isOverdue(g) ? 'color:var(--red);font-weight:700' : ''">határidő: {{ fmtDate(g.due) }}</span>
           <div class="spacer" /><span class="muted small" title="becsült díj">{{ fmtFt(sugFee(db, g)) }}</span>

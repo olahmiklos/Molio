@@ -100,6 +100,7 @@ export function orderSuggestions(db: DB): Suggestion[] {
   const onOrder = (id: string) => db.orders.filter(o => o.status === 'ordered' || o.status === 'partial').reduce((s, o) => s + o.lines.filter(l => l.item === id).reduce((a, l) => a + Math.max(0, l.qty - (l.received || 0)), 0), 0)
   const out: Suggestion[] = []
   db.items.forEach(it => {
+    if (it.incomplete) return
     const f = forecastItem(db, it)
     const oi = orderInfo(db, it)
     // a leadott megrendelés után az anyag kikerül a javaslatból – kivéve, ha a mennyiség nem elég vagy késik a szállítás (11. pont)

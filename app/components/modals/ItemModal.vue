@@ -3,7 +3,7 @@
 import { useDataStore } from '~/stores/data'
 import { useInventoryStore } from '~/stores/inventory'
 import { useUiStore } from '~/stores/ui'
-import { dayDiff, fmtDate, fmtNum, fmtPrice, parseKw, today } from '~/utils/dates'
+import { dayDiff, fmtDate, fmtNum, fmtPrice, parseKw, today, uid } from '~/utils/dates'
 import ReceiptModal from './ReceiptModal.vue'
 const props = defineProps<{ id: string }>()
 const data = useDataStore()
@@ -11,7 +11,7 @@ const inv = useInventoryStore()
 const ui = useUiStore()
 const it = computed(() => inv.itemById(props.id)!)
 const f = computed(() => inv.forecast(it.value))
-const form = ref({ name: it.value.name, group: it.value.group, unit: it.value.unit, supplier: it.value.supplier, target: it.value.target, lead: it.value.lead, kw: it.value.kw.join(', '), variants: (it.value.variants || []).join(', '), lotTracked: !!it.value.lotTracked, implant: !!it.value.implant, safeMode: (it.value.safety?.mode || 'qty') as 'qty' | 'weeks', safeVal: it.value.safety?.value || 0, maxPer: (it.value.maxPer ?? '') as number | '' })
+const form = ref({ name: it.value.name, group: it.value.group, unit: it.value.incomplete ? '' : it.value.unit, newPrice: '' as number | '', newStock: '' as number | '', supplier: it.value.supplier, target: it.value.target, lead: it.value.lead, kw: it.value.kw.join(', '), variants: (it.value.variants || []).join(', '), lotTracked: !!it.value.lotTracked, implant: !!it.value.implant, safeMode: (it.value.safety?.mode || 'qty') as 'qty' | 'weeks', safeVal: it.value.safety?.value || 0, maxPer: (it.value.maxPer ?? '') as number | '' })
 const lots = computed(() => inv.lots(it.value.id))
 const untracked = computed(() => inv.untracked(it.value))
 const days = (d: string) => dayDiff(today(), d)
@@ -26,13 +26,28 @@ function save() {
   i.safety = Number(v.safeVal) > 0 ? { mode: v.safeMode, value: Number(v.safeVal) } : null
   // v2.11 5. pont: szokásos max. / kezelés (üres = nincs ellenőrzés)
   i.maxPer = v.maxPer === '' || !(Number(v.maxPer) > 0) ? null : Number(v.maxPer)
-  ui.close(); ui.toast('Anyag mentve')
+  // v2.20 4. pont 8.: a diktálásból felvett anyag hiányzó adatai – mindhárom megadásával teljes, innentől vonódik le a készletből
+  if (i.incomplete && v.unit.trim() && v.newPrice !== '' && v.newStock !== '') {
+    i.price = Math.max(0, Number(v.newPrice) || 0); i.lastPrice = i.price; i.stock = Math.max(0, Number(v.newStock) || 0)
+    data.db.movements.push({ id: uid(), item: i.id, date: today(), qty: i.stock, kind: 'in', note: 'Nyitókészlet', unitPrice: i.price, avgAfter: i.price })
+    delete i.incomplete
+  }
+  ui.close(); ui.toast(i.incomplete ? 'Mentve – az anyag adatai még hiányosak' : 'Anyag mentve')
 }
 </script>
 
 <template>
   <ModalShell :title="it.name" wide>
-    <div class="row" style="margin-bottom:12px">
+    <div v-if="it.incomplete" class="warn" data-test="anyag-hianyos">
+      <b>Adatai hiányosak</b> <InfoTip>A diktálásból felvett anyag. A három adat megadásáig nincs készletlevonás.</InfoTip>
+      <div class="grid3" style="margin-top:8px">
+        <div class="field"><label class="f">Egység *</label><input v-model="form.unit" class="inp" placeholder="db, adag, ml…" data-test="hianyos-egyseg"></div>
+        <div class="field"><label class="f">Egységár (Ft) *</label><input v-model.number="form.newPrice" class="inp" type="number" min="0" data-test="hianyos-ar"></div>
+        <div class="field"><label class="f">Készlet most *</label><input v-model.number="form.newStock" class="inp" type="number" min="0" data-test="hianyos-keszlet"></div>
+      </div>
+      <button class="btn pri sm" type="button" @click="save">Mentés</button>
+    </div>
+    <div v-else class="row" style="margin-bottom:12px">
       <span class="badge" :class="f.low || f.neg ? 'b-red' : 'b-green'">Készlet: {{ it.stock }} / {{ it.target }} {{ it.unit }}</span>
       <span v-if="f.runOut" class="badge" :class="f.level === 'red' ? 'b-red' : f.level === 'yellow' ? 'b-yellow' : 'b-green'">Elfogy kb. {{ fmtDate(f.runOut) }} · rendeld meg: {{ fmtDate(f.orderBy!) }}</span>
       <span v-else class="badge b-green">2 hónapon belül nem fogy el</span>

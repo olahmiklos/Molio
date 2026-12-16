@@ -115,6 +115,8 @@ export interface Item {
   maxPer?: number | null
   /** v2.11 2. pont (d): anyagváltozat – a csomag ezen alapanyagát felülírja (pl. üvegionomer → kompozit) */
   replaces?: string | null
+  /** v2.20 4. pont 8.: a diktálásból felvett új anyag – mértékegysége, ára, készlete hiányzik (az asszisztens pótolja); addig nincs készletlevonás */
+  incomplete?: boolean
 }
 
 /** gyártási tétel (LOT) a raktárban: a kiadás lejárat szerint történik (ami előbb lejár, az fogy előbb) */
@@ -294,7 +296,7 @@ export interface VisitItem {
   shade?: string
 }
 
-export interface MaterialUse { item: string; qty: number; lots?: LotUse[]; cost?: number }
+export interface MaterialUse { item: string; qty: number; lots?: LotUse[]; cost?: number; /** v2.20 4. pont 8.: hiányos adatú új anyag volt – készletlevonás nem történt */ noStock?: boolean }
 
 export interface TreatmentRecord {
   id: string
@@ -557,4 +559,8 @@ export interface DB {
   phoneTasks?: import('./v213b').PhoneTask[]
   /** v2.13: az egyszeri migráció megtörtént (értesítési kapcsolók, emlékeztető-sablon) */
   v213?: boolean
+  /** v2.20: az egyszeri migráció megtörtént (téves gyári kulcsszavak, híd-változat) */
+  v220?: boolean
+  /** v2.20 1. pont: a demóadatok állapota („Üres indulás” / „Feltöltés”) – a mintaidőpontok újratöltéskor nem jönnek vissza */
+  demoState?: { kind: 'empty' | 'random'; at: string }
 }

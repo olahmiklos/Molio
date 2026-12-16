@@ -1,4 +1,5 @@
 // Javasolt, még be nem ütemezett kezelések (spec v2.1, 12. pont): állapotok, esedékesség, újrajelzés
+import { toothLabel } from './teeth'
 import { addDays, dayDiff, today } from './dates'
 import type { DB, Suggestion } from './types'
 import { itemFee } from './logic'
@@ -34,6 +35,6 @@ export const sugTotal = (db: DB, list: Suggestion[]) => list.reduce((sum, s) => 
 /** a „javasolt kezelés – egyeztessen időpontot” üzenet a sablonból: {név}, {kezelés}, {fogak}, {telefon}, {klinika} */
 export function fillSuggest(db: DB, s: Suggestion) {
   const p = db.patients.find(x => x.id === s.patientId), t = db.types.find(x => x.id === s.typeId)
-  const map: Record<string, string> = { 'név': p?.name || '', 'kezelés': (t?.name || s.typeId).toLowerCase(), 'fogak': s.tooth ? ` (${s.tooth}-es fog)` : '', 'telefon': db.settings.phone, 'klinika': db.settings.clinic }
+  const map: Record<string, string> = { 'név': p?.name || '', 'kezelés': (t?.name || s.typeId).toLowerCase(), 'fogak': s.tooth ? ` (${toothLabel(s.tooth)})` : '', 'telefon': db.settings.phone, 'klinika': db.settings.clinic }
   return (db.settings.suggestTemplate || '').replace(/\{([^}]+)\}/g, (m, k) => (map[k] !== undefined ? map[k]! : m))
 }

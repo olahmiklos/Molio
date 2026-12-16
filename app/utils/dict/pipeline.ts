@@ -11,6 +11,9 @@ import { contentFilter } from '../v26'
 import { cachedLexicon, soundMatch, type SoundSwap } from './sound'
 import { activeSynonyms } from '../codesets'
 import { generalHit, ruleKey } from '../v211b'
+import { expandDotted, rewriteV220, type RwHit } from '../v220'
+import { findNewMaterials, nearItems } from '../newMaterial'
+import type { Item, TreatmentType } from '../types'
 import { joinSplitTerms, removalObject } from '../v219b'
 
 export interface PersonalRule {
@@ -31,7 +34,7 @@ export interface PersonalRule {
   /** a rossz alak hangzáskulcsa (a hasonló torzítások is javulnak) */
   key?: string
 }
-export type FlagKind = 'similar' | 'ambig' | 'repeat' | 'dense' | 'chart' | 'prebooked' | 'qty' | 'ai' | 'life' | 'macro' | 'learn'
+export type FlagKind = 'similar' | 'ambig' | 'repeat' | 'dense' | 'chart' | 'prebooked' | 'qty' | 'ai' | 'life' | 'macro' | 'learn' | 'material'
 export interface FlagChoice { id: string; label: string; hint?: string }
 export interface DictFlag { key: string; kind: FlagKind; title: string; detail?: string; choices: FlagChoice[]; /** csak tudomásul vétel („Rendben”) */ info?: boolean; /** automatikus előfeltöltés: ajánlott választás */ suggested?: string; data?: Record<string, unknown> }
 export interface PipeStep { kind: 'filter' | 'repeat' | 'personal' | 'base' | 'similar' | 'pick' | 'filler' | 'sound'; from: string; to: string; /** v2.11b 6. pont: a lefutott tanult szabály; hangzás szerinti általánosítással */ rule?: string; general?: boolean }
@@ -48,6 +51,9 @@ export interface PipeOpts {
   prefer?: string[]
   /** v2.6 4. pont: tartalmi szűrés (alapból be) */
   contentFilter?: boolean
+  /** v2.20 4. pont: az anyag-törzsadatok és a kezeléstípusok – ezek megadásakor jelzi a program az ismeretlen anyagot */
+  materials?: Item[]
+  types?: TreatmentType[]
   /** v2.11 3. pont: hangzás szerinti illesztés a szótárra (alapból be, ha van szókészlet) */
   sound?: boolean
 }
@@ -83,7 +89,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+
 export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   const steps: PipeStep[] = [], flags: DictFlag[] = [], picks = o.picks || {}
   // 1) kitaláció-szűrés (13. pont)
-  const h = filterHallucinations(raw || '', o.filterList || DEFAULT_HALLU)
+  const h = filterHallucinations(expandDotted(raw || ''), o.filterList || DEFAULT_HALLU)
   h.removed.forEach(r => steps.push({ kind: 'filter', from: r, to: '' }))
   const rep = collapseRepeats(h.text)
   rep.repeats.forEach(r => { steps.push({ kind: 'repeat', from: r, to: '' }); flags.push({ key: 'repeat:' + norm(r), kind: 'repeat', title: `Ismétlődő szöveg: „${r}”`, detail: 'Csak egyszer maradt meg – ellenőrizd, hogy valóban ennyit mondtál-e.', choices: [{ id: 'ok', label: 'Rendben' }], info: true }) })
@@ -127,6 +133,18 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
     t = t.replace(new RegExp(`(?<![a-z0-9])${esc(from)}(?![a-z0-9])`, 'g'), (m) => handle(m, false))
     if (o.vocab && (r.key || ruleKey(r.from))) t = t.replace(/[a-z]+/g, (w) => (!o.vocab!.isKnown(w) && generalHit(w, r) ? handle(w, true) : w))
   }
+  // v2.20 5. pont: gyári szinonimák (felszín-összetételek, kvadráns, rövidítések) – az alapszótár előtt
+  const rw: RwHit[] = []
+  t = rewriteV220(t, rw); rw.forEach(x => steps.push({ kind: 'base', from: x.from, to: x.to }))
+  // v2.20 4. pont 4.: a törzsadatok között nem szereplő anyag – a hangzás / hasonlóság szerinti egyeztetés ehhez nem nyúl
+  const newMat = o.vocab ? findNewMaterials(t, cleaned, o.vocab, o.materials, o.types) : []
+  const matWords = new Set(newMat.filter(m => !m.shade).flatMap(m => m.heard.split(' ')).filter(w => !o.vocab!.isKnown(w) || w.length < 5))
+  if (o.materials) newMat.forEach(m => {
+    const key = 'mat:' + m.heard
+    if (picks[key]) return
+    const near = m.shade ? [] : nearItems(m.heard, o.materials!)
+    flags.push({ key, kind: 'material', title: `Új anyag: „${m.name}”`, detail: m.next ? 'A következő alkalomra hangzott el – ma nem fogy.' : undefined, choices: [{ id: 'new', label: 'Felvétel' }, ...near.map(i => ({ id: 'item:' + i.id, label: i.name.split(/[,(]/)[0]!.trim() + '?' })), { id: 'none', label: 'Nem anyag' }], data: { name: m.name, heard: m.heard, next: m.next, shade: m.shade } })
+  })
   // 4) közös szótár (alapszótár)
   const b = applyBase(t); t = b.text
   b.hits.forEach(x => steps.push({ kind: 'base', from: x.from, to: x.to }))
@@ -140,7 +158,7 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   let sound: SoundSwap[] = []
   if (o.vocab && o.sound !== false) {
     const extra = (o.personal || []).filter(x => x.active).map(x => ({ word: norm(x.to).trim(), cat: 'tanult' })).filter(x => x.word && !/\d/.test(x.word))
-    const protect = new Set<string>([...activeSynonyms(), ...(o.personal || [])].flatMap(x => norm(x.from).split(/\s+/)).filter(Boolean))
+    const protect = new Set<string>([...activeSynonyms(), ...(o.personal || [])].flatMap(x => norm(x.from).split(/\s+/)).filter(Boolean).concat([...matWords]))
     const r = soundMatch(t, { vocab: o.vocab, lex: cachedLexicon(o.vocab, extra), protect })
     if (r.swaps.length) {
       sound = r.swaps; t = r.text
@@ -172,7 +190,7 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   if (o.vocab) {
     const th = THRESHOLDS[o.threshold || 'medium']
     t = t.replace(/[a-z0-9]+/g, (w) => {
-      if (o.vocab!.isKnown(w) || AMBIG[w]) return w
+      if (o.vocab!.isKnown(w) || AMBIG[w] || matWords.has(w)) return w
       const key = 'sim:' + w, p = picks[key]
       if (p === '__none') { unknown.push(w); return w }
       if (p) { steps.push({ kind: 'pick', from: w, to: p }); return p }

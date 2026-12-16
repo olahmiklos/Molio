@@ -61,7 +61,7 @@ const statusFrom = (date: string, dentition: 'primary' | 'permanent', map: Recor
 export function seed(): DB {
   const t0 = today()
   const db: DB = {
-    version: DB_VERSION, seededAt: t0,
+    version: DB_VERSION, seededAt: t0, v220: true,
     company: { id: 'cooldent', name: 'Cooldent Kft.', address: '1114 Budapest, Bartók Béla út 56.', phone: '+36 1 555 0123', email: 'info@cooldent.example' },
     sites: [{ id: SITE_ID, companyId: 'cooldent', name: 'Budai telephely', address: '1114 Budapest, Bartók Béla út 56.', phone: '+36 1 555 0123', startHour: 10, endHour: 20 }],
     rooms: [{ id: ROOM_ID, siteId: SITE_ID, name: '1. rendelő' }],

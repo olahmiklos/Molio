@@ -594,8 +594,8 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
 
       <!-- oldal és fogszám ellentmondása (4. pont) -->
       <div v-for="c in tx.sideConflicts" :key="c.key" class="warn" style="margin:8px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-        <span>⚠ „{{ c.said }}” – a(z) {{ c.n }}-es fog {{ c.expected }} található. Melyik fogra gondolt?</span>
-        <button class="btn sm" @click="tx.confirmConflict(c.key)">Maradjon: {{ c.n }}-es fog</button>
+        <span>⚠ „{{ c.said }}” – a(z) {{ toothLabel(c.n) }} {{ c.expected }} található. Melyik fogra gondolt?</span>
+        <button class="btn sm" @click="tx.confirmConflict(c.key)">Maradjon: {{ toothLabel(c.n) }}</button>
       </div>
 
       <!-- v2.12c 6. pont (b): Kezelési tételek és Felhasznált anyagok két oszlopban (széles képernyőn); keskenyen egymás alatt -->
@@ -677,7 +677,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                 <tr v-for="r in tx.rows" :key="r.id" :class="[`st-${r.st}`, { off: !r.checked, 'mat-hl': hlMats.has(r.id) }]" @mouseenter="hlMat = r.id" @mouseleave="hlMat = null">
                   <td><input type="checkbox" :checked="r.checked" @change="tx.setChecked(r.id, ($event.target as HTMLInputElement).checked)"></td>
                   <!-- v2.12b 3. pont E6: soronként csak anyag + mennyiség; LOT és lejárat rámutatásra (a lejárt LOT kiemelve) -->
-                  <td><b :title="lotTip(r)">{{ db.items.find(i => i.id === r.id)?.name }}</b>
+                  <td><b :title="lotTip(r)">{{ db.items.find(i => i.id === r.id)?.name }}</b> <span v-if="db.items.find(i => i.id === r.id)?.incomplete" class="badge b-yellow" title="Készletlevonás csak az adatok pótlása után">adatai hiányosak</span>
                     <div v-for="l in (r.checked ? tx.lotPreview(r.id, r.qty) : []).filter(x => x.expiry && x.expiry < today())" :key="l.lot" class="small" style="color:var(--red);font-weight:700">LOT {{ l.lot }} – LEJÁRT!</div></td>
                   <td class="nowrap"><input class="q" type="number" min="0" step="1" :value="r.qty" @change="tx.setQty(r.id, Number(($event.target as HTMLInputElement).value))"> {{ db.items.find(i => i.id === r.id)?.unit }}
                     <button v-if="r.manual" class="reset" :title="`Vissza a javasolt értékre (${r.auto})`" @click="tx.resetQty(r.id)">↺</button>

@@ -168,8 +168,8 @@ describe('6. pont: távirati diktálás', () => {
   it('„Na jó, a 36-os, az MO, kompozit, A3-as színnel.” → 36 MO tömés, kompozit, fogszín A3 (a töltelékszavak nem zavarnak)', () => {
     const t = 'Na jó, a 36-os, az MO, kompozit, A3-as színnel.'
     const f = F(t)
-    expect(f).toMatchObject({ fogszám: ['36'], felszín: ['36M', '36O'], elvégzett: ['36:tomes'], anyag: ['komp'] })
-    expect(sum(t)[0]).toBe('Elvégzett kezelés: 36-es fog – Esztétikus (kompozit) tömés (MO), fogszín A3.')
+    expect(f).toMatchObject({ fogszám: ['36'], felszín: ['36M', '36O'], elvégzett: ['36:tomes'], anyag: ['komp3'] /* v2.20 4. pont 9.: A3-as fogszín → A3-as kompozit */ })
+    expect(sum(t)[0]).toBe('Elvégzett kezelés: 36-os fog – Esztétikus (kompozit) tömés (MO), fogszín A3.')
   })
   it('„Fog harminchat, MO, kompozit.” → 36 MO tömés; az üvegionomer a megfelelő anyagváltozattal', () => {
     expect(F('Fog harminchat, MO, kompozit.')).toMatchObject({ elvégzett: ['36:tomes'], anyag: ['komp'] })
@@ -278,12 +278,12 @@ describe('9. pont: ritkább fogszám-alakok és a felismerő szövegtorzításai
 
 describe('10. pont: a tesztkészlet megújítása', () => {
   it('a lefedettségi lista: LF-053–079 a 3–10. pont próbamondatai, a v2.19a díjtétel-sorai LF-080–086-ra átszámozva; mind ✓ (téves nincs)', () => {
-    expect(LF_ROWS).toHaveLength(86)
+    expect(LF_ROWS).toHaveLength(122)
     const life = LF_ROWS.filter(r => r.id >= 'LF-053' && r.id <= 'LF-079')
     expect(life).toHaveLength(27)
     expect(life.every(r => r.round.startsWith('v2.19b'))).toBe(true)
-    expect(LF_ROWS.filter(r => r.id >= 'LF-080').map(r => r.text)).toEqual(Object.values(RENUMBERED))
-    expect(Object.keys(LF_SUM)).toHaveLength(86)
+    expect(LF_ROWS.filter(r => r.id >= 'LF-080' && r.id <= 'LF-086').map(r => r.text)).toEqual(Object.values(RENUMBERED))
+    expect(Object.keys(LF_SUM)).toHaveLength(122)
     for (const r of life) expect(lfVerdict(r.facts, lfFacts(r.text, C), r.absent).verdict, r.id).toBe('✓')
   })
   it('a téves adat külön számít: a nem várt (tagadott) adat „téves”', () => {
@@ -318,8 +318,8 @@ describe('10. pont: a tesztkészlet megújítása', () => {
 })
 
 describe('verziójelzés', () => {
-  it('Demó v2.19b – a v2.19 módosítási gyűjtő alapján; a Névjegyben új v2.19b sor', () => {
-    expect(VERSION_LINE).toBe('Demó v2.19b – a v2.19 módosítási gyűjtő alapján készült')
+  it('Demó v2.20 – a v2.20 módosítási gyűjtő alapján; a Névjegyben új v2.19b sor', () => {
+    expect(VERSION_LINE).toBe('Demó v2.20 – a v2.20 módosítási gyűjtő alapján készült')
     const nv = src('../app/pages/nevjegy.vue')
     expect(nv).toContain('<b>Új a v2.19b részkiadásban (v2.19 módosítási gyűjtő):</b>')
     expect(nv.indexOf('Új a v2.19b')).toBeGreaterThan(nv.indexOf('Új a v2.19a'))

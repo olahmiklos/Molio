@@ -274,7 +274,7 @@ describe('B-090: az AI-összefoglaló automatikus újragenerálása a tételek /
   })
   it('mondatszintű eltérés-jelzés: a hibás mondat és az ok („érzéstelenítés – a tételekben nincs”), nem csak számok', async () => {
     const { checkProSummary } = await import('../app/utils/v213c')
-    const src0 = { dictated: '36-os fog, meziális okkluzális kompozit tömés.', facts: ['Elvégzett kezelés: 36-es fog – Esztétikus (kompozit) tömés (MO).', 'Hiányzik: érzéstelenítés (36)'], teeth: [36] }
+    const src0 = { dictated: '36-os fog, meziális okkluzális kompozit tömés.', facts: ['Elvégzett kezelés: 36-os fog – Esztétikus (kompozit) tömés (MO).', 'Hiányzik: érzéstelenítés (36)'], teeth: [36] }
     const c = checkProSummary('A 36-os fogon kompozit tömés készült. Helyi érzéstelenítést adtunk 4%-os Artikainnal.', src0)
     expect(c.ok).toBe(false)
     expect(c.sentences).toEqual([{ text: 'Helyi érzéstelenítést adtunk 4%-os Artikainnal.', issues: ['a forrásban nem szereplő szám: 4', 'érzéstelenítés – a tételekben / a bejelölt anyagokban nincs'] }])
@@ -316,13 +316,13 @@ describe('B-090: az AI-összefoglaló automatikus újragenerálása a tételek /
 describe('verziójelzés: demó v2.18', () => {
   it('Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült; Névjegy v2.18 sor; a régi sorok változatlanok', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.APP_VERSION).toBe('2.19.0')
-    expect(m.RELEASE_SHORT).toBe('v2.19b')
-    expect(m.COLLECTOR).toBe('v2.19')
-    expect(m.VERSION_LINE).toBe('Demó v2.19b – a v2.19 módosítási gyűjtő alapján készült')
-    expect(m.EXPORT_VERSION).toBe('demó v2.19b · gyűjtő v2.19')
-    expect(m.VERSION_BADGE).toMatch(/^Demó v2\.19b · gyűjtő 2\.19 · \d{4}-\d{2}-\d{2}$/)
-    expect(JSON.parse(src('../package.json')).version).toBe('2.19.0')
+    expect(m.APP_VERSION).toBe('2.20.0')
+    expect(m.RELEASE_SHORT).toBe('v2.20')
+    expect(m.COLLECTOR).toBe('v2.20')
+    expect(m.VERSION_LINE).toBe('Demó v2.20 – a v2.20 módosítási gyűjtő alapján készült')
+    expect(m.EXPORT_VERSION).toBe('demó v2.20 · gyűjtő v2.20')
+    expect(m.VERSION_BADGE).toMatch(/^Demó v2\.20 · gyűjtő 2\.20 · \d{4}-\d{2}-\d{2}$/)
+    expect(JSON.parse(src('../package.json')).version).toBe('2.20.0')
     const nv = src('../app/pages/nevjegy.vue')
     expect(nv).toContain('<b>Új a v2.18 módosítási gyűjtőben:</b>')
     expect(nv).toContain('<b>Új a v2.17 módosítási gyűjtőben:</b>')

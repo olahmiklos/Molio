@@ -371,7 +371,7 @@ export function isShadeOnly(text: string): boolean {
     .replace(/(?<![a-z])(a|az|es|is|fog|foge|fogszin\w*|szin\w*|tomes\w*|korona\w*|hid\w*|vita|kulcs\w*|lett|legyen|valasztott\w*|valasztottam|valasztottuk)(?![a-z])/g, ' ')
   return !/[a-z0-9]/.test(rest)
 }
-/** a kezelési sor fogszínnel: „36-es fog – Esztétikus (kompozit) tömés (O).” → „… (O), fogszín A2.” */
+/** a kezelési sor fogszínnel: „36-os fog – Esztétikus (kompozit) tömés (O).” → „… (O), fogszín A2.” */
 export const withShade = (line: string, shade?: string) => (shade ? line.replace(/\.?\s*$/, `, fogszín ${shade}.`) : line)
 /** „Hiányzik: fogszín (36), munkahossz (46)”; ha minden megvan: üres (a sor nem jelenik meg) */
 export const missingLine = (m: Missing[]) => (m.length ? `Hiányzik: ${[...new Set(m.map(x => x.label))].join(', ')}` : '')

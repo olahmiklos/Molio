@@ -97,7 +97,7 @@ export const CATALOG_ROWS: CatRow[] = [
   ["KI05", "Precíziós rögzítőelem", "db", 84000, "", false, false, ["precizios*", "retencios elem*"], null],
   ["KI06", "Kis ideiglenes pótlás", "db", 35000, "", false, false, ["kis ideiglenes potlas*", "csatos ideiglenes*"], null],
   ["KI07", "Ideiglenes teljes fogsor", "állcsont", 140000, "", false, false, ["ideiglenes fogsor*"], null],
-  ["KI08", "Fogsor alábélelése", "db", 46000, "", false, false, ["fogsor alabelel*", "alabeleles*"], null],
+  ["KI08", "Fogsor alábélelése", "db", 46000, "", false, false, ["fogsor alabelel*", "protezis alabelel*"], null],
   ["KI09", "Fogsor javítása", "db", 39000, "", false, false, ["fogsor javit*", "fogsorjavit*"], null],
   ["FS01", "Fogszabályozási konzultáció", "alkalom", 15000, "", false, false, ["fogszabalyozasi konzultaci*"], null],
   ["FS02", "Fogszabályozási konzultáció dokumentációval", "alkalom", 35000, "", false, false, ["fogszabalyozasi dokumentaci*"], null],

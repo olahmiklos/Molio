@@ -3,6 +3,7 @@
 // Forrás: Molio_diktalasi_lefedettseg (Google Sheets: Összesítő + Lefedettség lap); a „jelenlegi eredmény” oszlop a v2.9 (a60e217) állapota.
 // v2.11a (gyűjtő v2.11 2. pont): a v2.10 helyőrző azonosítói a végleges kezeléstípus- / anyag- / állapot-azonosítókra cserélve
 // (pl. panoramarontgen → opg, uvegionomer → gic, korona-rogzites → cementezes); LF-010: a fluoridlakk fluoridálás is (2. pont (d)); LF-027 a (e) körbe került.
+import { toothLabel } from './teeth'
 import type { Item, StatusDef, TreatmentType } from './types'
 import type { SetFacts, SetItem } from './labSet'
 import { analyze, analyzeItems, analyzeStatus, negatedFacts, removalNotes, rootStepLines } from './parser'
@@ -13,7 +14,7 @@ import { contentFilter } from './v26'
 import { freeStatements, type FreeCat } from './v210'
 // v2.11c (gyűjtő v2.11 13. és 14. pont): +3 példamondat a több diktálás összefűzéséhez (LF-035–037); minden sorhoz elvárt összefoglaló-sor (`sum`),
 // a pontosítás („nem, a 37-es”, „mégis három ampulla”) a felismerésben is érvényes; `lfSummary`: az összefoglaló a kezeléssel azonos lánccal (AI nélkül).
-import { rangePairKey, treatStatus } from './v211'
+import { rangeLabel, rangePairKey, treatStatus } from './v211'
 import { anesthFacts, detailFacts, doneShades, dropAnesthDone, diagLine, withShade, diagnoses, eventSentences, extraKinds, infoFacts, isShadeOnly, sentenceDetails, shadePlan, wantsShade } from './v211b'
 import { freeLine, freeSection, stmtId } from './v210'
 import { statusFindingLine, summarySkeleton, type SummaryLine } from './v26'
@@ -114,7 +115,7 @@ export const LF_ROWS: LfRow[] = [
   R('LF-062', 'Felsorolt fogak', 'A 36-os és a 37-es fogon okkluzális kompozit tömés.', '36 O és 37 O kompozit tömés', 'kezelési tétel + anyag', 'részben', 'a felszín csak a 37-en', 'v2.19b (5. pont)', { fogszám: ['36', '37'], felszín: ['36O', '37O'], elvégzett: ['36:tomes', '37:tomes'], anyag: ['komp'] }),
   R('LF-063', 'Felsorolt fogak (állapot)', 'A tizennyolc, huszonnyolc, harmincnyolc, negyvennyolc hiányzik.', '18, 28, 38, 48 hiányzik', 'fogállapot (vázlat)', 'részben', 'csak a 48 hiányzik', 'v2.19b (5. pont)', { fogszám: ['18', '28', '38', '48'], állapot: ['18:hianyzik', '28:hianyzik', '38:hianyzik', '48:hianyzik'] }),
   R('LF-064', 'Ritka fogszám-alak (tejfog betűjele)', 'Jobb alsó D tejfog, extrakció.', '84: tejfog eltávolítása', 'kezelési tétel', 'részben', 'foghúzás fogszám nélkül', 'v2.19b (9. pont)', { fogszám: ['84'], elvégzett: ['84:ss02'] }),
-  R('LF-065', 'Távirati diktálás', 'Na jó, a 36-os, az MO, kompozit, A3-as színnel.', '36 MO tömés, kompozit, fogszín A3', 'kezelési tétel + anyag', 'részben', '36, kompozit 1; nincs tömés tétel, felszín, fogszín', 'v2.19b (6. pont)', { fogszám: ['36'], felszín: ['36M', '36O'], elvégzett: ['36:tomes'], anyag: ['komp'] }),
+  R('LF-065', 'Távirati diktálás', 'Na jó, a 36-os, az MO, kompozit, A3-as színnel.', '36 MO tömés, kompozit, fogszín A3', 'kezelési tétel + anyag', 'részben', '36, kompozit 1; nincs tömés tétel, felszín, fogszín', 'v2.19b (6. pont)', { fogszám: ['36'], felszín: ['36M', '36O'], elvégzett: ['36:tomes'], anyag: ['komp3'] }),
   R('LF-066', 'Távirati diktálás', 'Fog harminchat, MO, kompozit.', '36 MO tömés, kompozit', 'kezelési tétel + anyag', 'részben', '36 MO, kompozit 1; nincs tömés tétel', 'v2.19b (6. pont)', { fogszám: ['36'], felszín: ['36M', '36O'], elvégzett: ['36:tomes'], anyag: ['komp'] }),
   R('LF-067', 'Gyökérkezelés lépései', 'Fog harminchat, gyökértömés.', '36: végleges gyökértömés (GY03)', 'kezelési tétel', '✓', 'a v2.19a óta végleges gyökértömés', 'v2.19b (7. pont)', { fogszám: ['36'], elvégzett: ['36:gy03'] }),
   R('LF-068', 'Gyökérkezelés lépései', 'Fog harminchat, trepanálás, csatornatágítás, kalcium-hidroxid betét, ideiglenes zárás.', '36: első ülés / trepanálás (GY01), gyökérkezelés, gyógyszeres betét (GY04); kalcium-hidroxid és ideiglenes tömőanyag; ideiglenes tömés tétel nincs', 'kezelési tétel + anyag, összefoglaló', 'részben', '36: gyökérkezelés + GY04, ideiglenes anyag 1; a lépések és a kalcium-hidroxid nem jönnek ki', 'v2.19b (7. pont)', { fogszám: ['36'], elvégzett: ['36:gy01', '36:gyoker', '36:gy04'], anyag: ['caoh', 'ideig'] }, { elvégzett: ['36:ideigtomes'] }),
@@ -137,6 +138,43 @@ export const LF_ROWS: LfRow[] = [
   R('LF-084', 'Díjlista (új tétel)', 'CBCT felvétel készült.', 'CBCT (3D) felvétel', 'kezelési tétel', '✗', 'a v2.18-ban nem volt ilyen kezeléstípus', 'v2.19a (11. pont)', { elvégzett: ['vd11'] }),
   R('LF-085', 'Díjlista (új tétel)', 'Barázdazárás a harminchatoson.', '36: barázdazárás', 'kezelési tétel', '✗', 'a v2.18-ban nem volt ilyen kezeléstípus', 'v2.19a (11. pont)', { fogszám: ['36'], elvégzett: ['36:sz05'] }),
   R('LF-086', 'Díjlista (változat)', 'Harmincnyolc, bölcsességfog eltávolítása, harmadik fokozat.', '38: bölcsességfog eltávolítása – III. fokozat', 'kezelési tétel', '✗', 'a v2.18-ban nem volt ilyen kezeléstípus', 'v2.19a (11. pont)', { fogszám: ['38'], elvégzett: ['38:ss05_3'] }),
+  // v2.20 (gyűjtő v2.20 5. pont 5., B-094–B-105): a gyári szinonimapárok és a javított hibák próbamondatai (kitalált mondatok)
+  R('LF-087', 'Gyári szinonima', 'Jobb fenn hatos, foghúzás.', '16: foghúzás', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['16'], elvégzett: ['16:huzas'] }),
+  R('LF-088', 'Gyári szinonima', 'Bal fönt ötös, foghúzás.', '25: foghúzás', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['25'], elvégzett: ['25:huzas'] }),
+  R('LF-089', 'Gyári szinonima', 'Jobb fönn hetes, foghúzás.', '17: foghúzás', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['17'], elvégzett: ['17:huzas'] }),
+  R('LF-090', 'Gyári szinonima', 'Jobb felül négyes, foghúzás.', '14: foghúzás', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['14'], elvégzett: ['14:huzas'] }),
+  R('LF-091', 'Gyári szinonima', 'Bal lenn hetes, foghúzás.', '37: foghúzás', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['37'], elvégzett: ['37:huzas'] }),
+  R('LF-092', 'Gyári szinonima', 'Jobb alul hatos, foghúzás.', '46: foghúzás', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['46'], elvégzett: ['46:huzas'] }),
+  R('LF-093', 'Gyári szinonima', 'Harmincötös, okkluzodisztális tömés.', '35 OD: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['35'], felszín: ['35O', '35D'], elvégzett: ['35:tomes'] }),
+  R('LF-094', 'Gyári szinonima', 'Harminchetes, diszto-okkluzális tömés.', '37 OD: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['37'], felszín: ['37O', '37D'], elvégzett: ['37:tomes'] }),
+  R('LF-095', 'Gyári szinonima', 'Huszonhatos, okkluzomeziális tömés.', '26 MO: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['26'], felszín: ['26M', '26O'], elvégzett: ['26:tomes'] }),
+  R('LF-096', 'Gyári szinonima', 'Negyvennégyes, mezio-okkluzális tömés.', '44 MO: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['44'], felszín: ['44M', '44O'], elvégzett: ['44:tomes'] }),
+  R('LF-097', 'Gyári szinonima', 'Huszonhetes, disztookkluzomeziális tömés.', '27 MOD: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['27'], felszín: ['27M', '27O', '27D'], elvégzett: ['27:tomes'] }),
+  R('LF-098', 'Gyári szinonima', 'Negyvenhetes, okkluzo-bukkális tömés.', '47 OV: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['47'], felszín: ['47O', '47V'], elvégzett: ['47:tomes'] }),
+  R('LF-099', 'Gyári szinonima', 'Fog tizenöt, OD tömés.', '15 OD: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['15'], felszín: ['15O', '15D'], elvégzett: ['15:tomes'] }),
+  R('LF-100', 'Gyári szinonima', 'Fog harminchat, DOM tömés.', '36 MOD: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['36'], felszín: ['36M', '36O', '36D'], elvégzett: ['36:tomes'] }),
+  R('LF-101', 'Gyári szinonima', '24-es, D-O tömés.', '24 OD: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['24'], felszín: ['24O', '24D'], elvégzett: ['24:tomes'] }),
+  R('LF-102', 'Gyári szinonima', '47-es, B tömés.', '47 V: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['47'], felszín: ['47V'], elvégzett: ['47:tomes'] }),
+  R('LF-103', 'Gyári szinonima', '26-os, P tömés.', '26 L: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['26'], felszín: ['26L'], elvégzett: ['26:tomes'] }),
+  R('LF-104', 'Gyári szinonima', '36-os, L tömés.', '36 L: tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['36'], felszín: ['36L'], elvégzett: ['36:tomes'] }),
+  R('LF-105', 'Gyári szinonima', 'OP felvétel készült.', 'panorámaröntgen', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { elvégzett: ['opg'] }),
+  R('LF-106', 'Gyári szinonima', 'Panoráma készült.', 'panorámaröntgen', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { elvégzett: ['opg'] }),
+  R('LF-107', 'Gyári szinonima', 'CT felvétel készült.', 'CBCT felvétel', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { elvégzett: ['vd11'] }),
+  R('LF-108', 'Gyári szinonima', 'Kúpsugaras CT készült.', 'CBCT felvétel', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { elvégzett: ['vd11'] }),
+  R('LF-109', 'Gyári szinonima', 'Harminchatos, kisröntgen.', '36: intraorális röntgen', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['36'], elvégzett: ['36:rtg'] }),
+  R('LF-110', 'Gyári szinonima', 'Negyvennyolcas, exó.', '48: foghúzás', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['48'], elvégzett: ['48:huzas'] }),
+  R('LF-111', 'Gyári szinonima', 'Huszonhatos, gyk. folytatása.', '26: gyökérkezelés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['26'], elvégzett: ['26:gyoker'] }),
+  R('LF-112', 'Gyári szinonima', 'Harmincnyolcas foghúzás, szutúra.', '38: foghúzás; sebészi varróanyag', 'kezelési tétel + anyag', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['38'], elvégzett: ['38:huzas'], anyag: ['varrat'] }),
+  R('LF-113', 'Gyári szinonima', 'Huszonötös, fedőtömés.', '25: kompozit tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['25'], elvégzett: ['25:tomes'] }),
+  R('LF-114', 'Gyári szinonima', 'Következő ülésben a harminchatos gyökérkezelése.', 'következő teendő: 36 gyökérkezelés', 'következő teendő', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['36'], javaslat: ['36:gyoker'] }),
+  R('LF-115', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Huszonhatos okkluzális tömés, alábélelésnek Ionoseal.', '26 O: tömés; Ionoseal; fogsor-tétel nincs', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-094)', { fogszám: ['26'], felszín: ['26O'], elvégzett: ['26:tomes'], anyag: ['ionoseal'] }, { elvégzett: ['ki08', '26:to04'] }),
+  R('LF-116', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Felső fogsor alábélelése.', 'fogsor alábélelése', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-094)', { elvégzett: ['ki08'] }),
+  R('LF-117', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Negyvenhetes gyökérkezelés, harmincötös csúcsig tágítva.', '47: gyökérkezelés; a 35 tágítóméret', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-097)', { fogszám: ['47'], elvégzett: ['47:gyoker'] }, { fogszám: ['35'], anyag: ['gutta', 'resz'] }),
+  R('LF-118', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Harminchatos gyökérkezelés, kalcium-hidroxid paszta.', '36: gyökérkezelés; kalcium-hidroxid; polírpaszta nincs', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-098)', { fogszám: ['36'], elvégzett: ['36:gyoker', '36:gy04'], anyag: ['caoh'] }, { anyag: ['polir'] }),
+  R('LF-119', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Tizenötös végleges gyökértömés, guttapercha, Gradia A3 fedőtömés.', '15: végleges gyökértömés; 15: kompozit tömés, A3', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-099)', { fogszám: ['15'], elvégzett: ['15:gy03', '15:tomes'], anyag: ['gutta', 'komp3'] }, { anyag: ['komp'] }),
+  R('LF-120', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Jobb alsó 5-ös, 7-es okkluzális tömés.', '45 O és 47 O: tömés', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-103)', { fogszám: ['45', '47'], felszín: ['45O', '47O'], elvégzett: ['45:tomes', '47:tomes'] }),
+  R('LF-121', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Jobb felső 3-as, 5-ös cirkónium híd.', '13, 15: cirkónium híd (egy tétel)', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-104)', { fogszám: ['13', '15'], elvégzett: ['13+15:hid_2'] }, { elvégzett: ['13:ko03', '15:ko03', '13+15:hid'] }),
+  R('LF-122', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Következő alkalommal korona átadás, ragasztás.', 'következő teendő: korona rögzítése; ma nincs tétel', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-105)', { javaslat: ['cementezes'] }, { anyag: ['bond', 'cement'] }),
 ]
 /** v2.11c 14. pont: az elvárt összefoglaló-sor soronként (szakasz, tartalom, kulcsadatok – a Drive-lista „Elvárt összefoglaló-sor” oszlopa) */
 const E = 'Elvégzett kezelés', L = 'Lelet / státusz', D = 'Diagnózis', T = 'Tanács a páciensnek', P = 'Terv / következő teendő', M = 'Megjegyzés'
@@ -228,6 +266,42 @@ export const LF_SUM: Record<string, SumExpect> = {
   'LF-084': S(E, 'CBCT (3D) felvétel', ['cbct']),
   'LF-085': S(E, '36: barázdazárás', ['36', 'barazdazaras']),
   'LF-086': S(E, '38: bölcsességfog eltávolítása, III. fokozat', ['38', 'bolcsessegfog', 'iii. fokozat']),
+  'LF-087': S(E, '16: foghúzás', ['16', 'foghuzas']),
+  'LF-088': S(E, '25: foghúzás', ['25', 'foghuzas']),
+  'LF-089': S(E, '17: foghúzás', ['17', 'foghuzas']),
+  'LF-090': S(E, '14: foghúzás', ['14', 'foghuzas']),
+  'LF-091': S(E, '37: foghúzás', ['37', 'foghuzas']),
+  'LF-092': S(E, '46: foghúzás', ['46', 'foghuzas']),
+  'LF-093': S(E, '35 OD: tömés', ['35', 'tomes']),
+  'LF-094': S(E, '37 OD: tömés', ['37', 'tomes']),
+  'LF-095': S(E, '26 MO: tömés', ['26', 'tomes']),
+  'LF-096': S(E, '44 MO: tömés', ['44', 'tomes']),
+  'LF-097': S(E, '27 MOD: tömés', ['27', 'tomes']),
+  'LF-098': S(E, '47 OB: tömés', ['47', 'tomes']),
+  'LF-099': S(E, '15 OD: tömés', ['15', 'tomes']),
+  'LF-100': S(E, '36 DOM: tömés', ['36', 'tomes']),
+  'LF-101': S(E, '24 D-O: tömés', ['24', 'tomes']),
+  'LF-102': S(E, '47 B: tömés', ['47', 'tomes']),
+  'LF-103': S(E, '26 P: tömés', ['26', 'tomes']),
+  'LF-104': S(E, '36 L: tömés', ['36', 'tomes']),
+  'LF-105': S(E, 'panorámaröntgen', ['panoramarontgen']),
+  'LF-106': S(E, 'panorámaröntgen', ['panoramarontgen']),
+  'LF-107': S(E, 'CBCT felvétel', ['cbct']),
+  'LF-108': S(E, 'CBCT felvétel', ['cbct']),
+  'LF-109': S(E, '36: intraorális röntgen', ['36', 'rontgen']),
+  'LF-110': S(E, '48: foghúzás', ['48', 'foghuzas']),
+  'LF-111': S(E, '26: gyökérkezelés', ['26', 'gyokerkezeles']),
+  'LF-112': S(E, '38: foghúzás', ['38', 'foghuzas']),
+  'LF-113': S(E, '25: tömés', ['25', 'tomes']),
+  'LF-114': S(P, 'Következő teendő: 36: gyökérkezelés', ['36', 'gyokerkezeles']),
+  'LF-115': S(E, '26 O: tömés', ['26', 'tomes']),
+  'LF-116': S(E, 'fogsor alábélelése', ['fogsor alabelelese']),
+  'LF-117': S(E, '47: gyökérkezelés', ['47', 'gyokerkezeles']),
+  'LF-118': S(E, '36: gyökérkezelés', ['36', 'gyokerkezeles']),
+  'LF-119': S(E, '15: végleges gyökértömés; 15: tömés, fogszín A3', ['15', 'vegleges gyokertomes', 'fogszin a3']),
+  'LF-120': S(E, '45: tömés; 47: tömés', ['45', '47', 'tomes']),
+  'LF-121': S(E, '13, 15: híd (cirkónium)', ['13', '15', 'hid']),
+  'LF-122': S(P, 'Következő teendő: korona rögzítése', ['korona rogzitese']),
 }
 LF_ROWS.forEach(r => { r.sum = LF_SUM[r.id] })
 export const LF_TAG = 'lefedettség'
@@ -400,13 +474,13 @@ function lfSummaryTreat(text: string, c: LfCtx): SummaryLine[] {
     findings: [...statusFindingLine(Object.entries(stat).map(([n, l]) => ({ tooth: Number(n), to: l })), x => statusNameOf(c.statusDict, x)), ...perioMentions(corr.text).map(mentionLine)],
     diagnoses: diagnoses(kept.text, teethOf).map(diagLine),
     // B-047: a fogszámos fogszín a kezelési soron (mint a kezelés összefoglalójában)
-    done: done.map((p, k) => withShade(`${p.range && p.range.length > 1 ? `${p.range[0]}–${p.range[p.range.length - 1]} ` : p.tooth ? p.tooth + '-es fog – ' : ''}${tn(p.typeId)}${p.tooth && r.surfaces[p.tooth]?.length ? ' (' + [...r.surfaces[p.tooth]!].join('') + ')' : ''}.`, shades[k])),
+    done: done.map((p, k) => withShade(`${p.range && p.range.length > 1 ? `${rangeLabel(p)} ` : p.tooth ? toothLabel(p.tooth) + ' – ' : ''}${tn(p.typeId)}${p.tooth && r.surfaces[p.tooth]?.length ? ' (' + [...r.surfaces[p.tooth]!].join('') + ')' : ''}.`, shades[k])),
     anesth: anesthL.map(a => a.text),
     // a diktált mennyiség, és a kezeléstípus diktált anyagváltozata (pl. üvegionomer tömés) – mint a kezelés anyagsorai
     mats: [...Object.entries(r.qty), ...(r.typeMat || []).filter(id => r.qty[id] === undefined).map(id => [id, 1] as [string, number])].map(([id, q]) => { const it = c.items.find(i => i.id === id); return { name: it?.name || id, qty: q, unit: it?.unit || '' } }),
     advice: dedupeTexts(cf.advice.filter(a => !freeTexts.has(a))),
     info: infoFacts(kept.text).map(i => i.text),
-    next: ip.suggested.map(p => `${p.next ? 'Következő teendő' : 'Javasolt'}: ${p.tooth ? p.tooth + '-es fog – ' : ''}${tn(p.typeId)}${p.dueDays !== null ? ` (${p.dueDays} napon belül)` : ''}.`),
+    next: ip.suggested.map(p => `${p.next ? 'Következő teendő' : 'Javasolt'}: ${p.tooth ? toothLabel(p.tooth) + ' – ' : ''}${tn(p.typeId)}${p.dueDays !== null ? ` (${p.dueDays} napon belül)` : ''}.`),
   }, [], [...freeLines, ...eventExtra])
   const cl = [...corr.list, ...kept.list]
   const unitOf = (id: string) => c.items.find(i => i.id === id)?.unit || ''
@@ -414,11 +488,17 @@ function lfSummaryTreat(text: string, c: LfCtx): SummaryLine[] {
   // v2.19b (gyűjtő v2.19 3. pont 9., 4. pont 3., 7. pont 2.): a tagadott lépés, a régi tömés eltávolítása és a gyökérkezelés lépései (a kezelés összefoglalójával azonosan)
   return insertLines(L, v219bLines(sp.treat, st, c, done))
 }
+/** v2.20 (B-105): a következő alkalomra mondott anyagok sora */
+function nextMatLine(t: string, st: { items: Item[]; types: TreatmentType[] }): SummaryLine[] {
+  const l = analyze(t, st).nextMats || []
+  return l.length ? [{ id: 'nxt:mat', section: 'Terv / következő teendő', text: `Anyag a következő alkalomra: ${l.map(id => st.items.find(i => i.id === id)!.name.split(' (')[0]!.split(',')[0]!).join(', ')}.`, ai: false }] : []
+}
 /** v2.19b: az összefoglaló kiegészítő sorai a kezelési szövegből */
 export function v219bLines(t: string, st: { items: Item[]; types: TreatmentType[] }, c: { items: Item[]; types: TreatmentType[] }, done: { tooth: number | null; typeId: string }[]): SummaryLine[] {
   return [
     ...rootStepLines(t, st).map((r, k) => ({ id: 'gyl:' + k, section: 'Elvégzett kezelés', text: r.text, ai: false })),
     ...removalNotes(t, st).map((x, k) => ({ id: 'rm:' + k, section: 'Megjegyzés', text: x, ai: false })),
+    ...nextMatLine(t, st),
     ...negNotes(negatedFacts(t, st), c.types, c.items, done).map((x, k) => ({ id: 'neg:' + k, section: 'Megjegyzés', text: x, ai: false })),
   ]
 }

@@ -7,7 +7,7 @@
 //   tartalomból adódó fajta, eltérés a tervezettől.
 // Ez a fájl nem importálja a v213c-t (az importálja ezt).
 import { norm } from './dates'
-import { isFront, isUpper, SURFACE_ORDER } from './teeth'
+import { isFront, isUpper, SURFACE_ORDER, toothLabel } from './teeth'
 import type { Surface } from './types'
 
 /* =====================================================================
@@ -30,7 +30,7 @@ export function surfaceOfficial(n: number, list: readonly Surface[] | undefined)
 }
 /** a szakmai összefoglaló bemenetének tény-sorai: fogonként a felszín hivatalos alakja (az AI ezt használja) */
 export function surfaceFacts(surf: Record<number, readonly Surface[]> | undefined): string[] {
-  return Object.entries(surf || {}).filter(([, l]) => l?.length).map(([n, l]) => `Felszín (hivatalos alak): ${n}-es fog – ${surfaceOfficial(Number(n), l)}`)
+  return Object.entries(surf || {}).filter(([, l]) => l?.length).map(([n, l]) => `Felszín (hivatalos alak): ${toothLabel(Number(n))} – ${surfaceOfficial(Number(n), l)}`)
 }
 
 /** az ismert felszín-szavak (ékezet nélkül) → felszín; teljes alakok és összetételi előtagok */

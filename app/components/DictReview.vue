@@ -12,7 +12,7 @@ const tx = useTreatmentStore()
 const ui = useUiStore()
 const data = useDataStore()
 const s = computed(() => tx.s!)
-const KIND: Record<string, string> = { similar: 'Szó-egyeztetés', ambig: 'Kétértelmű szó', repeat: 'Ismétlés', dense: 'Sűrű átirat', chart: 'Fogtérkép', prebooked: 'Előjegyzés', qty: 'Mennyiség', ai: 'AI-eltérés', life: 'Életszerűség', macro: 'Rövidítés', learn: 'Tanult javaslat' }
+const KIND: Record<string, string> = { similar: 'Szó-egyeztetés', ambig: 'Kétértelmű szó', repeat: 'Ismétlés', dense: 'Sűrű átirat', chart: 'Fogtérkép', prebooked: 'Előjegyzés', qty: 'Mennyiség', ai: 'AI-eltérés', life: 'Életszerűség', macro: 'Rövidítés', learn: 'Tanult javaslat', material: 'Ismeretlen anyag' }
 const done = (k: string) => s.value.resolved[k]
 const ai = computed(() => s.value.ai)
 const shown = computed(() => tx.pendingFlags)
@@ -25,6 +25,10 @@ const interp = computed(() => ({
   jeloltek: tx.ambHits.map(h => ({ kifejezes: h.phrase, elojegyzes: h.ctx, egyertelmu: h.clear, gyoztes: h.winner, jeloltek: h.cands.map(c => ({ jelolt: c.label, pont: Math.round(c.score * 100) / 100, indok: c.reasons.join('; ') })) })),
   eletszeruseg: tx.lifeNotes.map(n => ({ szabaly: n.kind, jelzes: n.text, elfogadva: s.value.lifeOk?.[n.key] || null })),
   tanultSzabalyok: tx.learnedApplied.map(l => ({ fajta: l.interp ? 'értelmezési' : 'szó', mit: l.rule.from, mire: l.rule.to, kategoria: l.rule.cat, lefutott: l.rule.uses || 0, elsoAlkalmazas: l.first })), visszavonva: s.value.undoRules, szabaly: tx.doneItems.map(i => ({ fog: i.tooth, muvelet: i.typeId })), anyagok: tx.rows.filter(r => r.checked).map(r => ({ anyag: r.id, db: r.qty, allapot: r.st })), ai: ai.value.state === 'done' ? { tetelek: ai.value.items, anyagok: ai.value.materials, modell: ai.value.model } : ai.value.state, jelzesek: tx.flags.map(f => f.key), rovidites: tx.macroHits.map(h => ({ nev: h.name, fogak: h.teeth })) }))
+/** v2.20 4. pont: az új anyag neve javítható a felvétel előtt */
+const matName = reactive<Record<string, string>>({})
+const matGroups = computed(() => [...new Set(data.db.items.map(i => i.group))])
+function pickItem(f: (typeof tx.pendingFlags)[number], e: Event) { const v = (e.target as HTMLSelectElement).value; if (v) tx.resolveFlag(f, 'item:' + v) }
 const typeName = (id: string) => data.db.types.find(t => t.id === id)?.name || id
 function pickLoose(n: number, e: Event) { const el = e.target as HTMLSelectElement, t = Number(el.value); if (t) tx.answerLoose(n, t); el.value = '' }
 function pickOther(key: string, e: Event) { const el = e.target as HTMLSelectElement, n = Number(el.value); if (n) tx.answerTooth(key, n); el.value = '' }
@@ -114,6 +118,18 @@ const suffix = (n: number) => (['es', 'es', 'es', 'as', 'es', 'ös', 'os', 'es',
       </div>
       <div v-else-if="f.kind === 'macro'" class="row" style="margin-top:6px">
         <button v-for="c in f.choices" :key="c.id" class="btn sm" type="button" @click="tx.setMacroOmit(String(f.data!.hit), Number(c.id))">{{ c.label }}</button>
+      </div>
+      <!-- v2.20 4. pont 4–7.: ismeretlen anyag – a név javítható, vagy meglévő anyag választható (a hallott alak a szinonimája lesz) -->
+      <div v-else-if="f.kind === 'material'" class="row tq-acts" data-test="uj-anyag">
+        <input class="inp" style="max-width:260px;min-height:44px" aria-label="Az anyag neve" :value="matName[f.key] ?? f.data?.name" data-test="uj-anyag-nev" @input="matName[f.key] = ($event.target as HTMLInputElement).value">
+        <button class="btn go" type="button" data-test="uj-anyag-felvetel" @click="tx.resolveFlag(f, 'new:' + (matName[f.key] ?? f.data?.name ?? ''))">Felvétel</button>
+        <button v-for="c in f.choices.filter(c => c.id.startsWith('item:'))" :key="c.id" class="btn" type="button" @click="tx.resolveFlag(f, c.id)">{{ c.label }}</button>
+        <select class="inp auto" aria-label="Meglévő anyag" data-test="uj-anyag-meglevo" @change="pickItem(f, $event)">
+          <option value="">Meglévő anyag…</option>
+          <optgroup v-for="g in matGroups" :key="g" :label="g"><option v-for="i in data.db.items.filter(x => x.group === g)" :key="i.id" :value="i.id">{{ i.name }}</option></optgroup>
+        </select>
+        <button class="btn" type="button" data-test="uj-anyag-nem" @click="tx.resolveFlag(f, 'none')">Nem anyag</button>
+        <InfoTip>Felvétel: az anyag a törzsadatok közé kerül (az adatait az asszisztens pótolja), és a felhasznált anyagok közé. Meglévő anyag: a hallott nevet a program megjegyzi.</InfoTip>
       </div>
       <div v-else class="row" style="margin-top:6px">
         <button v-for="c in f.choices" :key="c.id" class="btn sm" :class="{ go: f.suggested === c.id }" :title="c.hint" type="button" @click="tx.resolveFlag(f, c.id)">{{ c.label }}<span v-if="c.hint" class="small" style="opacity:.7"> · {{ c.hint }}</span></button>

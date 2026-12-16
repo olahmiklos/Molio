@@ -55,6 +55,8 @@ export function treatStatus(text: string, dict: StatusDef[], ctx: Ctx, dentition
  * 2. pont (e): tartományra vonatkozó tétel – egy sor a tartomány első fogán, a díj tagonként
  * ===================================================================== */
 export interface SpanLike { key: string; tooth: number | null; typeId: string; fee: number; note?: string; origin?: string }
+/** v2.20: a híd fogai a tétel sorában: tartomány „14–16”, felsorolt fogak „24, 26” */
+export const rangeLabel = (p: Pick<ItemPair, 'range' | 'listed'>) => (p.listed ? p.range!.join(', ') : `${p.range![0]}–${p.range![p.range!.length - 1]}`)
 export function spanItems<T extends SpanLike>(items: T[], done: ItemPair[], types: TreatmentType[]): T[] {
   const spans = done.filter(p => p.range && p.range.length > 1 && types.find(t => t.id === p.typeId)?.span)
   if (!spans.length) return items
@@ -63,7 +65,7 @@ export function spanItems<T extends SpanLike>(items: T[], done: ItemPair[], type
     const [a, ...rest] = p.range!
     items.forEach(i => { if (i.typeId === p.typeId && i.tooth !== null && rest.includes(i.tooth) && i.origin !== 'planned') drop.add(i.key) })
     const head = items.find(i => i.typeId === p.typeId && i.tooth === a)
-    if (head) patch.set(head.key, { note: `${p.range![0]}–${p.range![p.range!.length - 1]} (${p.range!.length} tag: pillér ${p.range![0]} és ${p.range![p.range!.length - 1]}${p.range!.length > 2 ? ', hídtag ' + p.range!.slice(1, -1).join(', ') : ''})`, mult: p.range!.length })
+    if (head) patch.set(head.key, { note: `${rangeLabel(p)} (${p.range!.length} tag: pillér ${p.range![0]} és ${p.range![p.range!.length - 1]}${p.range!.length > 2 ? ', hídtag ' + p.range!.slice(1, -1).join(', ') : ''})`, mult: p.range!.length })
   })
   return items.filter(i => !drop.has(i.key)).map(i => { const pt = patch.get(i.key); return pt ? { ...i, note: [i.note, pt.note].filter(Boolean).join(' · '), fee: i.fee * pt.mult } : i })
 }
@@ -76,6 +78,8 @@ export function applyVariants(pkg: Record<string, number>, mentioned: string[], 
   const out = { ...pkg }, replaced: { from: string; to: string }[] = []
   mentioned.forEach(id => {
     const base = items.find(i => i.id === id)?.replaces
+    // v2.20 4. pont 9.: két eltérő színű kompozit egy kezelésben („36 A2, 37 A3”) – a csomag mennyisége megoszlik
+    if (base && mentioned.includes(base) && id.startsWith('komp') && (out[base] || 0) > 1) { const h = Math.floor(out[base]! / 2); out[id] = Math.max(out[id] || 0, h); out[base]! -= h; replaced.push({ from: base, to: id }); return }
     if (!base || !(out[base] || 0)) return
     out[id] = Math.max(out[id] || 0, out[base]!)
     delete out[base]
@@ -97,12 +101,15 @@ export function nextStepSlot(free: (fromDate: string) => [string, string][], due
 /* =====================================================================
  * Törzsadat-pótlás a böngészőben tárolt (régebbi) adatokhoz – adatvesztés nélkül
  * ===================================================================== */
+/** v2.20 4. pont: a mintakészlet új anyagai – ha a felhasználó már felvette (azonos kezdetű néven), nem duplázódik */
+const V220_NEW = ['komp3', 'kompflow', 'ionoseal']
+const sameItem = (a: string, b: string) => { const k = (s: string) => norm(s).replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim(); return k(a) === k(b) }
 export function ensureV211(db: DB): DB {
   const types = defaultTypes(), items = defaultItems()
   types.forEach(t => { if (!db.types.some(x => x.id === t.id)) db.types.push(t) })
   const kor = db.types.find(t => t.id === 'korona')
   if (kor && !kor.notBefore) kor.notBefore = [...KORONA_NOT_BEFORE]
-  items.forEach(it => { if (!db.items.some(x => x.id === it.id)) db.items.push({ ...it, siteId: db.items[0]?.siteId || it.siteId }) })
+  items.forEach(it => { if (!db.items.some(x => x.id === it.id || (V220_NEW.includes(it.id) && sameItem(x.name, it.name)))) db.items.push({ ...it, siteId: db.items[0]?.siteId || it.siteId }) })
   db.items.forEach(it => { if (it.maxPer === undefined) it.maxPer = MAX_PER[it.id] ?? null; if (it.replaces === undefined) it.replaces = REPLACES[it.id] ?? null })
   const sd = db.settings.statusDict
   DEFAULT_STATUS_DICT.forEach(d => { if (!sd.some(x => x.id === d.id)) sd.push({ ...d, kw: [...d.kw] }) })
@@ -321,5 +328,5 @@ export function noteOverride(list: LifeOverride[], n: LifeNote, qty?: number, at
 export const overrideCount = (list: LifeOverride[], key: string) => list.filter(o => o.key === key).length
 
 /** a lefedettségi mérés kulcsa a tartományra vonatkozó tételnél: „14-16:hid” */
-export const rangePairKey = (p: ItemPair) => (p.range && p.range.length > 1 ? `${p.range[0]}-${p.range[p.range.length - 1]}:${p.typeId}` : p.tooth ? `${p.tooth}:${p.typeId}` : p.typeId)
+export const rangePairKey = (p: ItemPair) => (p.range && p.range.length > 1 ? (p.listed ? `${p.range.join('+')}:${p.typeId}` : `${p.range[0]}-${p.range[p.range.length - 1]}:${p.typeId}`) : p.tooth ? `${p.tooth}:${p.typeId}` : p.typeId)
 void norm

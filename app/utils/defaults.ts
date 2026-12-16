@@ -27,15 +27,15 @@ export function defaultItems(): Item[] {
     I('gez', 'Kötszerek és tamponok', 'Gézlap 5 × 5 cm, steril', 'db', 300, 150, 5, 18, HM, ['gezlap*', 'gez', 'gezt', 'gezzel', 'gezek*', 'gezes*']),
     I('hemo', 'Kötszerek és tamponok', 'Vérzéscsillapító kollagénszivacs', 'db', 40, 18, 14, 650, DP, ['verzescsillapit*', 'kollagen*', 'szivacs*']),
     I('varrat', 'Kötszerek és tamponok', 'Sebészi varróanyag 4-0, felszívódó', 'db', 36, 14, 14, 900, MD, ['varrat*', 'varro*', 'varrt*', 'varrom*', 'oltes*']),
-    I('komp', 'Tömőanyagok és ragasztók', 'Kompozit tömőanyag, univerzális (A2)', 'kapszula', 100, 60, 14, 520, DP, ['kompozit*', 'kapszul*']),
-    I('bond', 'Tömőanyagok és ragasztók', 'Bond (adhezív ragasztó)', 'adag', 100, 55, 14, 180, DP, ['bond*', 'ragaszt*', 'adheziv*']),
+    I('komp', 'Tömőanyagok és ragasztók', 'Kompozit tömőanyag, univerzális (A2)', 'kapszula', 100, 60, 14, 520, DP, ['kompozit*', 'kapszul*', 'gradia*']),
+    I('bond', 'Tömőanyagok és ragasztók', 'Bond (adhezív ragasztó)', 'adag', 100, 55, 14, 180, DP, ['bond*', 'adheziv*']),
     I('sav', 'Tömőanyagok és ragasztók', 'Savazó gél (37% foszforsav)', 'adag', 100, 50, 10, 60, MD, ['savaz*', 'savgel*']),
     I('ideig', 'Tömőanyagok és ragasztók', 'Ideiglenes tömőanyag', 'adag', 50, 4, 7, 120, MD, ['ideiglenes*']),
     I('resz', 'Gyökérkezelés', 'Gyökércsatorna-tágító K-reszelő (25 mm)', 'db', 60, 30, 14, 450, EL, ['reszelo*', 'tagit*']),
-    I('gutta', 'Gyökérkezelés', 'Gyökértöltő csúcs (guttapercha)', 'db', 120, 70, 14, 25, EL, ['gutta*', 'csucs*', 'csuccsal', 'gyokertolt*']),
+    I('gutta', 'Gyökérkezelés', 'Gyökértöltő csúcs (guttapercha)', 'db', 120, 70, 14, 25, EL, ['gutta*', 'gyokertolt*', 'guttacsucs*', 'gyokertomo csucs*']),
     I('obl', 'Gyökérkezelés', 'Gyökérkezelő öblítő oldat (nátrium-hipoklorit 2,5%)', 'ml', 1000, 600, 7, 4, EL, ['oblit*', 'hipoklorit*', 'natriumhipoklorit*', 'natrium hipoklorit*']),
     I('leny', 'Lenyomatanyagok', 'A-szilikon lenyomatanyag', 'adag', 40, 22, 10, 1500, MD, ['lenyomat*', 'szilikon*']),
-    I('polir', 'Profilaxis', 'Polírpaszta', 'adag', 200, 25, 21, 90, HM, ['polirpaszt*', 'paszt*']),
+    I('polir', 'Profilaxis', 'Polírpaszta', 'adag', 200, 25, 21, 90, HM, ['polirpaszt*', 'polir paszt*', 'polirozo paszt*']),
     I('nyal', 'Egyszer használatos eszközök', 'Nyálszívó', 'db', 300, 210, 5, 15, HM, ['nyalsziv*', 'szivo*']),
     I('kesz', 'Egyszer használatos eszközök', 'Nitril kesztyű', 'pár', 500, 300, 5, 45, HM, ['keszty*']),
     I('impl41', 'Implantátumok', 'Titán implantátum Ø 4,1 × 10 mm', 'db', 6, 4, 10, 62000, IM, ['implantatum*', 'implantat*', 'mugyoker*'], true),
@@ -47,15 +47,19 @@ export function defaultItems(): Item[] {
     I('cement', 'Tömőanyagok és ragasztók', 'Ragasztócement koronához (kettős kötésű)', 'adag', 40, 20, 14, 1800, DP, ['cement*', 'ragasztocement*']),
     // v2.19b (gyűjtő v2.19 7. pont 4a.): kalcium-hidroxid – Cooldent minta-anyag (kitalált ár), a diktált „kalcium-hidroxid betét” (GY04) ebből von le
     I('caoh', 'Gyökérkezelés', 'Kalcium-hidroxid paszta (gyógyszeres betét)', 'adag', 30, 18, 14, 380, EL, ['kalcium hidroxid*', 'kalciumhidroxid*', 'caoh']),
+    // v2.20 (gyűjtő v2.20 4. pont): a diktálásban gyakori tömőanyagok a mintakészletben (kitalált ár); a Fuji Plus, a PRF és a sticky bone szándékosan nincs itt
+    I('komp3', 'Tömőanyagok és ragasztók', 'Kompozit tömőanyag A3', 'kapszula', 60, 35, 14, 520, DP, ['kompozit*', 'gradia*']),
+    I('kompflow', 'Tömőanyagok és ragasztók', 'Folyékony kompozit (Gradia Flow)', 'adag', 40, 25, 14, 640, DP, ['gradia flow*', 'folyekony kompozit*', 'kompozit* flow*', 'flow kompozit*', 'flow']),
+    I('ionoseal', 'Tömőanyagok és ragasztók', 'Ionoseal (fényre kötő alábélelő)', 'adag', 40, 25, 14, 590, DP, ['ionoseal*', 'ionosil*']),
   ].map(it => ({ ...it, lotTracked: LOT_TRACKED.includes(it.id), implant: it.group === 'Implantátumok' && it.id !== 'gyogy', safety: SAFETY[it.id] || null, maxPer: MAX_PER[it.id] ?? null, replaces: REPLACES[it.id] ?? null }))
 }
 /** v2.11 5. pont: szokásos max. / kezelés (kitalált demó-alapérték; a raktárban szerkeszthető) – e fölött életszerűségi jelzés a készletlevonás előtt */
 export const MAX_PER: Record<string, number> = {
   amp: 4, amp2: 4, lido: 4, mepi: 4, topik: 3, tu: 4, tu2: 3, tu3: 3, tu4: 4, tamp: 20, gez: 10, hemo: 3, varrat: 3, komp: 6, bond: 6, sav: 6, ideig: 4,
-  resz: 12, gutta: 16, obl: 40, leny: 4, polir: 6, nyal: 4, kesz: 6, impl41: 4, impl35: 4, gyogy: 4, gic: 4, fluorlakk: 2, cement: 4, caoh: 3,
+  resz: 12, gutta: 16, obl: 40, leny: 4, polir: 6, nyal: 4, kesz: 6, impl41: 4, impl35: 4, gyogy: 4, gic: 4, fluorlakk: 2, cement: 4, caoh: 3, komp3: 6, kompflow: 6, ionoseal: 4,
 }
 /** v2.11 2. pont (d): anyagváltozat → a felülírt csomag-alapanyag */
-export const REPLACES: Record<string, string> = { gic: 'komp' }
+export const REPLACES: Record<string, string> = { gic: 'komp', komp3: 'komp' }
 /** biztonsági tartalék anyagonként (a demóban néhány tipikus példa; a többinél 0) */
 export const SAFETY: Record<string, { mode: 'qty' | 'weeks'; value: number }> = {
   amp: { mode: 'qty', value: 20 }, komp: { mode: 'weeks', value: 1 }, polir: { mode: 'qty', value: 10 }, kesz: { mode: 'weeks', value: 1 }, impl41: { mode: 'qty', value: 1 },
@@ -86,13 +90,18 @@ export function defaultTypes(): TreatmentType[] {
         { item: 'impl41', qty: 1, per: 'tooth' }, { item: 'gyogy', qty: 1, per: 'tooth' }, { item: 'varrat', qty: 1, per: 'tooth' }, { item: 'gez', qty: 2, per: 'tooth' }] },
     ...v211Types(),
     ...v214Types(),
-  ].map(withCatalog).concat(v219Types())
+  ].map(withCatalog).concat(v219Types(), v220Types())
 }
 /** v2.19a (gyűjtő v2.19 11. pont): a meglévő 20 típus a díjlista kódjával, csoportjával, egységével és Cooldent minta-árával
  * (pl. kompozit tömés 39 500 / 43 000 / 46 000, foghúzás 33 000, gyökérkezelés fogtípus szerint); az azonosító, a név és a kulcsszavak változatlanok */
 function withCatalog(t: TreatmentType): TreatmentType {
   const m = catalogMeta(t.id)
   return m ? { ...t, ...m } : t
+}
+/** v2.20 (B-104): cirkónium híd – a híd választható változata, illusztratív ár a cirkónium koronával (KO03) azonosan, tagonként */
+export function v220Types(): TreatmentType[] {
+  const hid = withCatalog(v211Types().find(t => t.id === 'hid')!), kor = v219Types().find(t => t.code === 'KO03')!
+  return [{ ...hid, id: 'hid_2', code: 'KO10_2', name: 'Híd (cirkónium), tagonként', price: kor.price, variantOf: 'hid', variantLabel: 'cirkónium', kw: ['cirkon hid*', 'cirkonium hid*', 'cirkonkeramia hid*'], search: ['cirkon hid', 'cirkonium hid', 'cirkonkeramia hid'], mats: hid.mats.map(m => ({ ...m })) }]
 }
 /** v2.14 8. pont: a vizit fajtája a tervezett kezelésből – „Státuszfelvétel” és „Parodontális státusz” időpont-típus (kitalált Cooldent-árak).
  * Diktálási kulcsszavuk nincs: a státusz- és a parodontális mondatokat a v2.12c 11. pont értelmezője ismeri fel, tételt nem képeznek. */
@@ -118,7 +127,7 @@ export function v211Types(): TreatmentType[] {
     { id: 'vezeteses', name: 'Vezetéses érzéstelenítés', dur: 10, buffer: 0, price: 5000, color: '#8b4fe0', kw: ['vezeteses erzestelenit*', 'vezetesesben*', 'mandibularis erzestelenit*', 'mandibularis blokk*', 'vezetesest'], mats: [{ item: 'amp', qty: 1, per: 'visit' }, { item: 'tu2', qty: 1, per: 'visit' }] },
     { id: 'cementezes', toothBound: true, name: 'Korona rögzítése (cementezés)', dur: 30, buffer: 0, price: 20000, statusAfter: 'korona', consent: 'korona', color: '#f5b31f', kw: ['korona rogzit*', 'koronat rogzit*', 'korona cementez*', 'koronat cementez*', 'korona felragaszt*', 'koronat felragaszt*', 'korona beragaszt*', 'koronat beragaszt*', 'cementez*', 'koronarogzit*'], mats: [kesz, nyal, { item: 'tamp', qty: 2, per: 'tooth' }, { item: 'cement', qty: 1, per: 'tooth' }] },
     { id: 'fluoridalas', name: 'Fluoridálás', dur: 15, buffer: 0, price: 8000, recallMonths: 6, color: '#13b0a5', kw: ['fluorid*', 'fluoridal*', 'fluorlakk*', 'fluorozas*', 'fluoroz*'], mats: [{ item: 'fluorlakk', qty: 1, per: 'visit' }] },
-    { id: 'hid', toothBound: true, span: true, name: 'Híd (fémkerámia), tagonként', dur: 90, buffer: 30, price: 110000, statusAfter: 'korona', consent: 'korona', color: '#f5b31f', kw: ['hid', 'hidat', 'hidra', 'hidnak', 'hidpotl*', 'hidpiller*', 'hidelokeszit*'],
+    { id: 'hid', toothBound: true, span: true, variantLabel: 'fémkerámia', name: 'Híd (fémkerámia), tagonként', dur: 90, buffer: 30, price: 110000, statusAfter: 'korona', consent: 'korona', color: '#f5b31f', kw: ['hid', 'hidat', 'hidra', 'hidnak', 'hidpotl*', 'hidpiller*', 'hidelokeszit*'],
       mats: [{ item: 'amp', qty: 1, per: 'visit' }, { item: 'tu', qty: 1, per: 'visit' }, kesz, nyal, { item: 'leny', qty: 2, per: 'visit' }, { item: 'ideig', qty: 1, per: 'tooth' }] },
   ]
 }

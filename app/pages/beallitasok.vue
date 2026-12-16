@@ -26,6 +26,8 @@ import { GROUPS, OWN_GROUP, FEE_CLASS, catalogIndex, groupOf } from '~/utils/v21
 // v2.4 12. pont D: a Diktálás-labor csak a teszt / fejlesztői buildben létezik (a main buildből a kód kimarad)
 const DictLab = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DictLab.vue')) : null
 
+// v2.20 1. pont: a demóadatok gombjai – csak a teszt / fejlesztői buildben
+const DemoData = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DemoData.vue')) : null
 const data = useDataStore()
 const inv = useInventoryStore()
 const ui = useUiStore()
@@ -121,6 +123,7 @@ async function resetDemo() {
       </div>
       <ClinicSchedule />
       <SumSettings />
+      <component :is="DemoData" v-if="DemoData && ui.devView" />
       <div class="card">
         <h2>Demó adatai</h2>
         <InfoTip>A mintaadatok {{ fmtDate(db.seededAt) }}-án készültek ehhez a böngészőhöz. Az adatok csak ezen az eszközön és ebben a böngészőben tárolódnak.</InfoTip>

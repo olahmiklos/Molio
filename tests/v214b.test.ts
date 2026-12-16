@@ -20,7 +20,7 @@ const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const DICT = '36-os fog. Mezió okkluzális kompozit tömés. A2-es fogszín. Egy ampulla injekció. A beteg két óráig ne egyen.'
 /** az AI akkori szakmai összefoglalója (elírt felszín + nem diktált jelentkezés / lelet) */
 const AI_BAD = 'A beteg a 36-os fogjával kapcsolatban jelentkezett, melynek lelete alapján meio-okkluzális kompozit tömést kapott. A beavatkozás során 1 ampulla Artikain érzéstelenítést alkalmaztunk. A beteg két óráig ne egyen.'
-const SRC = { dictated: DICT, facts: ['Elvégzett kezelés: 36-es fog – Esztétikus (kompozit) tömés (MO).', 'Felszín (hivatalos alak): 36-es fog – meziális-okkluzális (MO)'], teeth: [36], surfaces: { 36: ['M', 'O'] as ('M' | 'O')[] } }
+const SRC = { dictated: DICT, facts: ['Elvégzett kezelés: 36-os fog – Esztétikus (kompozit) tömés (MO).', 'Felszín (hivatalos alak): 36-os fog – meziális-okkluzális (MO)'], teeth: [36], surfaces: { 36: ['M', 'O'] as ('M' | 'O')[] } }
 
 describe('3. pont (B-071): a felszín a tételből, hivatalos alakban; az ellenőrző szabály a felszínt is összeveti', () => {
   it('hivatalos alak: „meziális-okkluzális (MO)”; frontfogon metszőél, a nyelvi oldal az állcsont szerint', () => {
@@ -28,7 +28,7 @@ describe('3. pont (B-071): a felszín a tételből, hivatalos alakban; az ellen�
     expect(surfaceOfficial(11, ['M', 'O'])).toBe('meziális-incizális (MI)')
     expect(surfaceOfficial(16, ['L'])).toBe('palatinális (L)')
     expect(surfaceOfficial(46, ['D', 'L'])).toBe('disztális-lingvális (DL)')
-    expect(surfaceFacts({ 36: ['M', 'O'] })).toEqual(['Felszín (hivatalos alak): 36-es fog – meziális-okkluzális (MO)'])
+    expect(surfaceFacts({ 36: ['M', 'O'] })).toEqual(['Felszín (hivatalos alak): 36-os fog – meziális-okkluzális (MO)'])
   })
   it('az elírt „meio-okkluzális” ismeretlen szakkifejezés → jelzés; a helyes alakok és a köznyelvi „-ális” szavak nem jeleznek', () => {
     const c = checkSurfaces(AI_BAD, SRC.surfaces)
@@ -195,7 +195,7 @@ describe('3–4. pont integráció: a gyűjtő diktálásával', () => {
     dictate(L, DICT.replace('Mezió okkluzális', 'Meziális okkluzális'))
     const { t } = L
     expect(t.doneItems.map(i => [i.tooth, i.typeId, i.surfaces.join('')])).toEqual([[36, 'tomes', 'MO']])
-    expect(t.proSrc.facts).toContain('Felszín (hivatalos alak): 36-es fog – meziális-okkluzális (MO)')
+    expect(t.proSrc.facts).toContain('Felszín (hivatalos alak): 36-os fog – meziális-okkluzális (MO)')
     await t.runProSum(true)
     expect(calls.find(c => c.url === '/api/osszefoglalo/szakmai')!.body).toContain('meziális-okkluzális (MO)')
     expect(t.s!.pro!.text).toContain('meziális-okkluzális (MO) kompozit tömést')

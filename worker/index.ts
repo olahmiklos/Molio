@@ -19,6 +19,8 @@
 // A hangot a Worker nem tárolja, csak továbbítja. Titkot / API-kulcsot nem használ (AI binding).
 // KV-keret (ingyenes csomag: kb. 1000 írás / nap): minden KV-művelet hibatűrő (try/catch) – a keret kimerülése nem állíthatja le a diktálást.
 
+import { plainAiItems } from '../app/utils/v220'
+
 interface KVList { keys: { name: string }[]; list_complete: boolean; cursor?: string }
 interface KV {
   get(k: string): Promise<string | null>
@@ -179,11 +181,11 @@ export async function transcribe(req: Request, env: Env): Promise<Response> {
 }
 
 const SYSTEM = `Te egy fogorvosi diktálás értelmező vagy. A bemenet egy magyar nyelvű, kimondott kezelési jegyzet átirata. A feladatod: strukturált tételeket adni, KIZÁRÓLAG a megadott kódkészletekből választva.
-Szabályok: fogszám csak FDI (11–48, tejfog 51–85); felszín csak M, O, D, V, L; a művelet (typeId) és az anyag (item) kizárólag a kapott listák azonosítói lehetnek; nem létezőt ne találj ki. Ha valami nem dönthető el, hagyd ki. A „szükséges / javasolt / kell” jelzésű tétel status értéke "suggested", a már elvégzetté "done". Betegazonosító adatot ne adj vissza.
+Szabályok: fogszám csak FDI (11–48, tejfog 51–85); felszín csak M, O, D, V, L; a művelet (typeId) és az anyag (item) kizárólag a kapott listák azonosítói lehetnek; nem létezőt ne találj ki. Speciális díjlista-változatot (nehéz, sebészi, fogszétvágással, mikroszkópos, prémium, fokozat) CSAK akkor adj, ha a szövegben szó szerint elhangzott; különben az egyszerű alaptételt add (pl. „foghúzás, extrakció” → Foghúzás, nem Nehéz foghúzás). Ugyanarra a fogra ugyanazt a műveletet csak egyszer add vissza. A „következő ülésben / alkalommal” kezdetű mondat tételeinek status értéke "suggested". Ha valami nem dönthető el, hagyd ki. A „szükséges / javasolt / kell” jelzésű tétel status értéke "suggested", a már elvégzetté "done". Betegazonosító adatot ne adj vissza.
 Válaszod KIZÁRÓLAG egy JSON objektum: {"items":[{"tooth":36|null,"typeId":"...","surfaces":["M","O"],"status":"done|suggested","urgency":"urgent|recommended|later|null"}],"materials":[{"item":"...","qty":2}]}`
 
 async function interpret(req: Request, env: Env): Promise<Response> {
-  let body: { text?: string; types?: { id: string; name: string }[]; items?: { id: string; name: string; unit: string }[]; planned?: { tooth: number | null; typeId: string }[]; chart?: Record<string, string[]> }
+  let body: { text?: string; types?: { id: string; name: string; code?: string; variantOf?: string }[]; items?: { id: string; name: string; unit: string }[]; planned?: { tooth: number | null; typeId: string }[]; chart?: Record<string, string[]> }
   try { body = await req.json() } catch { return json({ ok: false, error: 'hibás kérés' }, 400) }
   const text = String(body.text || '').slice(0, 1500)
   if (!text.trim()) return json({ ok: false, error: 'nincs szöveg' }, 400)
@@ -199,6 +201,8 @@ async function interpret(req: Request, env: Env): Promise<Response> {
     const m = raw.match(/\{[\s\S]*\}/)
     const parsed = m ? JSON.parse(m[0]) : null
     if (!parsed) return json({ ok: false, error: 'a modell válasza nem értelmezhető' }, 502)
+    // v2.20 (B-101): a speciális díjlista-változat csak akkor marad, ha kimondták (a kliens ugyanezt a szűrőt futtatja)
+    if (Array.isArray(parsed.items)) parsed.items = plainAiItems(parsed.items.filter((i: any) => i && typeof i.typeId === 'string'), text, body.types || [])
     return json({ ok: true, model, result: parsed, leftPct: leftPct(await quotaGet(env)), ms: Date.now() - t0 })
   } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }, 502) }
 }

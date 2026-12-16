@@ -2,6 +2,7 @@
 // Javasolt további kezelés követése (12. pont): üzenet, megkeresés rögzítése, halasztás, „nem kér”, időpontfoglalás, „elvetve” (csak orvos)
 import { useDataStore } from '~/stores/data'
 import { useSuggestionStore } from '~/stores/suggestion'
+import { toothLabel } from '~/utils/teeth'
 import { useUiStore } from '~/stores/ui'
 import { addDays, fmtDate, today } from '~/utils/dates'
 import { doctorName } from '~/utils/logic'
@@ -39,7 +40,7 @@ async function drop() {
 <template>
   <ModalShell v-if="g && p" :title="`Javasolt kezelés – ${p.name}`" wide>
     <div class="kv">
-      <div>Kezelés</div><div><b>{{ t?.name }}</b>{{ g.tooth ? ` · ${g.tooth}-es fog` : '' }}{{ g.surfaces.length ? ` (${g.surfaces.join('')})` : '' }}</div>
+      <div>Kezelés</div><div><b>{{ t?.name }}</b>{{ g.tooth ? ` · ${toothLabel(g.tooth)}` : '' }}{{ g.surfaces.length ? ` (${g.surfaces.join('')})` : '' }}</div>
       <div>Sürgősség</div><div><span class="badge" :class="URGENCY[g.urgency].cls">{{ URGENCY[g.urgency].label }}</span> <span v-if="g.due" class="muted">· javasolt határidő: {{ fmtDate(g.due) }}</span></div>
       <div>Állapot</div><div><span class="badge" :class="SUG_STATUS[g.status].cls">{{ SUG_STATUS[g.status].label }}</span><span v-if="g.remindAt" class="muted"> · újra jelez: {{ fmtDate(g.remindAt) }}</span><span v-if="g.droppedBy" class="muted"> · elvetette: {{ g.droppedBy }}</span></div>
       <div>Forrás</div><div><div v-for="(x, i) in sugSources(db, g)" :key="i" class="small">{{ x.again ? 'Újra megerősítve' : 'Javasolva' }}: {{ fmtDate(x.date) }} · {{ x.label }}{{ x.doctor ? ' · ' + x.doctor : '' }}</div></div>

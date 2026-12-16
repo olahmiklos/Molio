@@ -2,7 +2,7 @@
 // Minden jelzés ugyanabban az egyetlen ⚠ ellenőrzésben jelenik meg (v2.2 4. pont), soha nem íródik csendben.
 import { anyKw, findTeeth, ordinalOf, tokenize } from '../parser'
 import type { Item, TreatmentType } from '../types'
-import { toothLabel } from '../teeth'
+import { toothLabel, toothSuffix } from '../teeth'
 import type { DictFlag } from './pipeline'
 
 export interface PairLite { tooth: number | null; typeId: string }
@@ -53,15 +53,15 @@ export function reviewFlags(c: ReviewCtx): DictFlag[] {
   orphanPositions(c.text).forEach((o, k) => {
     const fits = [...new Set(planTeeth.map(p => p.tooth!).filter(n => n % 10 === o.pos))]
     const key = `pre:pos:${o.word}:${k}`
-    if (fits.length) flags.push({ key, kind: 'prebooked', title: `„${o.word}” – melyik fog?`, detail: fits.length === 1 ? 'Előjegyzésből kiegészítve: ' + toothLabel(fits[0]!) : 'Több előjegyzett fog is illik rá.', suggested: String(fits[0]), choices: [...fits.map(n => ({ id: String(n), label: `${n}-es fog`, hint: 'előjegyzett' })), { id: 'none', label: 'Egyik sem' }], data: { tooth: fits, pos: o.pos } })
-    else flags.push({ key, kind: 'prebooked', title: `„${o.word}” – melyik fog?`, detail: 'Csak a pozíció hangzott el, előjegyzett fog nincs hozzá.', choices: [...[1, 2, 3, 4].map(q => ({ id: String(q * 10 + o.pos), label: `${q * 10 + o.pos}-es fog` })), { id: 'none', label: 'Egyik sem' }], data: { pos: o.pos } })
+    if (fits.length) flags.push({ key, kind: 'prebooked', title: `„${o.word}” – melyik fog?`, detail: fits.length === 1 ? 'Előjegyzésből kiegészítve: ' + toothLabel(fits[0]!) : 'Több előjegyzett fog is illik rá.', suggested: String(fits[0]), choices: [...fits.map(n => ({ id: String(n), label: `${toothLabel(n)}`, hint: 'előjegyzett' })), { id: 'none', label: 'Egyik sem' }], data: { tooth: fits, pos: o.pos } })
+    else flags.push({ key, kind: 'prebooked', title: `„${o.word}” – melyik fog?`, detail: 'Csak a pozíció hangzott el, előjegyzett fog nincs hozzá.', choices: [...[1, 2, 3, 4].map(q => ({ id: String(q * 10 + o.pos), label: `${toothLabel(q * 10 + o.pos)}` })), { id: 'none', label: 'Egyik sem' }], data: { pos: o.pos } })
   })
 
   /* 9. pont – fog nélküli művelet hozzárendelése az előjegyzett tételhez */
   c.done.filter(d => d.tooth === null && c.types.find(t => t.id === d.typeId)?.toothBound).forEach(d => {
     const fits = [...new Set(planTeeth.filter(p => p.typeId === d.typeId).map(p => p.tooth!))]
     if (!fits.length) return
-    flags.push({ key: `pre:op:${d.typeId}`, kind: 'prebooked', title: `${tn(c.types, d.typeId)} – melyik fogon?`, detail: fits.length === 1 ? 'Előjegyzésből kiegészítve: ' + toothLabel(fits[0]!) + ' – ' + tnl(c.types, d.typeId) : 'Több előjegyzett fogon szerepel ez a művelet.', suggested: String(fits[0]), choices: [...fits.map(n => ({ id: String(n), label: `${n}-es fog`, hint: 'előjegyzett' })), { id: 'none', label: 'Egyik sem' }], data: { typeId: d.typeId, tooth: fits } })
+    flags.push({ key: `pre:op:${d.typeId}`, kind: 'prebooked', title: `${tn(c.types, d.typeId)} – melyik fogon?`, detail: fits.length === 1 ? 'Előjegyzésből kiegészítve: ' + toothLabel(fits[0]!) + ' – ' + tnl(c.types, d.typeId) : 'Több előjegyzett fogon szerepel ez a művelet.', suggested: String(fits[0]), choices: [...fits.map(n => ({ id: String(n), label: `${toothLabel(n)}`, hint: 'előjegyzett' })), { id: 'none', label: 'Egyik sem' }], data: { typeId: d.typeId, tooth: fits } })
   })
 
   /* 9. pont – fog nélküli anyag az előjegyzett tételhez (a csomagjában szerepel) */
@@ -71,7 +71,7 @@ export function reviewFlags(c: ReviewCtx): DictFlag[] {
       const owners = c.planItems.filter(p => c.types.find(t => t.id === p.typeId)?.mats.some(m => m.item === id))
       if (owners.length !== 1) return
       const it = c.catalog.find(i => i.id === id)
-      flags.push({ key: `pre:mat:${id}`, kind: 'prebooked', info: true, title: `${it?.name || id}: előjegyzésből kiegészítve`, detail: `A(z) ${owners[0]!.tooth ? owners[0]!.tooth + '-es fog – ' : ''}${tnl(c.types, owners[0]!.typeId)} tételhez rendelve (az anyag a csomagjában szerepel).`, choices: [{ id: 'ok', label: 'Rendben' }] })
+      flags.push({ key: `pre:mat:${id}`, kind: 'prebooked', info: true, title: `${it?.name || id}: előjegyzésből kiegészítve`, detail: `A(z) ${owners[0]!.tooth ? toothLabel(owners[0]!.tooth!) + ' – ' : ''}${tnl(c.types, owners[0]!.typeId)} tételhez rendelve (az anyag a csomagjában szerepel).`, choices: [{ id: 'ok', label: 'Rendben' }] })
     })
   }
 
@@ -118,8 +118,8 @@ export function reviewFlags(c: ReviewCtx): DictFlag[] {
     if (bad.length) {
       const alts = altTeeth(n).filter(a => !(c.compat[i.typeId] || []).some(s => (state[a] || []).includes(s)))
         .sort((a, b) => Number(c.planItems.some(p => p.tooth === b && p.typeId === i.typeId)) - Number(c.planItems.some(p => p.tooth === a && p.typeId === i.typeId))).slice(0, 3)
-      flags.push({ key: `chart:${n}:${i.typeId}`, kind: 'chart', title: `A ${n}-os fog a fogtérképen ${STATE_NAME[bad[0]!] || bad[0]} – biztosan a ${n}-os?`, detail: `${tn(c.types, i.typeId)} – a fogtérkép szerint ezen a fogon ez a művelet nem szokásos.`, suggested: String(n),
-        choices: [{ id: String(n), label: `${n}-os (marad)` }, ...alts.map(a => ({ id: String(a), label: `${a}-os${c.planItems.some(p => p.tooth === a && p.typeId === i.typeId) ? ' (előjegyezve)' : ''}` }))], data: { tooth: n, typeId: i.typeId } })
+      flags.push({ key: `chart:${n}:${i.typeId}`, kind: 'chart', title: `A ${toothLabel(n)} a fogtérképen ${STATE_NAME[bad[0]!] || bad[0]} – biztosan a ${n}-${toothSuffix(n)}?`, detail: `${tn(c.types, i.typeId)} – a fogtérkép szerint ezen a fogon ez a művelet nem szokásos.`, suggested: String(n),
+        choices: [{ id: String(n), label: `${n}-${toothSuffix(n)} (marad)` }, ...alts.map(a => ({ id: String(a), label: `${a}-${toothSuffix(a)}${c.planItems.some(p => p.tooth === a && p.typeId === i.typeId) ? ' (előjegyezve)' : ''}` }))], data: { tooth: n, typeId: i.typeId } })
     }
     // a most elvégzett művelet utáni állapot (pl. „kihúztam, majd implantátumot tettem be” nem jelez tévesen)
     const after = c.types.find(t => t.id === i.typeId)?.statusAfter

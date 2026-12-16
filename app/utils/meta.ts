@@ -1,13 +1,13 @@
 // A program verziója és a specifikáció, amely alapján készült
 declare const __MOLIO_BUILD__: { commit: string; branch: string; builtAt: string } | undefined
 
-export const APP_VERSION = '2.19.0'
-/** a verziójelzés alapja: demó v2.19b (teszt ági részkiadás, a v2.19 módosítási gyűjtő 3–10. pontja alapján; a v2.19a a 11. és 1. pontot adta) */
-export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.19b'
+export const APP_VERSION = '2.20.0'
+/** a verziójelzés alapja: demó v2.20 (teszt ági kiadás, a v2.20 módosítási gyűjtő 1., 4., 5. pontja és a B-094–B-106 hibák alapján) */
+export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.20'
 /** a kiadás rövid jelölése (a teszt ági részkiadásoknál betűvel: v2.13a, v2.13b…) */
-export const RELEASE_SHORT = 'v2.19b'
+export const RELEASE_SHORT = 'v2.20'
 /** a módosítási gyűjtő, amely alapján a részkiadás készült (a main-kiadásnál a specifikáció verziója) */
-export const COLLECTOR = 'v2.19'
+export const COLLECTOR = 'v2.20'
 /** részkiadásnál a gyűjtő megvalósított pontjai (üres = a teljes gyűjtő; a v2.12a a v2.12 gyűjtő 1. pontja, a v2.12b a 2. és 3. pontja – a felirat a feladat szerint pontlista nélkül) */
 export const COLLECTOR_POINTS = ''
 /** true: a kiadás a kész specifikáción alapul (main-kiadás); false: a teszt ági részkiadás a még ki nem adott gyűjtőn alapul */

@@ -156,7 +156,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
           <tbody>
             <tr v-for="row in visible" :key="row.it.id" class="click" :data-test="need(row) ? 'raktar-teendo' : 'raktar-rendben'" @click="ui.open(ItemModal, { id: row.it.id })">
               <template v-for="{ it, f, weekly, reserve, oi } in [row]" :key="it.id">
-              <td :title="`${it.group} · ${it.supplier || 'nincs beszállító'}`"><b>{{ it.name }}</b> <span v-if="it.implant" class="badge b-blue" title="implantátum">⚲</span><span v-else-if="it.lotTracked" class="badge b-gray">LOT</span><br v-if="need(row)"><span v-if="need(row)" class="muted small">{{ it.supplier || 'nincs beszállító' }}</span></td>
+              <td :title="`${it.group} · ${it.supplier || 'nincs beszállító'}`"><b>{{ it.name }}</b> <span v-if="it.incomplete" class="badge b-yellow" data-test="adatai-hianyosak">adatai hiányosak</span> <span v-if="it.implant" class="badge b-blue" title="implantátum">⚲</span><span v-else-if="it.lotTracked" class="badge b-gray">LOT</span><br v-if="need(row)"><span v-if="need(row)" class="muted small">{{ it.supplier || 'nincs beszállító' }}</span></td>
               <td class="nowrap">
                 <b>{{ it.stock }} {{ it.unit }}</b> <span class="muted small">/ {{ it.target }} ({{ Math.round(it.target ? it.stock / it.target * 100 : 0) }}%)</span>
                 <div class="bar"><i :class="{ low: f.low }" :style="`width:${Math.max(0, Math.min(100, it.target ? it.stock / it.target * 100 : 0))}%`" /></div>

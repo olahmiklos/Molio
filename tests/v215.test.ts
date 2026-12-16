@@ -238,7 +238,7 @@ describe('4. pont (B-079): páciensnek küldött változat – „Kérjük,” c
 describe('5. pont (B-080): szakmai összefoglaló – a felszín csak hivatalos alakban', () => {
   // a v2.14 3. pont diktálása (a gyűjtő mikrofonos diktálása) és a tételek
   const DICT = '36-os fog. Meziális okkluzális kompozit tömés. A2-es fogszín. Egy ampulla injekció. A beteg két óráig ne egyen.'
-  const SRC = { dictated: DICT, facts: ['Elvégzett kezelés: 36-es fog – Esztétikus (kompozit) tömés (MO).', 'Felszín (hivatalos alak): 36-es fog – meziális-okkluzális (MO)'], teeth: [36], surfaces: { 36: ['M', 'O'] as ('M' | 'O')[] } }
+  const SRC = { dictated: DICT, facts: ['Elvégzett kezelés: 36-os fog – Esztétikus (kompozit) tömés (MO).', 'Felszín (hivatalos alak): 36-os fog – meziális-okkluzális (MO)'], teeth: [36], surfaces: { 36: ['M', 'O'] as ('M' | 'O')[] } }
   const AI_BAD = 'A beteg a 36-os fog közép és harapó felszínén (meziális-okkluzális) kompozit tömést kapott, A2 fogszínnel. Az érzéstelenítés 1 ampullával történt. A beteg két óráig ne egyen.'
   it('az ellenőrző szabály jelez: „közép és harapó felszínén” a meziális / okkluzális mellett', () => {
     const c = checkProSummary(AI_BAD, SRC)
@@ -289,9 +289,9 @@ afterEach(() => { vi.unstubAllGlobals() })
 describe('verziójelzés (v2.15)', () => {
   it('Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült (v2.18-tól); egy verzióforrás (meta.ts); a v2.15 Névjegy-sor megmarad', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.19b')
-    expect(m.VERSION_LINE).toBe('Demó v2.19b – a v2.19 módosítási gyűjtő alapján készült')
-    expect(m.APP_VERSION).toBe('2.19.0')
+    expect(m.RELEASE_SHORT).toBe('v2.20')
+    expect(m.VERSION_LINE).toBe('Demó v2.20 – a v2.20 módosítási gyűjtő alapján készült')
+    expect(m.APP_VERSION).toBe('2.20.0')
     const n = src('../app/pages/nevjegy.vue')
     expect(n).toMatch(/<b>Új a v2\.15 módosítási gyűjtőben:<\/b> hibajavítások/)
     expect(n.indexOf('Új a v2.15')).toBeGreaterThan(n.indexOf('Új a v2.14'))

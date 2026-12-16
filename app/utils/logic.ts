@@ -147,6 +147,7 @@ export function orderInfo(db: DB, it: Item): OrderInfo {
 }
 /** a megrendelendő anyagok: a rendelés leadása után kikerülnek, kivéve ha a mennyiség nem elég, késik a szállítás vagy a készlet mínuszban van */
 export const attention = (db: DB) => db.items.filter(it => {
+  if (it.incomplete) return false // v2.20: a hiányos adatú új anyag a Teendők között jelenik meg
   const f = forecastItem(db, it)
   if (!(f.level === 'red' || f.low || f.neg)) return false
   return f.neg || orderInfo(db, it).state !== 'ordered'

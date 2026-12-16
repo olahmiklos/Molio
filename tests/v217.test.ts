@@ -142,11 +142,11 @@ describe('B-083: a diktált fogszín a kezelés fogszínt igénylő tételéhez 
     expect(t.itemShade['36:tomes']).toBe('A2')
     expect(t.shadeAsks).toEqual([])
     const sl = t.summaryLines.map(l => `${l.section}|${l.text}`)
-    expect(sl).toContain('Elvégzett kezelés|36-es fog – Esztétikus (kompozit) tömés (MO), fogszín A2.')
+    expect(sl).toContain('Elvégzett kezelés|36-os fog – Esztétikus (kompozit) tömés (MO), fogszín A2.')
     expect(sl.filter(l => /A2/.test(l))).toHaveLength(1)
     expect(sl.some(l => l.startsWith('Megjegyzés|'))).toBe(false)
     // a szakmai összefoglaló AI-forrásadata
-    expect(t.proSrc.facts).toContain('Elvégzett kezelés: 36-es fog – Esztétikus (kompozit) tömés (MO), fogszín A2.')
+    expect(t.proSrc.facts).toContain('Elvégzett kezelés: 36-os fog – Esztétikus (kompozit) tömés (MO), fogszín A2.')
     const rec = save(L)
     expect(rec.items!.find(i => i.typeId === 'tomes')!.shade).toBe('A2')
     expect(rec.summary!.text).toContain('(MO), fogszín A2.')
@@ -207,7 +207,7 @@ describe('B-083: a diktált fogszín a kezelés fogszínt igénylő tételéhez 
     expect(r.text).toBe(D1)
     const sum = lfSummary(r.text, C)
     expect(sum.some(l => l.section === 'Megjegyzés')).toBe(false)
-    expect(sum.map(l => l.text)).toContain('36-es fog – Esztétikus (kompozit) tömés (MO), fogszín A2.')
+    expect(sum.map(l => l.text)).toContain('36-os fog – Esztétikus (kompozit) tömés (MO), fogszín A2.')
     expect(lfVerdict(r.facts, lfFacts(r.text, C)).verdict).toBe('✓')
     expect(sumVerdict(r.sum!, sum).verdict).toBe('✓')
   })
@@ -319,7 +319,7 @@ describe('B-086: a karton-PDF vektoros, beágyazott betűvel', () => {
 describe('verziójelzés: demó v2.17', () => {
   it('a v2.17 Névjegy-sor megmarad (a verziójelzés a v2.18-tól „Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült”)', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.19b')
+    expect(m.RELEASE_SHORT).toBe('v2.20')
     const nv = readFileSync(new URL('../app/pages/nevjegy.vue', import.meta.url), 'utf8')
     expect(nv).toContain('<b>Új a v2.17 módosítási gyűjtőben:</b> hibajavítások – a diktált fogszín a kezelt fogra kerül')
     expect(nv).toContain('<b>Új a v2.16 módosítási gyűjtőben:</b> hibajavítások – a „Most a kezelés.”')

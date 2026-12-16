@@ -1,0 +1,137 @@
+// Demó v2.20 – gyűjtő v2.20 4. pont 4–8.: a törzsadatok között nem szereplő, de a diktálásban anyagként elhangzó név felismerése és felvétele.
+// Szabályalapú, mérsékelt érzékenységű: csak anyagra utaló szövegkörnyezetben jelez (ragasztás …-val, alábélelésnek …, a sebbe …, két adag …), köznapi szóra nem.
+import { norm } from './dates'
+import type { DB, Item, TreatmentType } from './types'
+import { compositeShade } from './v220'
+import { cardinalTooth, NUMW, ordinalOf } from './parser'
+import { STOP, type Vocab } from './dict/vocab'
+import { SOUND_STOP } from './dict/sound'
+import { nearest, similarity } from './dict/similar'
+import { SITE_ID } from './defaults'
+
+export interface MatMention {
+  /** a javasolt név (eredeti írásmóddal, rag nélkül) */
+  name: string
+  /** az elhangzott alak (normalizálva) – a jelzés kulcsa és a szinonima alapja */
+  heard: string
+  /** a következő alkalomra mondott anyag („Következő ülésben …”): ma nem kerül a felhasznált anyagok közé */
+  next: boolean
+  /** a nem készleten lévő színű kompozit (pl. A1) */
+  shade?: string
+}
+const FOR = /^(?:alabelel(?:es|o)|belel(?:es|o)|fedes|lefedes|ragasztas|rogzites|cementezes|lezaras|zaras|feltoltes|impregnalas|pulpasapka)(nek|re|hoz|hez|kent)?$/
+const PLACE = /^(?:seb|uregebe|ureg|alveolus|csatorna|csatornak|kavitas|pulpakamra|csontdefektus|defektus|mutetiterulet)(?:be|ba|re|ra)?$/
+const UNIT = /^(?:darab|db|adag|kapszula|ampulla|csepp|tubus|fiola|lap|csik|ml|gramm|csomag)(?:ot|t|at|nyi)?$/
+/** önmagában is anyagot jelentő utótag; illetve (nagybetűs márkanév után) a már ismert anyagnevek */
+const NOUN_NEW = /^(?:sealer|siler|liner|biomaterial)/, NOUN_KNOWN = /^(?:cement|paszt|gel|membran|gyanta|lakk|kompozit|tomoanyag|granulatum|anyag|csontpotlo|fonal)/
+const GLUE_VERB = /^(?:be|fel|le|ki)?(?:ragaszt|rogzit|cementez|tom(?:t|es)|tolt|fed|zar|alabelel|belel|potol|impregnal)/
+const USE_VERB = /^(?:fel)?hasznal|^applikal/, PUT_VERB = /^(?:be|fel|ra)?(?:tettem|tettunk|helyez|kerul|tesz|rak)/
+/** itt véget ér az anyagnév: kötőszó, névelő, ige, időhatározó */
+const BREAK = new Set('es meg majd a az is illetve valamint ezutan utana kerult lett volt van ma most mar nem csak vagy de hogy mert amit aztan egy ket harom kesz lesz'.split(' '))
+const VERBISH = /(?:t(?:am|em|om|unk|uk)|j[ua]k|ni|va|ve|odott|edett)$/, ADVERB = /[a-z]{4,}(?:san|sen|lag|leg|kent|kor)$/
+const NOT_MAT = /^(?:mikroszkop|lampa|tukor|szonda|csipesz|fogo|emelo|furo|turbina|lezer|motor|keszulek|muszer|maszk|kamera|szkenner|nagyito|lupe|segitseg|modszer|technika|asszisz|radiogr|operacio|nyomas|vizhut|hutes|ero|kez|ujj)/
+const isShade = (w: string) => /^[a-d][1-4]$/.test(w) || (/^[modvblip]{1,5}$/.test(w) && new Set(w).size === w.length)
+
+const stripHy = (w: string) => w.replace(/-[a-z]{1,4}$/, '')
+/** a -val / -vel hasonult és a tárgyrag levágása */
+export function matStem(w: string, instr: boolean, acc: boolean): string {
+  if (/-[a-z]{1,4}$/.test(w)) return stripHy(w)
+  if (instr) {
+    let m = /^(.{2,})ssz(?:al|el)$/.exec(w); if (m) return m[1] + 's'
+    m = /^(.{2,}?)([b-df-hj-np-tv-z])\2(?:al|el)$/.exec(w); if (m) return m[1]! + m[2]!
+    m = /^(.{2,}[aeiou])v(?:al|el)$/.exec(w); if (m) return m[1]!
+  }
+  if (acc) { const m = /^(.{2,}[aeioulnrsz])t$/.exec(w) || /^(.{3,}[b-df-hj-np-tv-z])(?:ot|et|at)$/.exec(w); if (m) return m[1]! }
+  return w
+}
+/** a névből diktálási kulcsszó: „fuji* plus*” */
+export const matKw = (s: string) => norm(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).map(w => (w.length >= 3 && /[a-z]$/.test(w) ? w + '*' : w)).join(' ')
+
+function knownWord(w0: string, vocab: Vocab): boolean {
+  const w = stripHy(w0)
+  if (w.length < 2 || /^\d/.test(w) || w.startsWith('qx') || isShade(w) || NUMW[w] !== undefined || ordinalOf(w) || cardinalTooth(w) || STOP.has(w) || SOUND_STOP.has(w)) return true
+  if (/^(?:tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan|fog|tejfog|gyoker|csatorna|extrak|seb|ureg|alveol|kavit|csont|me[sz]i|di[sz]{1,2}t|okklu|bukk|veszt|lingv|palat|alabel|belel|fed)/.test(w)) return true
+  if (vocab.parts.some(p => (p.endsWith('*') ? p.length >= 4 && w.startsWith(p.slice(0, -1)) : p.length >= 5 ? w.startsWith(p) : w === p))) return true
+  // a félrehallott, de a szótárhoz közeli szót a meglévő egyeztetés kezeli (kérdés / automatikus javítás)
+  return w.length >= 6 && nearest(w, vocab.entries, 0.8, 1).length > 0
+}
+/** az anyagként elhangzó, a törzsadatok között nem szereplő nevek; `text`: normalizált szöveg (írásjelekkel), `orig`: az eredeti írásmódhoz */
+export function findNewMaterials(text: string, orig: string, vocab: Vocab, items: Item[] = [], types: TreatmentType[] = []): MatMention[] {
+  const out: MatMention[] = []
+  const O = (orig.match(/[\p{L}\d]+(?:-[\p{L}\d]+)*/gu) || []), ON = O.map(w => norm(w))
+  const starts = new Set<string>((orig.match(/(?:^|[.!?]\s+)[\p{L}\d]+/gu) || []).map(x => norm(x.replace(/^[^\p{L}\d]+/u, ''))))
+  const origOf = (w: string) => { const k = ON.indexOf(w); return k >= 0 ? O[k]! : w }
+  const caps = (w: string) => { const o = origOf(w); return /^\p{Lu}{2,}/u.test(o) || (/^\p{Lu}/u.test(o) && !starts.has(w)) }
+  const unk = (w: string | undefined) => !!w && !knownWord(w, vocab) && !BREAK.has(w) && !NOT_MAT.test(w) && (caps(w) || (!VERBISH.test(w) && !ADVERB.test(w)))
+  for (const sent of text.split(/[.!?;\n]+(?!\d)/)) {
+    const next = /kovetkezo alkalom|jovo (?:het|honap)|jovohet/.test(sent)
+    let inherit = false
+    const segs = sent.split(/[,:]+/).map(s => s.match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) || [])
+    segs.forEach((W, si) => {
+      if (W.some(w => /^(?:nem|megsem|nelkul|elmarad)/.test(w))) return
+      for (let i = 0; i < W.length; i++) {
+        if (!unk(W[i])) { if (!/^(?:es|meg|valamint|plusz|a|az)$/.test(W[i]!) && !knownWord(W[i]!, vocab)) inherit = false; continue }
+        const p1 = W[i - 1] || '', p2 = W[i - 2] || ''
+        const before = /^(?:egy|kis|keves|a|az)$/.test(p1) ? p2 : p1
+        const strong = FOR.test(before) || PLACE.test(before) || (i === 0 && si > 0 && segs[si - 1]!.length === 1 && FOR.test(segs[si - 1]![0]!))
+        let j = i
+        while (j + 1 < W.length && j - i < 2 && (unk(W[j + 1]) || NOUN_NEW.test(W[j + 1]!) || (strong && !BREAK.has(W[j + 1]!) && !GLUE_VERB.test(W[j + 1]!) && STOP.has(W[j + 1]!) && j + 2 === W.length))) j++
+        const last = W[j]!, n1 = W[j + 1] || ''
+        const instr = /(?:val|vel|([b-df-hj-np-tv-z])\1(?:al|el)|ssz(?:al|el))$/.test(last)
+        const glueNear = [W[j + 1], W[j + 2], p1, p2].some(w => !!w && GLUE_VERB.test(w))
+        const acc = /t$/.test(last)
+        const phraseCaps = W.slice(i, j + 1).some(caps)
+        const cue = strong || (inherit && /^(?:es|meg|valamint|plusz)$/.test(p1))
+          || (UNIT.test(p1) && (/^\d+$/.test(p2) || NUMW[p2] !== undefined || p2 === 'kis'))
+          || W.slice(i, j + 1).some(w => NOUN_NEW.test(w)) || (phraseCaps && NOUN_KNOWN.test(n1))
+          || (instr && glueNear)
+          || ((acc || /^felhasznalva/.test(n1)) && (USE_VERB.test(n1) || USE_VERB.test(p1)))
+          || (phraseCaps && (PUT_VERB.test(n1) || PUT_VERB.test(p1)))
+          // önálló mondatrész márkanévvel, anyag / művelet után („…, ragasztás, Fuji Plus.”)
+          || (phraseCaps && i === 0 && j === W.length - 1 && si > 0 && segs[si - 1]!.some(w => (w.length > 4 && vocab.parts.some(p => p.endsWith('*') && p.length > 5 && w.startsWith(p.slice(0, -1)))) || GLUE_VERB.test(w)) && !/^(?:doktor|dr|neni|bacsi)/.test(W[j + 1] || ''))
+        const noun = phraseCaps && NOUN_KNOWN.test(n1) && !NOUN_NEW.test(last)
+        const end = noun ? j + 1 : j
+        if (cue) {
+          const heard = W.slice(i, end + 1).map(stripHy).join(' ')
+          const ws = W.slice(i, end + 1).map((w, k, l) => { const o = origOf(w), st = k === l.length - 1 ? matStem(w, instr || noun, acc && !strong) : stripHy(w); const n = o.slice(0, st.length); return st !== w && /v(?:al|el)$/.test(w) ? n.replace(/á$/, 'a').replace(/é$/, 'e') : n })
+          const name = ws.join(' ')
+          if (!out.some(m => m.heard === heard || matKw(m.name) === matKw(name))) out.push({ name: name.charAt(0).toUpperCase() + name.slice(1), heard, next })
+          inherit = true
+        } else inherit = false
+        i = end
+      }
+    })
+  }
+  // a kompozit diktált színe nincs készleten (pl. A1): ugyanúgy új anyag
+  if (items.length) {
+    const have = new Set(items.map(compositeShade).filter(Boolean))
+    const fill = types.some(t => t.id === 'tomes' && !t.off)
+    if (have.size && fill) for (const sent of text.split(/[.!?;\n]+(?!\d)/)) {
+      if (!/kompozit|gradia|(?<![a-z])tom(?:es|tem|tuk)/.test(sent) || /koron|(?<![a-z])hid(?![a-z])|hej|veneer|uvegion/.test(sent)) continue
+      for (const m of sent.matchAll(/(?<![a-z0-9])([a-d])-?([1-4])([.,]5)?(?![0-9a-z])/g)) {
+        const sh = `${m[1]!.toUpperCase()}${m[2]}${m[3] ? ',5' : ''}`
+        if (!have.has(sh) && !out.some(x => x.shade === sh)) out.push({ name: `Kompozit tömőanyag ${sh}`, heard: `kompozit ${sh.toLowerCase()}`, next: /kovetkezo alkalom/.test(sent), shade: sh })
+      }
+    }
+  }
+  return out
+}
+/** a legközelebbi meglévő anyagok (félrehallott névhez): hasonló név vagy kulcsszó elöl */
+export function nearItems(heard: string, items: Item[], n = 2): Item[] {
+  const h = norm(heard).replace(/[^a-z0-9]/g, '')
+  return items.map(it => ({ it, s: Math.max(...[norm(it.name).split(/[ ,(]/)[0]!, ...(it.kw || []).map(k => norm(k).replace(/[*\s]/g, ''))].filter(k => k.length >= 4).map(k => similarity(h, k)), 0) }))
+    .filter(x => x.s >= 0.5).sort((a, b) => b.s - a.s).slice(0, n).map(x => x.it)
+}
+const sameName = (a: string, b: string) => norm(a).replace(/\s+/g, ' ').trim() === norm(b).replace(/\s+/g, ' ').trim()
+export const NEW_GROUP = 'Új anyagok (diktálásból)'
+/** 4. pont 5., 8.: az új anyag a törzsadatba, „adatai hiányosak” jelöléssel (egység, ár, készlet nélkül); azonos nevű meglévő anyagnál csak a szinonima */
+export function addHeardMaterial(db: Pick<DB, 'items'>, name: string, heard: string, uid: () => string, shade?: string): Item {
+  const ex = db.items.find(i => sameName(i.name, name))
+  if (ex) { learnMatSynonym(ex, heard); return ex }
+  const base = shade ? db.items.find(i => i.id === 'komp') : undefined
+  const it: Item = { id: 'i' + uid(), siteId: db.items[0]?.siteId || SITE_ID, group: base?.group || NEW_GROUP, name: name.trim(), unit: base?.unit || 'db', target: 1, stock: 0, lead: 7, price: 0, supplier: '',
+    kw: shade ? ['kompozit*', 'gradia*'] : [...new Set([matKw(name), matKw(heard)].filter(Boolean))], generic: false, maxPer: null, replaces: shade ? 'komp' : null, incomplete: true }
+  db.items.push(it); return it
+}
+/** 4. pont 7.: a hallott alak a meglévő anyag szinonimája lesz */
+export function learnMatSynonym(it: Item, heard: string) { const k = matKw(heard); if (k && !it.kw.includes(k)) it.kw.push(k) }

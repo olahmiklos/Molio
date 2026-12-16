@@ -6,6 +6,7 @@ import { useSuggestionStore } from '~/stores/suggestion'
 import { useUiStore } from '~/stores/ui'
 import { addDays, DAYS, dow, fmtDate, fmtDT, fmtFt, fmtShort, today } from '~/utils/dates'
 import { doctorName, typeNames } from '~/utils/logic'
+import ItemModal from '~/components/modals/ItemModal.vue'
 import AppointmentModal from '~/components/modals/AppointmentModal.vue'
 import MessageModal from '~/components/modals/MessageModal.vue'
 import BookingModal from '~/components/modals/BookingModal.vue'
@@ -19,6 +20,7 @@ import LayCands from '~/components/sum/LayCands.vue'
 import { buildTasks, TASK_KINDS, type Task, type TaskKind } from '~/utils/v22'
 import { isOverdue, needsFollowUp, sinceDays, SUG_STATUS, sugFee, URGENCY } from '~/utils/suggest'
 import { approveAndSend, archivedInfos, declineInfo, INFO_ARCH_TEXT, infoState, pendingInfos, restoreInfo } from '~/utils/v24'
+import { toothLabel } from '~/utils/teeth'
 import { dayDiff } from '~/utils/dates'
 
 const data = useDataStore()
@@ -46,7 +48,7 @@ const sugList = computed(() => (sugFilter.value === 'open' ? sugs.open : db.valu
 const signals = computed(() => ap.signals)
 /* egységes Teendők (spec v2.2, 8. pont): raktári teendők nélkül */
 /* v2.12b 3. pont F2–F3: típus-ikon a soronként ismétlődő mondat helyett; a szűrők egy gomb mögött */
-const TASK_ICON: Record<TaskKind, string> = { schedule: '📅', inform: '✉', recall: '🔁', cancel: '✖', reply: '💬', late: '⏰', conflict: '‼', offsched: '⛔', approve: '✍', phone: '📞' }
+const TASK_ICON: Record<TaskKind, string> = { schedule: '📅', inform: '✉', recall: '🔁', cancel: '✖', reply: '💬', late: '⏰', conflict: '‼', offsched: '⛔', approve: '✍', phone: '📞', material: '📦' }
 const filterOpen = ref(false)
 const fKind = ref<'' | TaskKind>((Object.keys(TASK_KINDS) as string[]).includes(String(route.query.kind)) ? String(route.query.kind) as TaskKind : ''), fDoc = ref(''), fUrg = ref('')
 watch(() => route.query.kind, v => { if ((Object.keys(TASK_KINDS) as string[]).includes(String(v))) { fKind.value = String(v) as TaskKind; tab.value = 'tasks' } })
@@ -65,6 +67,7 @@ function intended(t: (typeof allTasks.value)[number]) {
 /** v2.13 10. pont B: a telefonos megkeresés lezárása (a páciens értesítve) */
 function phoneDone(t: Task) { const pt = (db.value.phoneTasks || []).find(x => x.id === t.ref); if (pt) { pt.done = new Date().toISOString(); ui.toast('Telefonos megkeresés lezárva') } }
 function act(t: (typeof allTasks.value)[number]) {
+  if (t.kind === 'material') { ui.open(ItemModal, { id: t.ref }); return }
   if (t.kind === 'phone') { phoneDone(t); return }
   if (t.kind === 'conflict') { openConflict(t); return }
   if (t.kind === 'approve') { tab.value = 'info'; openRec.value = t.ref; return }
@@ -74,6 +77,7 @@ function act(t: (typeof allTasks.value)[number]) {
   else ui.open(AppointmentModal, { id: t.ref.split('|')[0]! })
 }
 function detail(t: (typeof allTasks.value)[number]) {
+  if (t.kind === 'material') { act(t); return }
   if (t.kind === 'phone') return
   if (t.kind === 'conflict') { openConflict(t); return }
   if (t.kind === 'approve') { tab.value = 'info'; openRec.value = t.ref; return }
@@ -153,7 +157,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
                   <button class="btn sm go" @click="ui.open(BookingModal, { editId: t.ref })">Áthelyezés</button>
                   <button class="btn sm" style="margin-left:4px" @click="ui.open(MessageModal, { id: t.ref })">Emlékeztető</button>
                 </template>
-                <button v-else class="btn sm go" @click="act(t)">{{ t.kind === 'phone' ? 'Kész' : t.kind === 'inform' ? 'Tájékoztató' : t.kind === 'approve' ? 'Elolvasás' : t.kind === 'cancel' || t.kind === 'reply' ? 'Megnyitás' : 'Időpont' }}</button>
+                <button v-else class="btn sm go" @click="act(t)">{{ t.kind === 'material' ? 'Pótlás' : t.kind === 'phone' ? 'Kész' : t.kind === 'inform' ? 'Tájékoztató' : t.kind === 'approve' ? 'Elolvasás' : t.kind === 'cancel' || t.kind === 'reply' ? 'Megnyitás' : 'Időpont' }}</button>
                 <button v-if="t.kind === 'schedule' || t.kind === 'late'" class="btn sm" style="margin-left:4px" title="Kézi, udvarias üzenet: egyeztessen időpontot" @click="coord(t.patientId)">Üzenet</button>
               </td>
             </tr>
@@ -259,7 +263,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
           <tbody>
             <tr v-for="g in sugList" :key="g.id" class="click" @click="ui.open(SuggestionModal, { id: g.id })">
               <td><b>{{ pat(g.patientId)?.name }}</b><a v-if="pat(g.patientId)?.phone" class="tel" :href="'tel:' + pat(g.patientId)!.phone.replace(/\s/g, '')" :title="pat(g.patientId)!.phone" @click.stop>📞</a></td>
-              <td>{{ tname(g.typeId) }}<div class="small muted">{{ g.tooth ? g.tooth + '-es fog' : '' }}{{ g.note ? ' · ' + g.note : '' }}</div></td>
+              <td>{{ tname(g.typeId) }}<div class="small muted">{{ g.tooth ? toothLabel(g.tooth) : '' }}{{ g.note ? ' · ' + g.note : '' }}</div></td>
               <td><span class="badge" :class="URGENCY[g.urgency].cls">{{ URGENCY[g.urgency].label }}</span></td>
               <td class="hide-m nowrap"><span :style="isOverdue(g) ? 'color:var(--red);font-weight:700' : ''">{{ g.due ? fmtDate(g.due) : '–' }}</span><div class="small muted">{{ sinceDays(g) }} napja javasolva</div></td>
               <td><span class="badge" :class="SUG_STATUS[g.status].cls">{{ SUG_STATUS[g.status].label }}</span><div v-if="needsFollowUp(g)" class="small" style="color:var(--orange)">újra megkeresendő</div><div v-if="g.callback" class="small">📞 visszahívást kért</div></td>
