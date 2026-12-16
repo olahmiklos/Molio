@@ -196,7 +196,7 @@ A fogorvosoknak szóló (main ági) változatban a diktálás rögzített beáll
 
 ## Azonnali előnézet és mentés (v2.2)
 
-A diktálás leállításakor a program azonnal feldolgozza a szöveget, és előnézetet ad a fogakról, tételekről és anyagokról. Csak a **⚠ ellenőrizendő** anyagsorokat kell megerősíteni (**Megerősítem**, vagy a mennyiség átírása); amíg ilyen sor van, a kezelés nem menthető. A **Mentés** gombbal (majd a Lezárással) kerül a kartonba, és csak ekkor vonódik le a készlet. Ha kilépsz mentés nélkül, a diktált szöveg **7 napig piszkozatként megmarad**, a készlet nem változik.
+A diktálás leállításakor a program azonnal feldolgozza a szöveget, és előnézetet ad a fogakról, tételekről és anyagokról. A kimondott anyag megerősítés nélkül kerül a felhasznált anyagok közé. Csak a **⚠ ellenőrizendő** (bizonytalan nevű vagy szokatlan mennyiségű) anyagsorokat kell megerősíteni (**Megerősítem**, vagy a mennyiség átírása); amíg ilyen sor van, a kezelés nem menthető. A **Mentés** gombbal (majd a Lezárással) kerül a kartonba, és csak ekkor vonódik le a készlet. Ha kilépsz mentés nélkül, a diktált szöveg **7 napig piszkozatként megmarad**, a készlet nem változik.
 
 ## Kezelési tételek és anyagok a képernyőn (v2.12)
 

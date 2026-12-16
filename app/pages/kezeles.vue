@@ -283,7 +283,7 @@ function fpAddItem() {
   tx.addItem(focus.value, fpType.value); fpType.value = ''; fpTypeQ.value = ''; fpOpen.value = false
 }
 /** B-087: a fog tételkártyájának 📦 sora – a ténylegesen levonásra kerülő mennyiséggel (v217.ts: toothMats) */
-const fpMats = computed(() => toothMats(db.value.types, db.value.items, tx.items, fpItems.value, tx.rows))
+const fpMats = computed(() => toothMats(db.value.types, db.value.items, tx.items, fpItems.value, tx.rows, tx.matShade))
 const fpHist = computed(() => (focus.value && p.value ? toothHistory(db.value.records, p.value.id, focus.value, s.value?.date) : []))
 /** 6. pont (b): a tétel sorára mutatva a hozzá tartozó anyagsorok kiemelődnek (és fordítva) */
 const hlKey = ref<string | null>(null), hlMat = ref<string | null>(null)
@@ -584,7 +584,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                 </template>
                 <AddButton class="add-end" data-test="fog-hozzaad" @click="fpOpen = !fpOpen" />
               </div>
-              <div v-if="fpMats.length" class="fp-sub" data-test="fog-anyagok">📦 <span v-for="m in fpMats" :key="m.id" class="fp-mat" :class="{ diff: m.diff }" style="margin-right:10px">{{ m.name }}<template v-if="m.qty !== null"> {{ m.qty }} {{ m.unit }}</template></span></div>
+              <div v-if="fpMats.length" class="fp-sub" data-test="fog-anyagok">📦 <span v-for="m in fpMats" :key="m.id" class="fp-mat" :class="{ diff: tx.rowAsk.has(m.id) }" style="margin-right:10px">{{ m.name }}<template v-if="m.qty !== null"> {{ m.qty }} {{ m.unit }}</template></span></div>
               <div v-if="fpHist.length" class="fp-sub muted" data-test="fog-elozmeny" :title="fpHist.map(h => fmtDate(h.date) + ': ' + h.typeIds.map(tname).join(', ')).join('\n')">Legutóbb: {{ fpHist[0]!.typeIds.map(tname).join(', ') || 'kezelés' }} · {{ fmtDate(fpHist[0]!.date) }}</div>
             </div>
           </div>
@@ -674,7 +674,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <table class="t ss">
               <thead><tr><th style="width:30px" /><th>Anyag</th><th>Mennyiség</th><th /></tr></thead>
               <tbody>
-                <tr v-for="r in tx.rows" :key="r.id" :class="[`st-${r.st}`, { off: !r.checked, 'mat-hl': hlMats.has(r.id) }]" @mouseenter="hlMat = r.id" @mouseleave="hlMat = null">
+                <tr v-for="r in tx.rows" :key="r.id" :class="[tx.rowAsk.has(r.id) ? 'st-diff' : '', { off: !r.checked, 'mat-hl': hlMats.has(r.id) }]" @mouseenter="hlMat = r.id" @mouseleave="hlMat = null">
                   <td><input type="checkbox" :checked="r.checked" @change="tx.setChecked(r.id, ($event.target as HTMLInputElement).checked)"></td>
                   <!-- v2.12b 3. pont E6: soronként csak anyag + mennyiség; LOT és lejárat rámutatásra (a lejárt LOT kiemelve) -->
                   <td><b :title="lotTip(r)">{{ db.items.find(i => i.id === r.id)?.name }}</b> <span v-if="db.items.find(i => i.id === r.id)?.incomplete" class="badge b-yellow" title="Készletlevonás csak az adatok pótlása után">adatai hiányosak</span>
@@ -687,12 +687,9 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                       <span class="badge b-yellow" title="A törölt tétel csomagjában volt – a diktált / átírt mennyiség nem változott, ellenőrizd" data-test="torles-jelzes">⚠</span>
                       <button class="btn sm" style="margin-left:4px" @click="tx.confirmRow(r.id)">Megerősítem</button>
                     </template>
-                    <template v-else-if="r.st === 'diff' || r.st === 'dict'">
-                      <span v-if="s.confirmedRows.includes(r.id) || s.recordId" class="small muted" title="megerősítve">✓</span>
-                      <template v-else>
-                        <span class="badge b-yellow" :title="r.st === 'diff' ? `csomag szerint: ${r.pk}${r.dq !== undefined ? ' · diktálva: ' + r.dq : ''}` : 'Csak a diktálásban hangzott el'">⚠</span>
-                        <button class="btn sm" style="margin-left:4px" @click="tx.confirmRow(r.id)">Megerősítem</button>
-                      </template>
+                    <template v-else-if="tx.rowAsk.has(r.id)">
+                      <span class="badge b-yellow" title="Bizonytalan név vagy szokatlan mennyiség">⚠</span>
+                      <button class="btn sm" style="margin-left:4px" @click="tx.confirmRow(r.id)">Megerősítem</button>
                     </template>
                     <template v-else-if="r.sug">
                       <button class="btn sm" type="button" title="A kezelési csomagban szerepel, de nem hangzott el" data-test="hozzaadom" @click="tx.addPkg(r.id)">Hozzáadom</button>
@@ -705,7 +702,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             </table>
           </div>
           <div class="add-row">
-            <InfoTip>Sárga ⚠ = ellenőrizendő eltérés (a csomagtól vagy csak a diktálásban). Az anyag nevére mutatva: LOT és lejárat. Jóváhagyáskor a tételek levonódnak a raktárból.</InfoTip>
+            <InfoTip>Sárga ⚠ = bizonytalan név vagy szokatlan mennyiség. Az anyag nevére mutatva: LOT és lejárat. Jóváhagyáskor a tételek levonódnak a raktárból.</InfoTip>
             <select v-if="matOpen" class="inp auto" @change="($event.target as HTMLSelectElement).value && tx.addMaterial(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''">
               <option value="">Anyag a raktárlistából…</option>
               <optgroup v-for="g in groups" :key="g" :label="g"><option v-for="i in db.items.filter(x => x.group === g && !present.has(x.id))" :key="i.id" :value="i.id">{{ i.name }} ({{ i.unit }})</option></optgroup>

@@ -20,6 +20,7 @@
 // KV-keret (ingyenes csomag: kb. 1000 írás / nap): minden KV-művelet hibatűrő (try/catch) – a keret kimerülése nem állíthatja le a diktálást.
 
 import { plainAiItems } from '../app/utils/v220'
+import { allowedTeeth, cleanHints, saidMaterials, screenAiTeeth } from '../app/utils/v221'
 
 interface KVList { keys: { name: string }[]; list_complete: boolean; cursor?: string }
 interface KV {
@@ -181,18 +182,21 @@ export async function transcribe(req: Request, env: Env): Promise<Response> {
 }
 
 const SYSTEM = `Te egy fogorvosi diktálás értelmező vagy. A bemenet egy magyar nyelvű, kimondott kezelési jegyzet átirata. A feladatod: strukturált tételeket adni, KIZÁRÓLAG a megadott kódkészletekből választva.
-Szabályok: fogszám csak FDI (11–48, tejfog 51–85); felszín csak M, O, D, V, L; a művelet (typeId) és az anyag (item) kizárólag a kapott listák azonosítói lehetnek; nem létezőt ne találj ki. Speciális díjlista-változatot (nehéz, sebészi, fogszétvágással, mikroszkópos, prémium, fokozat) CSAK akkor adj, ha a szövegben szó szerint elhangzott; különben az egyszerű alaptételt add (pl. „foghúzás, extrakció” → Foghúzás, nem Nehéz foghúzás). Ugyanarra a fogra ugyanazt a műveletet csak egyszer add vissza. A „következő ülésben / alkalommal” kezdetű mondat tételeinek status értéke "suggested". Ha valami nem dönthető el, hagyd ki. A „szükséges / javasolt / kell” jelzésű tétel status értéke "suggested", a már elvégzetté "done". Betegazonosító adatot ne adj vissza.
-Válaszod KIZÁRÓLAG egy JSON objektum: {"items":[{"tooth":36|null,"typeId":"...","surfaces":["M","O"],"status":"done|suggested","urgency":"urgent|recommended|later|null"}],"materials":[{"item":"...","qty":2}]}`
+Szabályok: fogszám csak FDI (11–48, tejfog 51–85); a kvadráns + pozíció átszámítása: jobb felső n = 1n, bal felső n = 2n, bal alsó n = 3n, jobb alsó n = 4n (pl. „jobb alsó 5” = 45; fent / fenn = felső, lent / lenn = alsó); ha a kérés megadja az elhangzott fogak FDI-számát, kizárólag azokat használd; felszín csak M, O, D, V, L; a művelet (typeId) és az anyag (item) kizárólag a kapott listák azonosítói lehetnek; nem létezőt ne találj ki. Speciális díjlista-változatot (nehéz, sebészi, fogszétvágással, mikroszkópos, prémium, fokozat) CSAK akkor adj, ha a szövegben szó szerint elhangzott; különben az egyszerű alaptételt add (pl. „foghúzás, extrakció” → Foghúzás, nem Nehéz foghúzás). Ugyanarra a fogra ugyanazt a műveletet csak egyszer add vissza; a több fogra mondott híd egyetlen tétel, az első fogán. Anyagot (materials) CSAK akkor adj, ha a neve elhangzott, és csak a kimondott mennyiséggel; a tágító, reszelő, csúcs mérete, kónicitása és gyártója, a fogszín és a csatornák száma nem anyag és nem mennyiség. A „következő ülésben / alkalommal” kezdetű mondat tételeinek status értéke "suggested". Ha valami nem dönthető el, hagyd ki. A „szükséges / javasolt / kell” jelzésű tétel status értéke "suggested", a már elvégzetté "done". Betegazonosító adatot ne adj vissza.
+Válaszod KIZÁRÓLAG egy JSON objektum: {"items":[{"tooth":<FDI-szám>|null,"typeId":"...","surfaces":["M","O"],"status":"done|suggested","urgency":"urgent|recommended|later|null"}],"materials":[{"item":"...","qty":2}]}`
 
 async function interpret(req: Request, env: Env): Promise<Response> {
-  let body: { text?: string; types?: { id: string; name: string; code?: string; variantOf?: string }[]; items?: { id: string; name: string; unit: string }[]; planned?: { tooth: number | null; typeId: string }[]; chart?: Record<string, string[]> }
+  let body: { text?: string; types?: { id: string; name: string; code?: string; variantOf?: string }[]; items?: { id: string; name: string; unit: string; kw?: string[] }[]; planned?: { tooth: number | null; typeId: string }[]; chart?: Record<string, string[]>; hints?: unknown; teeth?: unknown }
   try { body = await req.json() } catch { return json({ ok: false, error: 'hibás kérés' }, 400) }
   const text = String(body.text || '').slice(0, 1500)
   if (!text.trim()) return json({ ok: false, error: 'nincs szöveg' }, 400)
   const used = await quotaGet(env)
   if (used !== null && used >= DAILY_NEURONS) return json({ ok: false, error: 'a mai AI-keret elfogyott', exhausted: true, leftPct: 0 }, 429)
   const model = env.AI_MODEL || DEFAULT_LLM
-  const user = `Kezelési típusok (typeId – név): ${(body.types || []).map(t => `${t.id} – ${t.name}`).join('; ')}\nAnyagok (item – név, egység): ${(body.items || []).map(i => `${i.id} – ${i.name} (${i.unit})`).join('; ')}\nElőjegyzett tételek: ${JSON.stringify(body.planned || [])}\nA páciens fogtérképének releváns állapota: ${JSON.stringify(body.chart || {})}\n\nDiktált szöveg:\n"""${text}"""`
+  // v2.21 (B-107): a szabályalapú értelmező fogszámai; a régi (gyorsítótárazott) kliensnél a Worker maga vezeti le a szövegből
+  const hints = cleanHints(body.hints)
+  const teeth = Array.isArray(body.teeth) ? body.teeth.map(Number) : allowedTeeth(text, (body.planned || []).map(p => p.tooth))
+  const user = `Kezelési típusok (typeId – név): ${(body.types || []).map(t => `${t.id} – ${t.name}`).join('; ')}\nAnyagok (item – név, egység): ${(body.items || []).map(i => `${i.id} – ${i.name} (${i.unit})`).join('; ')}\nElőjegyzett tételek: ${JSON.stringify(body.planned || [])}\nA páciens fogtérképének releváns állapota: ${JSON.stringify(body.chart || {})}${hints.length ? `\nAz elhangzott fogak FDI-száma: ${hints.map(h => `„${h.said}” = ${h.n}`).join('; ')}` : ''}\n\nDiktált szöveg:\n"""${text}"""`
   const t0 = Date.now()
   try {
     const out = await withTimeout(env.AI.run(model, { messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }], max_tokens: 700, temperature: 0, response_format: { type: 'json_object' } }), 10_000)
@@ -202,7 +206,12 @@ async function interpret(req: Request, env: Env): Promise<Response> {
     const parsed = m ? JSON.parse(m[0]) : null
     if (!parsed) return json({ ok: false, error: 'a modell válasza nem értelmezhető' }, 502)
     // v2.20 (B-101): a speciális díjlista-változat csak akkor marad, ha kimondták (a kliens ugyanezt a szűrőt futtatja)
-    if (Array.isArray(parsed.items)) parsed.items = plainAiItems(parsed.items.filter((i: any) => i && typeof i.typeId === 'string'), text, body.types || [])
+    if (Array.isArray(parsed.items)) {
+      const scr = screenAiTeeth(plainAiItems(parsed.items.filter((i: any) => i && typeof i.typeId === 'string') as { tooth: number | null; typeId: string }[], text, body.types || []), teeth)
+      parsed.items = scr.items; parsed.dropped = scr.dropped
+    }
+    // v2.21 (B-109): csak kimondott anyag, kimondott mennyiséggel
+    if (Array.isArray(parsed.materials)) parsed.materials = saidMaterials(parsed.materials.filter((m: any) => m && typeof m.item === 'string').map((m: any) => ({ ...m, qty: Number(m.qty) })), text, body.items || [])
     return json({ ok: true, model, result: parsed, leftPct: leftPct(await quotaGet(env)), ms: Date.now() - t0 })
   } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }, 502) }
 }

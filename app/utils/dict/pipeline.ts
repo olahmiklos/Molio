@@ -138,7 +138,7 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   t = rewriteV220(t, rw); rw.forEach(x => steps.push({ kind: 'base', from: x.from, to: x.to }))
   // v2.20 4. pont 4.: a törzsadatok között nem szereplő anyag – a hangzás / hasonlóság szerinti egyeztetés ehhez nem nyúl
   const newMat = o.vocab ? findNewMaterials(t, cleaned, o.vocab, o.materials, o.types) : []
-  const matWords = new Set(newMat.filter(m => !m.shade).flatMap(m => m.heard.split(' ')).filter(w => !o.vocab!.isKnown(w) || w.length < 5))
+  const matWords = new Set(newMat.filter(m => !m.shade).flatMap(m => [...m.heard.split(' '), ...(m.word ? m.word.split('-') : [])]).filter(w => !o.vocab!.isKnown(w) || w.length < 5))
   if (o.materials) newMat.forEach(m => {
     const key = 'mat:' + m.heard
     if (picks[key]) return

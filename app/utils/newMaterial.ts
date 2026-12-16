@@ -16,6 +16,8 @@ export interface MatMention {
   heard: string
   /** a következő alkalomra mondott anyag („Következő ülésben …”): ma nem kerül a felhasznált anyagok közé */
   next: boolean
+  /** v2.21 (B-110): az összetett szó, amelynek az anyag az előtagja („parafilmzárás”) */
+  word?: string
   /** a nem készleten lévő színű kompozit (pl. A1) */
   shade?: string
 }
@@ -55,6 +57,16 @@ function knownWord(w0: string, vocab: Vocab): boolean {
   // a félrehallott, de a szótárhoz közeli szót a meglévő egyeztetés kezeli (kérdés / automatikus javítás)
   return w.length >= 6 && nearest(w, vocab.entries, 0.8, 1).length > 0
 }
+/** v2.21 (B-110): összetett szó, amelynek előtagja anyag („…zárás”, „…fedés”, „…tömés”, „…csík”) */
+const COMPOUND = /^([a-z]{4,}?)-?(?:le|be|el)?(?:zaras|fedes|tomes|csik|szalag|folia|(?:ala)?beleles)(?:[a-z]{0,6})$/
+/** az előtag nem anyag: hely, irány, jelző, eljárás („fissuratömés”, „harapászárás”, „hézagzárás”) */
+const PRE_STOP = /^(?:fedo|gyoker|csatorn|barazd|fi[sz]{1,3}ur|ideiglenes|vegleges|atmeneti|provizori|hezag|diaszt|foghezag|res|resz|reszleges|teljes|perem|szel|szeli|szelzar|ajak|ajk|szaj|arc|arcureg|harapas|seb|bor|nyalkahart|iny|lebeny|perforaci|fisztul|sipoly|kontakt|apex|apik|csucs|koron|kavit|pulpa|dentin|csont|felszin|felulet|nyak|front|orlo|kisorlo|nagyorlo|metszo|szemfog|tejfog|direkt|indirekt|dupla|kett|egy|ket|harom|tobb|also|felso|kulso|belso|bukkal|okkluz|approx|mezial|disztal|teszt|szin|jelzo|mero|polir|csiszol|matrica|elokeszit|hermetik|marginal|eszteti|sajat|elzar|nyom|vakuum|legmentes)/
+const OLD_CTX = /^(?:regi|elavult|korabbi|eltavolit|kivet|kiszed|lecser|csere|cserel|kies|letor|eltor|torott|kitor)/
+/** az összetett szó ismeretlen anyag-előtagja, különben null */
+export function compoundMat(w: string, vocab: Vocab): string | null {
+  const p = COMPOUND.exec(w)?.[1]
+  return p && !PRE_STOP.test(p) && !NOT_MAT.test(p) && !knownWord(p, vocab) ? p : null
+}
 /** az anyagként elhangzó, a törzsadatok között nem szereplő nevek; `text`: normalizált szöveg (írásjelekkel), `orig`: az eredeti írásmódhoz */
 export function findNewMaterials(text: string, orig: string, vocab: Vocab, items: Item[] = [], types: TreatmentType[] = []): MatMention[] {
   const out: MatMention[] = []
@@ -70,6 +82,12 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
     segs.forEach((W, si) => {
       if (W.some(w => /^(?:nem|megsem|nelkul|elmarad)/.test(w))) return
       for (let i = 0; i < W.length; i++) {
+        const pre = compoundMat(W[i]!, vocab)
+        if (pre) {
+          const name = origOf(W[i]!).slice(0, pre.length)
+          if (!W.some(w => OLD_CTX.test(w)) && !out.some(m => matKw(m.name) === matKw(name))) out.push({ name: name.charAt(0).toUpperCase() + name.slice(1), heard: pre, next, word: W[i]! })
+          inherit = false; continue
+        }
         if (!unk(W[i])) { if (!/^(?:es|meg|valamint|plusz|a|az)$/.test(W[i]!) && !knownWord(W[i]!, vocab)) inherit = false; continue }
         const p1 = W[i - 1] || '', p2 = W[i - 2] || ''
         const before = /^(?:egy|kis|keves|a|az)$/.test(p1) ? p2 : p1

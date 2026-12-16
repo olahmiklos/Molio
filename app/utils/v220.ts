@@ -246,7 +246,8 @@ export function plainAiItems<T extends { tooth: number | null; typeId: string }>
 /** B-102: rokon művelet – ugyanaz a díjcsoport és közös alaptétel (foghúzás ↔ nehéz / sebészi foghúzás), vagy ugyanaz a csoport ugyanazzal az utóállapottal */
 export function kindred(a: TreatmentType | undefined, b: TreatmentType | undefined): boolean {
   if (!a || !b || a.id === b.id) return false
-  const root = (t: TreatmentType): string => AI_SPECIAL[(t.code || '').split('_')[0]!]?.base || t.variantOf || t.id
+  // v2.21 (B-108): a gyökérkezelés első ülése (GY01) a gyökérkezelés rokona
+  const root = (t: TreatmentType): string => (t.code === 'GY01' ? 'gyoker' : '') || AI_SPECIAL[(t.code || '').split('_')[0]!]?.base || t.variantOf || t.id
   if (root(a) === root(b)) return true
   return !!a.statusAfter && a.statusAfter === b.statusAfter && (a.group || '') === (b.group || '') && !!a.group
 }

@@ -34,9 +34,9 @@ export interface ClosingInput {
   /** van-e kezelési összefoglaló (a kartonra kerül) */
   summary?: boolean
   /** a levonandó anyagok */
-  mats: { name: string; qty: number; unit: string }[]
+  mats: { name: string; label?: string; qty: number; unit: string }[]
   /** a jelzett (el nem fogadott) mennyiség – nem vonódik le */
-  held?: { name: string; qty: number; unit: string }[]
+  held?: { name: string; label?: string; qty: number; unit: string }[]
   /** a diktált következő teendő(k) időpont-javaslata – csak ha a diktálásban elhangzott az időtáv */
   next: { key: string; date: string; time: string; typeName: string; due: string | null; kept?: { date: string; time: string } | null }[]
   /** a ma elvégzett, kontrollos kezeléstípusok (recallMonths) */
@@ -69,7 +69,7 @@ export function chartText(done: ClosingInput['done']): string {
   const parts = done.map(d => `${d.tooth ? surfaceStr(d.tooth, d.surfaces) + ' ' : ''}${closingType(d.typeName, d.typeId)}`)
   return [...new Set(parts)].join(', ')
 }
-const matText = (m: { name: string; qty: number; unit: string }) => `${shortMat(m.name)} ${m.qty} ${m.unit}`
+const matText = (m: { name: string; label?: string; qty: number; unit: string }) => `${m.label ?? shortMat(m.name)} ${m.qty} ${m.unit}`
 
 /**
  * A záró összesítő sorai – soronként egy ikon + egy rövid adat, magyarázó szöveg nélkül.
