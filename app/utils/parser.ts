@@ -9,6 +9,7 @@ import { decodeDecimal } from './dict/numbers'
 import { wordNumber } from './v210'
 import { dropVariantBase, resolveForTooth } from './v219'
 import { compositeShade, futureTokens, rewriteContext, rewriteV220, SHADE_TOK, shadeOfTok } from './v220'
+import { bridgeKin, bridgeSpan, fillName, isSurgical, sutureIn, sutureItem, sutureType, tempCrownType } from './v222'
 import { NEG_STOP, NEG_TOK, OLD_FILL_MARK, PERFECT_TOK, rewriteAllWisdom, rewritePerfect, rewriteRemoval, rewriteRootSteps, rootStepsOf } from './v219b'
 
 export const NUMW: Record<string, number> = {
@@ -571,6 +572,18 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
   // kezeléstípusok
   const typeHit = (i: number) => typeHitAt(toks, i, st.types)
   toks.forEach((_, i) => typeHit(i).forEach(t => types.add(t.id)))
+  // v2.22 4. pont 2.: a kimondott varrat, szutúra sebvarrás; a varróanyag a felhasznált anyagok között (egyszer)
+  const sutId = sutureType(st.types)
+  let sutured = false
+  if (sutId) for (let a = 0, i = 0; i <= toks.length; i++) {
+    if (i < toks.length && toks[i] !== '|') continue
+    const b = i - 1, own = a <= b && sutureIn(toks, a, b)
+    if (a <= b && !suturesLater(toks, a, b, tx.sentEnd)) {
+      if (own) types.add(sutId)
+      if (own || toks.slice(a, b + 1).some((_, k) => typeHitAt(toks, a + k, st.types).some(t => t.id === sutId))) sutured = true
+    }
+    a = i + 1
+  }
   dropVariantBase(types, st.types)
   const isTypeKw = (i: number) => typeHit(i).length > 0
 
@@ -665,6 +678,8 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
   Object.entries(abs).forEach(([id, n]) => { qty[id] = n + (rel[id] || 0) })
   Object.entries(rel).forEach(([id, n]) => { if (abs[id] === undefined) relPkg[id] = n })
   bare.forEach(id => { if (abs[id] === undefined && rel[id] === undefined) qty[id] = 1 })
+
+  if (sutured) { const id = sutureItem(st.items); if (id && qty[id] === undefined && relPkg[id] === undefined) qty[id] = 1 }
 
   const sm: SurfaceMap = {}
   Object.entries(surfaces).forEach(([n, set]) => { sm[n] = [...set] })
@@ -765,6 +780,8 @@ export const isPrimaryTooth = isPrimary
 export interface ItemPair { tooth: number | null; typeId: string; /** v2.11 2. pont (e): a tartomány fogai (híd: pillérek és köztes tag) */ range?: number[]
   /** v2.20 (B-104): a híd fogai felsorolva („24-es, 26-os híd”) – csak a kimondott fogak, nem tartomány */
   listed?: boolean
+  /** v2.22 3. pont: a két kimondott pillér közötti, ki nem mondott (pótolt) fogak – a `range` része */
+  pontic?: number[]
   /** B-050: a mondatban érvénytelen fogszám hangzott el (pl. 29) – a tétel fog nélküli, jelölt, nem kerül másik fogra */
   invalid?: number }
 export interface SuggestPair extends ItemPair { dueDays: number | null; urgent: boolean; /** v2.11 2. pont (c): jövőre utaló kifejezésből (következő teendő) */ next?: boolean }
@@ -779,6 +796,8 @@ export interface ItemParse {
   /** az elvégzett (nem javaslat) mondatrészekben szereplő kezeléstípusok */
   doneTypes: string[]
   conflicts: SideConflict[]
+  /** v2.22 4. pont 5.: a fogelőkészítésben már benne lévő, ezért külön tételt nem képző típusok */
+  absorbed?: string[]
 }
 /** a fog említése a javaslat jelzőszavával: „tömés szükséges”, „javasolt”, „kell”, „indokolt”, „érdemes” */
 const SUGGEST_CUES = ['szukseges', 'szukseg', 'javasol', 'javasl', 'kell', 'indokol', 'ajanl', 'erdemes', 'tervez', 'esedekes']
@@ -816,7 +835,10 @@ function dueFrom(toks: string[], from: number, to: number): number | null {
   return null
 }
 
-export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Dentition } = {}): ItemParse {
+/** v2.22: a következő alkalomra / javaslatként mondott mondatrész (ebből ma nincs sebvarrás és varróanyag) */
+const suturesLater = (toks: string[], a: number, b: number, sentEnd: Set<number>) => isFuture(toks, a, b) || futureTokens(toks, sentEnd).has(b) || toks.slice(a, b + 1).some(isCue)
+
+export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Dentition; /** v2.22: a tervezett típusok – ezek nem olvadnak be más tételbe */ planned?: string[] } = {}): ItemParse {
   const tx = tokenizeX(text)
   const toks = tx.toks.slice()
   const mentions = findTeeth(toks, { ctx: st, primary: opts.dentition === 'primary' })
@@ -842,6 +864,9 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   const invalid = invalidTeeth(toks)
   let curInvalid: number | null = null
   let lastSug: SuggestPair[] = []
+  // v2.22 4. pont: sebvarrás (a fogszám nélkül mondott varrat a legutóbbi szájsebészeti tétel fogáé), ideiglenes korona
+  const sutId = sutureType(st.types), tempId = tempCrownType(st.types)
+  let lastSurg: number[] = [], tempOpen = false
   clauses.forEach((c, ci) => {
     const rng = ranges.find(r => r.start >= c.from && r.start <= c.to)
     const own = mentions.filter(m => m.start >= c.from && m.start <= c.to)
@@ -853,6 +878,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     else if (bad) { current = []; curInvalid = bad.n }
     const types = new Set<string>()
     for (let i = c.from; i <= c.to; i++) if (!toothIdx.has(i)) typeHit(i).forEach(t => types.add(t.id))
+    if (sutId && sutureIn(toks, c.from, c.to) && !isFuture(toks, c.from, c.to) && !fut.has(c.to)) types.add(sutId)
     dropVariantBase(types, st.types)
     let cue = false
     for (let i = c.from; i <= c.to; i++) if (isCue(toks[i])) cue = true
@@ -873,8 +899,18 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
       return
     }
     const target = teeth.length ? teeth : current
-    // v2.20 (B-104): a felsorolt fogakra mondott híd egy tétel, csak a kimondott fogakkal (a közbenső tagot a program nem egészíti ki)
-    const listSpan = !rng && target.length > 1 ? [...target] : null
+    // v2.20 (B-104): a felsorolt fogakra mondott híd egy tétel; v2.22 3. pont: a kimondott pillérek közötti fog pótolt fogként a hídhoz tartozik
+    const btarget = [...target]
+    if (!rng && own.length && [...types].some(spanType)) for (let k = ci; k > 0; k--) {
+      const cur = clauses[k]!, pv = clauses[k - 1]!, tail = mentions.filter(m => m.start >= pv.from && m.end === pv.to), hits: TreatmentType[] = []
+      for (let i = pv.from; i <= pv.to; i++) if (!toothIdx.has(i)) hits.push(...typeHit(i))
+      if (!tail.length || tx.sentEnd.has(pv.to + 1) || !mentions.some(m => m.start >= cur.from && toks.slice(cur.from, m.start).every(t => LIST_FILL.test(t))) || !hits.every(bridgeKin)) break
+      btarget.unshift(...tail.map(m => m.n).filter(n => !btarget.includes(n)))
+      if (hits.some(t => t.id === tempId)) tempOpen = true
+    }
+    const bridge = !rng && btarget.length > 1 ? bridgeSpan(btarget) : null
+    const listSpan = !rng && btarget.length > 1 ? bridge?.range || btarget : null
+    const pontic = bridge?.pontic.length ? { pontic: bridge.pontic } : {}
     if (teeth.length) current = teeth
     const group: SuggestPair[] = []
     types.forEach(id => {
@@ -882,14 +918,17 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
         if (RECALL_TYPES.has(id) && !future) return // ismétlődő kontroll: az Emlékeztetők kezeli (spec 8. pont); a „két hét múlva kontroll” következő teendő
         const sp = spanType(id) ? rng?.teeth || listSpan : null
         const ts: (number | null)[] = bound(id) ? (sp ? [sp[0]!] : target.length ? target : [null]) : [null]
-        ts.forEach(t => { const p: SuggestPair = { tooth: t, typeId: id, dueDays: dueHere, urgent, ...(future ? { next: true } : {}), ...(sp ? { range: sp, ...(rng ? {} : { listed: true }) } : {}) }; suggested.push(p); group.push(p) })
+        ts.forEach(t => { const p: SuggestPair = { tooth: t, typeId: id, dueDays: dueHere, urgent, ...(future ? { next: true } : {}), ...(sp ? { range: sp, ...(rng ? {} : { listed: true, ...pontic }) } : {}) }; suggested.push(p); group.push(p) })
         ;(teeth.length ? teeth : target).forEach(t => allTeeth.add(t))
       } else {
         doneTypes.add(id)
         // v2.11 2. pont (e): a tartományra vonatkozó tétel (híd) egy tétel a tartomány első fogán, a tartomány fogaival
         if (spanType(id) && rng) { if (!done.some(d => d.typeId === id && d.tooth === rng.teeth[0])) done.push({ tooth: rng.teeth[0]!, typeId: id, range: rng.teeth }); rng.teeth.forEach(t => doneTeeth.add(t)); return }
-        if (spanType(id) && listSpan) { if (!done.some(d => d.typeId === id && d.tooth === listSpan[0])) done.push({ tooth: listSpan[0]!, typeId: id, range: listSpan, listed: true }); listSpan.forEach(t => doneTeeth.add(t)); return }
-        const ts: (number | null)[] = bound(id) ? (target.length ? target : [null]) : [null]
+        if (spanType(id) && listSpan) { if (!done.some(d => d.typeId === id && d.tooth === listSpan[0])) done.push({ tooth: listSpan[0]!, typeId: id, range: listSpan, listed: true, ...pontic }); listSpan.forEach(t => doneTeeth.add(t)); return }
+        const tgt = id === sutId && !teeth.length && lastSurg.length && !target.some(t => lastSurg.includes(t)) ? lastSurg : target
+        if (id === tempId && !teeth.length) tempOpen = true
+        if (isSurgical(st.types.find(t => t.id === id)) && id !== sutId && target.length) lastSurg = [...target]
+        const ts: (number | null)[] = bound(id) ? (tgt.length ? tgt : [null]) : [null]
         const inv = bound(id) && !target.length && curInvalid !== null ? curInvalid : undefined
         ts.forEach(t => { if (!done.some(d => d.tooth === t && d.typeId === id && d.invalid === inv)) done.push({ tooth: t, typeId: id, ...(inv !== undefined ? { invalid: inv } : {}) }); if (t) doneTeeth.add(t) })
       }
@@ -901,6 +940,26 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
       const d = dueFrom(toks, next.from, next.to); if (d !== null) group.forEach(p => { if (p.dueDays === null) p.dueDays = d })
     }
   })
+  // v2.22 4. pont 2.: a művelet előtt, fogszám nélkül mondott varrat a szájsebészeti tétel fogáé
+  if (sutId && lastSurg.length) for (let k = done.length - 1; k >= 0; k--) {
+    if (done[k]!.typeId !== sutId || done[k]!.tooth !== null || done[k]!.invalid !== undefined) continue
+    done.splice(k, 1, ...lastSurg.filter(t => !done.some(d => d.typeId === sutId && d.tooth === t)).map(t => ({ tooth: t, typeId: sutId })))
+  }
+  // v2.22 4. pont 1.: a hídhoz mondott ideiglenes korona minden tagra (a pótolt fogra is) egy
+  if (tempId) done.filter(d => d.range && d.range.length > 1).forEach(b => {
+    const r = b.range!, pn = b.pontic || []
+    const mine = done.filter(d => d.typeId === tempId && (d.tooth === null ? d.invalid === undefined : r.includes(d.tooth)))
+    if (!mine.length || !(tempOpen || r.every(n => pn.includes(n) || mine.some(m => m.tooth === n)))) return
+    mine.filter(m => m.tooth === null).forEach(m => done.splice(done.indexOf(m), 1))
+    r.forEach(n => { if (!done.some(d => d.typeId === tempId && d.tooth === n)) done.push({ tooth: n, typeId: tempId }) })
+  })
+  // v2.22 4. pont 5.: a „Koronához fogelőkészítés és lenyomatvétel” mellett a lenyomatvétel nem külön tétel
+  const absorbed: string[] = []
+  if (!opts.planned?.includes('lenyomat')) for (const l of [done, suggested] as ItemPair[][]) {
+    const prep = new Set(l.filter(d => d.typeId === 'korona').map(d => d.tooth)); if (!prep.size) continue
+    for (let k = l.length - 1; k >= 0; k--) if (l[k]!.typeId === 'lenyomat' && (l[k]!.tooth === null || prep.has(l[k]!.tooth))) l.splice(k, 1)
+  }
+  if (doneTypes.has('lenyomat') && !done.some(d => d.typeId === 'lenyomat')) { doneTypes.delete('lenyomat'); absorbed.push('lenyomat') }
   // fogak, amelyek csak javaslatban szerepelnek
   const mentionedDone = new Set<number>()
   clauses.forEach(c => {
@@ -932,7 +991,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   if (doneTypes.has('huzas') && !done.some(d => d.typeId === 'huzas')) doneTypes.delete('huzas')
   // v2.19a: a kimondott változat (külön mondatrészben is: „bölcsességfog eltávolítása, harmadik fokozat”) az alaptétel helyett
   for (let k = done.length - 1; k >= 0; k--) { const d = done[k]!; if (done.some(e => e !== d && e.tooth === d.tooth && st.types.find(t => t.id === e.typeId)?.variantOf === d.typeId)) { done.splice(k, 1); if (!done.some(e => e.typeId === d.typeId)) doneTypes.delete(d.typeId) } }
-  return { done, suggested, suggestOnlyTeeth, doneTypes: [...doneTypes], conflicts }
+  return { done, suggested, suggestOnlyTeeth, doneTypes: [...doneTypes], conflicts, ...(absorbed.length ? { absorbed } : {}) }
 }
 
 /* =====================================================================
@@ -1016,4 +1075,11 @@ export function rootStepLines(text: string, st: ParseCtx): { tooth: number | nul
     out.push({ tooth, steps, text: `${tooth ? tooth + ': ' : ''}gyökérkezelés lépései: ${steps.join(', ')}.` })
   })
   return out
+}
+/** v2.22 (B-116): a törzsadatban alapból nem szereplő, kimondott tömőanyag a tömés fogához – „amalgám” (a tétel megjegyzése és az összefoglaló sora) */
+export function fillNotes(text: string, st: ParseCtx): { tooth: number | null; name: string }[] {
+  const tx = tokenizeX(text), toks = tx.toks
+  if (!toks.some(t => fillName(t))) return []
+  const ms = findTeeth(toks, { ctx: st })
+  return toks.flatMap((t, i) => { const name = fillName(t); if (!name) return []; const ts = toothAt(toks, i, ms, tx.sentEnd); return (ts.length ? ts : [null]).map(tooth => ({ tooth, name: name.toLowerCase() })) })
 }

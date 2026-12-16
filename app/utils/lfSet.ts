@@ -15,6 +15,7 @@ import { freeStatements, type FreeCat } from './v210'
 // v2.11c (gyűjtő v2.11 13. és 14. pont): +3 példamondat a több diktálás összefűzéséhez (LF-035–037); minden sorhoz elvárt összefoglaló-sor (`sum`),
 // a pontosítás („nem, a 37-es”, „mégis három ampulla”) a felismerésben is érvényes; `lfSummary`: az összefoglaló a kezeléssel azonos lánccal (AI nélkül).
 import { rangeLabel, rangePairKey, treatStatus } from './v211'
+import { toothShades } from './v221'
 import { anesthFacts, detailFacts, doneShades, dropAnesthDone, diagLine, withShade, diagnoses, eventSentences, extraKinds, infoFacts, isShadeOnly, sentenceDetails, shadePlan, wantsShade } from './v211b'
 import { freeLine, freeSection, stmtId } from './v210'
 import { statusFindingLine, summarySkeleton, type SummaryLine } from './v26'
@@ -164,7 +165,7 @@ export const LF_ROWS: LfRow[] = [
   R('LF-109', 'Gyári szinonima', 'Harminchatos, kisröntgen.', '36: intraorális röntgen', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['36'], elvégzett: ['36:rtg'] }),
   R('LF-110', 'Gyári szinonima', 'Negyvennyolcas, exó.', '48: foghúzás', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['48'], elvégzett: ['48:huzas'] }),
   R('LF-111', 'Gyári szinonima', 'Huszonhatos, gyk. folytatása.', '26: gyökérkezelés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['26'], elvégzett: ['26:gyoker'] }),
-  R('LF-112', 'Gyári szinonima', 'Harmincnyolcas foghúzás, szutúra.', '38: foghúzás; sebészi varróanyag', 'kezelési tétel + anyag', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['38'], elvégzett: ['38:huzas'], anyag: ['varrat'] }),
+  R('LF-112', 'Gyári szinonima', 'Harmincnyolcas foghúzás, szutúra.', '38: foghúzás; sebvarrás; sebészi varróanyag', 'kezelési tétel + anyag', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['38'], elvégzett: ['38:huzas', '38:varras'], anyag: ['varrat'] }),
   R('LF-113', 'Gyári szinonima', 'Huszonötös, fedőtömés.', '25: kompozit tömés', 'kezelési tétel', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['25'], elvégzett: ['25:tomes'] }),
   R('LF-114', 'Gyári szinonima', 'Következő ülésben a harminchatos gyökérkezelése.', 'következő teendő: 36 gyökérkezelés', 'következő teendő', '✗', 'a v2.19b-ben nem ismert alak', 'v2.20 (5. pont)', { fogszám: ['36'], javaslat: ['36:gyoker'] }),
   R('LF-115', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Huszonhatos okkluzális tömés, alábélelésnek Ionoseal.', '26 O: tömés; Ionoseal; fogsor-tétel nincs', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-094)', { fogszám: ['26'], felszín: ['26O'], elvégzett: ['26:tomes'], anyag: ['ionoseal'] }, { elvégzett: ['ki08', '26:to04'] }),
@@ -173,7 +174,7 @@ export const LF_ROWS: LfRow[] = [
   R('LF-118', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Harminchatos gyökérkezelés, kalcium-hidroxid paszta.', '36: gyökérkezelés; kalcium-hidroxid; polírpaszta nincs', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-098)', { fogszám: ['36'], elvégzett: ['36:gyoker', '36:gy04'], anyag: ['caoh'] }, { anyag: ['polir'] }),
   R('LF-119', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Tizenötös végleges gyökértömés, guttapercha, Gradia A3 fedőtömés.', '15: végleges gyökértömés; 15: kompozit tömés, A3', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-099)', { fogszám: ['15'], elvégzett: ['15:gy03', '15:tomes'], anyag: ['gutta', 'komp3'] }, { anyag: ['komp'] }),
   R('LF-120', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Jobb alsó 5-ös, 7-es okkluzális tömés.', '45 O és 47 O: tömés', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-103)', { fogszám: ['45', '47'], felszín: ['45O', '47O'], elvégzett: ['45:tomes', '47:tomes'] }),
-  R('LF-121', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Jobb felső 3-as, 5-ös cirkónium híd.', '13, 15: cirkónium híd (egy tétel)', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-104)', { fogszám: ['13', '15'], elvégzett: ['13+15:hid_2'] }, { elvégzett: ['13:ko03', '15:ko03', '13+15:hid'] }),
+  R('LF-121', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Jobb felső 3-as, 5-ös cirkónium híd.', '13, 14, 15: cirkónium híd (egy tétel; pillér 13 és 15, hídtag 14)', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-104)', { fogszám: ['13', '14', '15'], elvégzett: ['13+14+15:hid_2'], állapot: ['14:hidtag'] }, { elvégzett: ['13:ko03', '15:ko03', '13+14+15:hid'] }),
   R('LF-122', 'Hibajavítás (valós mondatok nyelvi jelenségei)', 'Következő alkalommal korona átadás, ragasztás.', 'következő teendő: korona rögzítése; ma nincs tétel', 'kezelési tétel', 'téves', 'téves vagy hiányos tétel', 'v2.20 (B-105)', { javaslat: ['cementezes'] }, { anyag: ['bond', 'cement'] }),
 ]
 /** v2.11c 14. pont: az elvárt összefoglaló-sor soronként (szakasz, tartalom, kulcsadatok – a Drive-lista „Elvárt összefoglaló-sor” oszlopa) */
@@ -300,7 +301,7 @@ export const LF_SUM: Record<string, SumExpect> = {
   'LF-118': S(E, '36: gyökérkezelés', ['36', 'gyokerkezeles']),
   'LF-119': S(E, '15: végleges gyökértömés; 15: tömés, fogszín A3', ['15', 'vegleges gyokertomes', 'fogszin a3']),
   'LF-120': S(E, '45: tömés; 47: tömés', ['45', '47', 'tomes']),
-  'LF-121': S(E, '13, 15: híd (cirkónium)', ['13', '15', 'hid']),
+  'LF-121': S(E, '13, 14, 15: híd (cirkónium)', ['13', '14', '15', 'hid']),
   'LF-122': S(P, 'Következő teendő: korona rögzítése', ['korona rogzitese']),
 }
 LF_ROWS.forEach(r => { r.sum = LF_SUM[r.id] })
@@ -458,7 +459,7 @@ function lfSummaryTreat(text: string, c: LfCtx): SummaryLine[] {
   const anesthL = anesthFacts(kept.text, teethOf)
   const done = dropAnesthDone([...new Map(ip.done.map(p => ({ ...p, tooth: p.tooth ? sub(p.tooth) : p.tooth })).map(p => [pairKey(p), p])).values()], c.types, anesthL.length)
   // B-083: a fogszám nélküli fogszín a fogszínt igénylő tételhez (nem a státusz-mondat fogához); a tételhez rendelt fogszín mondata nem Megjegyzés
-  const dfacts = detailFacts(text, teethOf, shadePlan(text, teethOf, done.filter(p => p.tooth && wantsShade(p.typeId, c.types)).map(p => p.tooth!)).to)
+  const dfacts = detailFacts(text, teethOf, shadePlan(text, teethOf, done.filter(p => p.tooth && wantsShade(p.typeId, c.types)).map(p => p.tooth!)).to, sent => Object.fromEntries(Object.entries(toothShades(preprocess(sent, { vocab: c.vocab, contentFilter: false }).text, st)).map(([n, v]) => [kept.toothSub[Number(n)] ?? n, v])))
   const doneL = done.map(p => ({ tooth: p.tooth ?? null, typeId: p.typeId }))
   const used = new Set(doneShades(doneL, dfacts, [], c.types).filter(Boolean))
   const freeAll = freeStatements(cf.kept.filter(k => !cf.commands.includes(k) && !extraKinds(k).some(x => x === 'info' || x === 'diag')), { hasFacts, complaints: cf.complaints, advice: cf.advice })

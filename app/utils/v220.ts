@@ -3,6 +3,7 @@
 // A bemenet a normalizált (kisbetűs, ékezet nélküli) szöveg; az átírások ismételten futtatva sem változtatnak tovább (a lánc és a tokenizáló is futtatja).
 import { norm } from './dates'
 import type { DB, Item, TreatmentType } from './types'
+import { rewriteV222, TEMP_CROWN } from './v222'
 
 export interface RwHit { from: string; to: string }
 const W = '(?<![a-z0-9])', E = '(?![a-z0-9])'
@@ -148,7 +149,8 @@ function rootNames(s: string): string {
 export function rewriteContext(t0: string): string {
   let prevFill = false
   return t0.split(/(?<=[!?;\n]|\.(?!\d))/).map(s0 => {
-    let s = s0
+    // v2.22 (B-115; 3–4. pont): korona átadása, ideiglenes korona rögzítése, fogelőkészítés
+    let s = rewriteV222(s0)
     s = s.replace(SHADE_RW, (m: string, a: string, d: string, h?: string) => ` qszn${a}${SH_D[Number(d) - 1]}${h ? 'f' : ''} `).replace(SHADE_RW2, (m: string, a: string, d: string, h?: string) => `qszn${a}${SH_D[Number(d) - 1]}${h ? 'f' : ''}`)
     SIZE_RULES.forEach(re => { s = s.replace(re, ' tagmeret ') })
     if (TAG_CTX.test(s)) SIZE_CTX.forEach(re => { s = s.replace(re, ' tagmeret ') })
@@ -163,16 +165,15 @@ export function rewriteContext(t0: string): string {
     // B-105: a puszta „ragasztás” nem Bond; korona / híd / pótlás átadásánál a rögzítés (cementezés); a „ragasztó” főnév a Bond (pótlásnál ragasztócement)
     const prosth = /koron|atad|potlas/.test(s) || new RegExp(HID).test(s)
     s = s.replace(/(?<![a-z])ragaszto\s+cement/g, 'ragasztocement').replace(/(?<![a-z])ragaszto(?:t|val|bol|nak)?(?![a-z])/g, prosth ? 'ragasztocement' : 'bond')
-    if (prosth && !/csap|bracket/.test(s) && !/koron[a-z]*\s+(?:fel|be)?ragaszt/.test(s)) {
+    if (prosth && !/csap|bracket/.test(s) && (!TEMP_CROWN.test(s) || /atad|vegleges/.test(s)) && !/koron[a-z]*\s+(?:fel|be)?ragaszt/.test(s)) {
       const s1 = s.replace(/(?<![a-z])(?:be|fel)?ragaszt(?:as|asa|asat|ottam|ottuk|juk|om|va|ani)(?![a-z])/g, 'cementezes')
       // a beragasztott korona a rögzítés tárgya, nem új koronaelőkészítés
       if (s1 !== s) s = /csiszol|elokesz|preparal|lenyomat/.test(s1) ? s1 : s1.replace(/(?<!(?:keramia|cirkonium|cirkon|ideiglenes)\s)(?<![a-z])koron(?:a|at|ajat)(?![a-z])/g, 'potlas')
     }
-    // B-104: „cirkonkerámia híd”, „híd cirkonból” → cirkónium híd; a híd mellett az ideiglenes korona a híd részlete, nem külön korona
+    // B-104: „cirkonkerámia híd”, „híd cirkonból” → cirkónium híd (v2.22 4. pont: a híd mellett kimondott ideiglenes korona külön tétel)
     if (new RegExp(HID).test(s)) {
       s = s.replace(/(?<![a-z])fem[\s-]*keramia[a-z]*[\s-]+(?=hid(?:at|ra|nak|hoz|ja|jat|dal)?(?![a-z]))/g, '').replace(new RegExp(`${W}cirkon[a-z]*(?:[\\s-]+(?:oxid|keramia)[a-z]*)*[\\s-]+(?=hid)`, 'g'), 'cirkon ')
         .replace(new RegExp(`(${HID})\\s*,?\\s+cirkon(?!\\s+hid)[a-z]*(?:[\\s-]+(?:oxid|keramia)[a-z]*)*(?![\\s-]+koron)`, 'g'), 'cirkon hid')
-        .replace(/(?<![a-z])ideiglenes\s+koron(?:aval|akkal)(?![a-z])/g, 'ideiglenes potlassal')
     }
     if (s.trim().length > 2) prevFill = fill
     return s

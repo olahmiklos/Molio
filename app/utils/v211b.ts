@@ -249,7 +249,7 @@ export function sentenceDetails(sentence: string): Details {
   return d
 }
 /** a teljes diktálás részletei fogonként: a fogszámos mondat fogjaihoz, a fogszám nélküli mondat az előző mondat fogjához, ha nincs ilyen, az egészhez */
-export function detailFacts(text: string, teethOf: TeethOf, shadeTo?: Record<number, number[]>): DetailFacts {
+export function detailFacts(text: string, teethOf: TeethOf, shadeTo?: Record<number, number[]>, ownShades?: (sentence: string) => Record<number, string>): DetailFacts {
   const byTooth: Record<number, Details> = {}, all: Details = {}
   let last: number[] = []
   const merge = (a: Details, b: Details) => { Object.entries(b).forEach(([k, v]) => { if (k === 'munkahossz') a.munkahossz = [...(a.munkahossz || []), ...(v as number[])]; else (a as Record<string, unknown>)[k] = v }) }
@@ -260,6 +260,9 @@ export function detailFacts(text: string, teethOf: TeethOf, shadeTo?: Record<num
     if (teeth.length) last = teeth
     // B-083: a fogszám nélküli fogszín a fogszínt igénylő tételhez (shadePlan), nem a legutóbb említett (pl. státusz-) foghoz
     if (d.fogszin && shadeTo?.[i]) { const sh = d.fogszin; delete d.fogszin; shadeTo[i]!.forEach(t => merge(byTooth[t] || (byTooth[t] = {}), { fogszin: sh })) }
+    // v2.22 (B-114): egy mondatban több fogszín – mindegyik a saját fogáé
+    const own = d.fogszin && ownShades ? Object.entries(ownShades(s)) : []
+    if (own.length) { delete d.fogszin; own.forEach(([t, sh]) => merge(byTooth[Number(t)] || (byTooth[Number(t)] = {}), { fogszin: sh })) }
     if (!Object.keys(d).length) continue
     const target = teeth.length ? teeth : last
     if (target.length) target.forEach(t => merge(byTooth[t] || (byTooth[t] = {}), d))

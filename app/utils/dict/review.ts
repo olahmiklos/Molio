@@ -1,5 +1,6 @@
 // A diktálás utáni ⚠ ellenőrzések (spec v2.3: 5., 9., 15. pont): kétértelmű mennyiség, az előjegyzett kezelés felhasználása, ellenőrzés a fogtérképpel, életszerűségi vizsgálat.
 // Minden jelzés ugyanabban az egyetlen ⚠ ellenőrzésben jelenik meg (v2.2 4. pont), soha nem íródik csendben.
+import { shortMatName } from '../v222'
 import { anyKw, findTeeth, ordinalOf, tokenize } from '../parser'
 import type { Item, TreatmentType } from '../types'
 import { toothLabel, toothSuffix } from '../teeth'
@@ -89,7 +90,7 @@ export function reviewFlags(c: ReviewCtx): DictFlag[] {
     if (variants.includes(ord)) return // a katalógusból egyértelmű: n db az ord-os változatból (nincs ⚠), a napló rögzíti
     const dec = parseFloat(`${n}.${ord}`)
     const unit = (c.decimalUnits || DECIMAL_UNITS).includes(it.unit)
-    if (!unit) { flags.push({ key: `qty:${it.id}:${i}`, kind: 'qty', info: true, title: `„${n} ${toks[i + 1]} ${it.name.split(' ')[0]}” – ${n} ${it.unit}`, detail: `A tizedes (${String(dec).replace('.', ',')}) ennél az anyagnál (${it.unit}) nem lehetséges; a „${toks[i + 1]}” változat nincs a katalógusban, ezért ${n} ${it.unit} kerül be.`, choices: [{ id: 'ok', label: 'Rendben' }], data: { item: it.id, qty: n } }); return }
+    if (!unit) { flags.push({ key: `qty:${it.id}:${i}`, kind: 'qty', info: true, title: `„${n} ${toks[i + 1]} ${shortMatName(it.name)}” – ${n} ${it.unit}`, detail: `A tizedes (${String(dec).replace('.', ',')}) ennél az anyagnál (${it.unit}) nem lehetséges; a „${toks[i + 1]}” változat nincs a katalógusban, ezért ${n} ${it.unit} kerül be.`, choices: [{ id: 'ok', label: 'Rendben' }], data: { item: it.id, qty: n } }); return }
     flags.push({ key: `qty:${it.id}:${i}`, kind: 'qty', title: `„${n} ${toks[i + 1]}” – melyik mennyiség?`, detail: `${it.name}`, suggested: String(n), choices: [{ id: String(n), label: `${n} ${it.unit}, ${ord}-os` }, { id: String(dec), label: `${String(dec).replace('.', ',')} ${it.unit}` }], data: { item: it.id, qty: n, alt: dec, pattern: `qty:${it.id}:${ord}:${n} ${toks[i + 1]}` } })
   })
   // tizedes mennyiség darabos anyagnál nem lehetséges
@@ -107,7 +108,7 @@ export function reviewFlags(c: ReviewCtx): DictFlag[] {
     const h = c.history.filter(x => x.item === id).map(x => x.qty).sort((a, b) => a - b)
     const ref = h.length >= 3 ? h[h.length - 1]! : (c.pkg[id] || 0)
     if (!ref || q <= Math.max(ref * 3, ref + 8)) return
-    flags.push({ key: `life:${id}`, kind: 'life', title: `${q} ${it.unit} ${it.name.split(' ')[0]} – szokatlanul sok`, detail: `${h.length >= 3 ? 'Eddigi legtöbb egy kezelésben' : 'A csomag szerinti mennyiség'}: ${ref} ${it.unit}.`, suggested: String(ref), choices: [{ id: 'ok', label: `Marad: ${q}` }, { id: String(ref), label: `Javítás: ${ref}` }], data: { item: id } })
+    flags.push({ key: `life:${id}`, kind: 'life', title: `${q} ${it.unit} ${shortMatName(it.name)} – szokatlanul sok`, detail: `${h.length >= 3 ? 'Eddigi legtöbb egy kezelésben' : 'A csomag szerinti mennyiség'}: ${ref} ${it.unit}.`, suggested: String(ref), choices: [{ id: 'ok', label: `Marad: ${q}` }, { id: String(ref), label: `Javítás: ${ref}` }], data: { item: id } })
   })
 
   /* 15. pont – ellenőrzés a fogtérképpel */

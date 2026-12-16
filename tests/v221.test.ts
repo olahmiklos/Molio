@@ -67,8 +67,8 @@ describe('B-107: az AI a szabályalapú értelmező fogszámait kapja', () => {
     expect(cards(L.t)).toEqual([]); expect(L.t.doneItems.map(i => [i.tooth, i.typeId])).toEqual([[15, 'tomes'], [33, 'huzas']])
     // egy tétel jó, egy téves; fog nélküli AI-tétel; a Workeren kiesett tétel
     for (const r of [{ items: done([15, 'tomes'], [36, 'huzas']) }, { items: done([15, 'tomes'], [null, 'huzas']) }, { items: done([15, 'tomes']), dropped: ['huzas'] }]) { await ai(L, r); expect(cards(L.t)).toEqual([]) }
-    // a valódi eltérés továbbra is kérdés
-    await ai(L, { items: done([15, 'tomes']) }); expect(cards(L.t).map(f => f.key)).toEqual(['ai:-33:huzas'])
+    // v2.22 (B-117): a szó szerint elhangzott tétel az AI hiánya miatt nem kérdés; az AI által talált, kihagyott tétel igen
+    await ai(L, { items: done([15, 'tomes']) }); expect(cards(L.t)).toEqual([])
     await ai(L, { items: done([15, 'tomes'], [33, 'huzas'], [33, 'varras']) }); expect(cards(L.t).map(f => f.key)).toEqual(['ai:+33:varras'])
   })
   it('Worker: a prompt az átszámítást és a fogszámokat tartalmazza, a le nem vezethető tétel kiesik (régi kliensnél is)', async () => {

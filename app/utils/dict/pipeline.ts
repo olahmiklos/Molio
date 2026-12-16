@@ -1,6 +1,7 @@
 // A diktálás szövegfeldolgozási lánca (spec v2.3, 3., 4., 7., 10., 13. pont):
 // felismert szöveg → kitaláció-szűrés → személyes javítások → közös szótár (alapszótár) → hasonlóság szerinti egyeztetés → értelmezés (parser).
 // Tiszta függvények; a felület csak a ⚠ sorokat és a változások listáját jeleníti meg.
+import { FILL_HINT } from '../v222'
 import { norm } from '../dates'
 import { applyBase, FILLER_FORMS } from './base'
 import { collapseRepeats, DEFAULT_HALLU, filterHallucinations, tooDense } from './filters'
@@ -143,7 +144,7 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
     const key = 'mat:' + m.heard
     if (picks[key]) return
     const near = m.shade ? [] : nearItems(m.heard, o.materials!)
-    flags.push({ key, kind: 'material', title: `Új anyag: „${m.name}”`, detail: m.next ? 'A következő alkalomra hangzott el – ma nem fogy.' : undefined, choices: [{ id: 'new', label: 'Felvétel' }, ...near.map(i => ({ id: 'item:' + i.id, label: i.name.split(/[,(]/)[0]!.trim() + '?' })), { id: 'none', label: 'Nem anyag' }], data: { name: m.name, heard: m.heard, next: m.next, shade: m.shade } })
+    flags.push({ key, kind: 'material', title: `Új anyag: „${m.name}”`, detail: m.next ? 'A következő alkalomra hangzott el – ma nem fogy.' : m.fill ? FILL_HINT : undefined, choices: [{ id: 'new', label: 'Felvétel' }, ...near.map(i => ({ id: 'item:' + i.id, label: i.name.split(/[,(]/)[0]!.trim() + '?' })), { id: 'none', label: 'Nem anyag' }], data: { name: m.name, heard: m.heard, next: m.next, shade: m.shade, ...(m.fill ? { fill: true } : {}) } })
   })
   // 4) közös szótár (alapszótár)
   const b = applyBase(t); t = b.text

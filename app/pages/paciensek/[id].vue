@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Ügyfélkarton: alapadatok, egészségügyi figyelmeztetés, belső megjegyzés, fogazat, fogtérkép, kezelési előzmények
+import { shortMatName } from '~/utils/v222'
 import { useDataStore } from '~/stores/data'
 import { usePatientStore } from '~/stores/patient'
 import { useTreatmentStore } from '~/stores/treatment'
@@ -80,7 +81,7 @@ const implants = computed(() => tracedFor(db.value, id.value, true))
 const recall = computed(() => nextRecall(db.value, id.value))
 const consents = computed(() => office.consentsOf(id.value))
 const INFO: Record<string, [string, string]> = { draft: ['tájékoztató: jóváhagyásra vár', 'b-yellow'], approved: ['tájékoztató: jóváhagyva', 'b-green'], sent: ['tájékoztató elküldve', 'b-blue'] }
-const lotsLine = (r: { materials: { item: string; lots?: { lot: string }[] }[] }) => r.materials.filter(m => m.lots?.length).map(m => `${db.value.items.find(i => i.id === m.item)?.name.split(' ')[0] || ''}: ${m.lots!.map(l => l.lot).join(', ')}`).join(' · ')
+const lotsLine = (r: { materials: { item: string; lots?: { lot: string }[] }[] }) => r.materials.filter(m => m.lots?.length).map(m => `${shortMatName(db.value.items.find(i => i.id === m.item)?.name || '')}: ${m.lots!.map(l => l.lot).join(', ')}`).join(' · ')
 
 async function setDent(d: Dentition) {
   if (!p.value || p.value.dentition === d) return

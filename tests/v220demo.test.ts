@@ -143,11 +143,11 @@ describe('kezelés: ismeretlen anyag, AI-eltérés, híd', () => {
     t.resolveFlag(ai[0]!, 'ai')
     expect(t.doneItems.map(i => [i.tooth, i.typeId])).toEqual([[26, 'ss03']]); expect(t.pendingFlags.filter(f => f.kind === 'ai')).toEqual([])
   })
-  it('B-104: a híd egy tétel, a díj a kimondott tagok szerint; a fogtérképen nincs köztes tag; A3-as kompozit a csomagban', async () => {
+  it('B-104: a híd egy tétel, a díj minden tagra; a pótolt fog a fogtérképen hídtag (v2.22); A3-as kompozit a csomagban', async () => {
     const { data, t } = await load(), p = data.db.patients[1]!
     t.startNew(p.id); dictate(t, 'Jobb felső 3-as, 5-ös cirkonkerámia híd.')
     const price = data.db.types.find(x => x.id === 'hid_2')!.price
-    expect(t.doneItems.map(i => [i.tooth, i.typeId, i.fee])).toEqual([[13, 'hid_2', 2 * price]]); expect(t.statusSketch).toBeNull()
+    expect(t.doneItems.map(i => [i.tooth, i.typeId, i.fee])).toEqual([[13, 'hid_2', 3 * price]]); expect(t.statusSketch).toEqual({ 14: ['hidtag'] })
     t.startNew(p.id); dictate(t, '46-os meziális okkluzális kompozit tömés, A3.')
     expect(t.rows.some(r => r.id === 'komp3')).toBe(true); expect(t.rows.some(r => r.id === 'komp')).toBe(false)
   })

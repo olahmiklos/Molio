@@ -8,6 +8,7 @@ import { STOP, type Vocab } from './dict/vocab'
 import { SOUND_STOP } from './dict/sound'
 import { nearest, similarity } from './dict/similar'
 import { SITE_ID } from './defaults'
+import { FILL_NEW, fillName } from './v222'
 
 export interface MatMention {
   /** a javasolt név (eredeti írásmóddal, rag nélkül) */
@@ -20,6 +21,8 @@ export interface MatMention {
   word?: string
   /** a nem készleten lévő színű kompozit (pl. A1) */
   shade?: string
+  /** v2.22 (B-116): az alapszótárban ismert tömőanyag, amely a törzsadatban nincs (amalgám) */
+  fill?: boolean
 }
 const FOR = /^(?:alabelel(?:es|o)|belel(?:es|o)|fedes|lefedes|ragasztas|rogzites|cementezes|lezaras|zaras|feltoltes|impregnalas|pulpasapka)(nek|re|hoz|hez|kent)?$/
 const PLACE = /^(?:seb|uregebe|ureg|alveolus|csatorna|csatornak|kavitas|pulpakamra|csontdefektus|defektus|mutetiterulet)(?:be|ba|re|ra)?$/
@@ -120,6 +123,16 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
       }
     })
   }
+  // v2.22 (B-116): kimondott, de a törzsadatban nem szereplő tömőanyag (amalgám); a régi tömés cseréje, eltávolítása nem
+  if (items.length) for (const sent of text.split(/[.!?;\n]+(?!\d)/)) for (const seg of sent.split(/[,:]+/)) {
+    const W = seg.match(/[a-z0-9]+/g) || []
+    if (W.some(w => OLD_CTX.test(w) || /^(?:nem|megsem|nelkul|elmarad)/.test(w))) continue
+    for (const [re, name] of FILL_NEW) {
+      const heard = norm(name)
+      if (!W.some(w => re.test(w)) || out.some(m => matKw(m.name) === matKw(name)) || items.some(i => (i.kw || []).some(k => re.test(norm(k))))) continue
+      out.push({ name, heard, next: /kovetkezo alkalom/.test(sent), fill: true })
+    }
+  }
   // a kompozit diktált színe nincs készleten (pl. A1): ugyanúgy új anyag
   if (items.length) {
     const have = new Set(items.map(compositeShade).filter(Boolean))
@@ -147,8 +160,10 @@ export function addHeardMaterial(db: Pick<DB, 'items'>, name: string, heard: str
   const ex = db.items.find(i => sameName(i.name, name))
   if (ex) { learnMatSynonym(ex, heard); return ex }
   const base = shade ? db.items.find(i => i.id === 'komp') : undefined
-  const it: Item = { id: 'i' + uid(), siteId: db.items[0]?.siteId || SITE_ID, group: base?.group || NEW_GROUP, name: name.trim(), unit: base?.unit || 'db', target: 1, stock: 0, lead: 7, price: 0, supplier: '',
-    kw: shade ? ['kompozit*', 'gradia*'] : [...new Set([matKw(name), matKw(heard)].filter(Boolean))], generic: false, maxPer: null, replaces: shade ? 'komp' : null, incomplete: true }
+  // v2.22 (B-116): az új tömőanyag a csomag kompozitja helyett fogy
+  const fill = !!fillName(norm(heard)), fillGroup = fill ? db.items.find(i => i.id === 'komp')?.group : undefined
+  const it: Item = { id: 'i' + uid(), siteId: db.items[0]?.siteId || SITE_ID, group: base?.group || fillGroup || NEW_GROUP, name: name.trim(), unit: base?.unit || 'db', target: 1, stock: 0, lead: 7, price: 0, supplier: '',
+    kw: shade ? ['kompozit*', 'gradia*'] : [...new Set([matKw(name), matKw(heard)].filter(Boolean))], generic: false, maxPer: null, replaces: shade || fill ? 'komp' : null, incomplete: true }
   db.items.push(it); return it
 }
 /** 4. pont 7.: a hallott alak a meglévő anyag szinonimája lesz */

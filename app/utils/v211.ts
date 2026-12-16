@@ -3,6 +3,7 @@
 // 4. pont: kétértelmű mondat jelöltjeinek pontozása az előjegyzés / csomag / rögzített fogak / szokásos mennyiség alapján.
 // 5. pont: életszerűségi ellenőrzés (nem blokkol; a jelzett mennyiség készletlevonása csak elfogadás után).
 // 7. pont: egy koppintásos visszakérdezés (legfeljebb 2 kérdés), hangos válasz, a választás helyi megjegyzése.
+import { ponticOf, spanRoles } from './v222'
 import type { DB, Dentition, Item, StatusDef, Surface, TreatmentType } from './types'
 import { analyzeItems, analyzeStatus, anyKw, cardinalTooth, findRanges, findTeeth, invalidTeeth, numVal, ordinalOf, tokenize, typeHitAt, type ItemPair } from './parser'
 import { DEFAULT_STATUS_DICT } from './parser'
@@ -20,7 +21,7 @@ interface Ctx { types: TreatmentType[]; items: Item[] }
 /** a kezelési diktálás fogállapotai: a „Státusz diktálása” szabályai (csak a kimondott fogakra) + a fog nélküli leletszó a mondat előző fogára + a híd köztes tagja (hídtag) */
 export function treatStatus(text: string, dict: StatusDef[], ctx: Ctx, dentition: Dentition = 'permanent'): Record<string, string[]> {
   // v2.19b: a kezelési diktálásban a művelet kulcsszava („tömés”, „korona”) nem állapot – a „tömött”, „koronás”, „kihúzva” stb. igen
-  const skip = (toks: string[], i: number) => !/^(tomott|gyokerkezelt|gyokertomott|koronas|koronazott|implantatumos|hidtag|extrahalt|hianyz)/.test(toks[i] || '') && typeHitAt(toks, i, ctx.types).length > 0
+  const skip = (toks: string[], i: number) => !/^(tomott|gyokerkezelt|gyokertomott|koronas|koronazott|implantatumos|hidtag|extrahalt|hianyz)/.test(toks[i] || '') && (typeHitAt(toks, i, ctx.types).length > 0 || (toks[i - 1] === 'ideiglenes' && toks[i]!.startsWith('koron')))
   const out: Record<string, string[]> = JSON.parse(JSON.stringify(analyzeStatus(text, dict, dentition, { explicitOnly: true, skip }).teeth))
   const add = (n: number, code: string) => { const l = (out[n] = out[n] || []); if (!l.includes(code)) l.push(code) }
   const isMat = (toks: string[], i: number) => ctx.items.some(it => anyKw(toks, i, it.kw))
@@ -45,7 +46,7 @@ export function treatStatus(text: string, dict: StatusDef[], ctx: Ctx, dentition
   }
   // 2. pont (e): a híd köztes tagja hídtag (a pillérek állapota a mentéskori „statusAfter” ajánlatból jön)
   const done = analyzeItems(text, ctx).done
-  done.forEach(p => { if (p.range && p.range.length > 2) p.range.slice(1, -1).forEach(n => add(n, 'hidtag')) })
+  done.forEach(p => { if (p.range && p.range.length > 2) ponticOf(p).forEach(n => add(n, 'hidtag')) })
   // az ideiglenes tömés nem „tömött” állapot
   done.forEach(p => { if (p.typeId === 'ideigtomes' && p.tooth && out[p.tooth]) { out[p.tooth] = out[p.tooth]!.filter(c => c !== 'tomott'); if (!out[p.tooth]!.length) delete out[p.tooth] } })
   return out
@@ -65,7 +66,7 @@ export function spanItems<T extends SpanLike>(items: T[], done: ItemPair[], type
     const [a, ...rest] = p.range!
     items.forEach(i => { if (i.typeId === p.typeId && i.tooth !== null && rest.includes(i.tooth) && i.origin !== 'planned') drop.add(i.key) })
     const head = items.find(i => i.typeId === p.typeId && i.tooth === a)
-    if (head) patch.set(head.key, { note: `${rangeLabel(p)} (${p.range!.length} tag: pillér ${p.range![0]} és ${p.range![p.range!.length - 1]}${p.range!.length > 2 ? ', hídtag ' + p.range!.slice(1, -1).join(', ') : ''})`, mult: p.range!.length })
+    if (head) patch.set(head.key, { note: `${rangeLabel(p)} (${spanRoles(p)})`, mult: p.range!.length })
   })
   return items.filter(i => !drop.has(i.key)).map(i => { const pt = patch.get(i.key); return pt ? { ...i, note: [i.note, pt.note].filter(Boolean).join(' · '), fee: i.fee * pt.mult } : i })
 }

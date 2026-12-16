@@ -183,7 +183,7 @@ describe('B-094–B-100: tömés és gyökérkezelés', () => {
     expect(s.find(x => x.includes('kompozit'))).toContain('fogszín A3')
   })
   it('B-100: szutúra → sebészi varróanyag', () => {
-    expect(F('Foghúzás 28, fedésnek szutúra.')).toMatchObject({ elvégzett: ['28:huzas'], anyag: ['varrat'] })
+    expect(F('Foghúzás 28, fedésnek szutúra.')).toMatchObject({ elvégzett: ['28:huzas', '28:varras'], anyag: ['varrat'] })
     expect(F('28-as, szutúraszedés.').elvégzett).toEqual(['28:varratszedes'])
   })
 })
@@ -216,9 +216,10 @@ describe('B-103–B-106', () => {
   it('B-104: egy cirkónium híd a kimondott fogakkal; tartomány, fémkerámia híd és cirkónium korona változatlan', () => {
     const t = 'Lenyomattal, ideiglenes koronával készült a jobb felső 3-as, 5-ös cirkonkerámia híd.'
     const f = F(t)
-    expect(f.elvégzett).toEqual(['13+15:hid_2']); expect(f.fogszám).toEqual(['13', '15']); expect(f.állapot).toEqual([])
+    // v2.22 3–4. pont: a pótolt 14-es hídtag, a kimondott ideiglenes korona tagonként
+    expect(f.elvégzett.sort()).toEqual(['13+14+15:hid_2', '13:ko07', '14:ko07', '15:ko07']); expect(f.fogszám.sort()).toEqual(['13', '14', '15']); expect(f.állapot).toEqual(['14:hidtag'])
     expect(F('13-tól 15-ig cirkónium híd.')).toMatchObject({ elvégzett: ['13-15:hid_2'], állapot: ['14:hidtag'] })
-    expect(F('13-as, 15-ös fémkerámia híd.').elvégzett).toEqual(['13+15:hid']); expect(F('13-tól 15-ig híd.').elvégzett).toEqual(['13-15:hid'])
+    expect(F('13-as, 15-ös fémkerámia híd.').elvégzett).toEqual(['13+14+15:hid']); expect(F('13-tól 15-ig híd.').elvégzett).toEqual(['13-15:hid'])
     expect(F('13-as cirkónium korona.').elvégzett).toEqual(['13:ko03'])
     const h = types.find(x => x.id === 'hid_2')!, k = types.find(x => x.code === 'KO03')!
     expect(h).toMatchObject({ price: k.price, group: 'KO', variantOf: 'hid', span: true, unit: 'tag' })

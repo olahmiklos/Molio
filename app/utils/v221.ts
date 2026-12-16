@@ -5,6 +5,7 @@ import { findRanges, findTeeth, kwMatchAt, numVal, tokenize, tokenizeX, type Bar
 import { validTooth } from './teeth'
 import { kindred, SHADE_TOK, shadeOfTok, compositeShade } from './v220'
 import type { Item, TreatmentType } from './types'
+import { coveredAi, shortMatName } from './v222'
 
 /* =====================================================================
  * B-107: az AI ugyanazokat a fogakat kapja, mint a szabályalapú értelmező
@@ -72,9 +73,10 @@ type Rule = AiPair & { origin?: string }
 export interface AiDiff<A, R> { swap: { rule: R; ai: A }[]; aiOnly: A[]; ruleOnly: R[] }
 /**
  * swap: ugyanazon a fogon / hídon rokon művelet (egy kérdés, két választás); aiOnly / ruleOnly: csak az egyik értelmezés szerint szerepel.
+ * v2.22 (B-117): a szó szerint elhangzott szabály-tétel (`said`) az AI hiánya miatt nem kérdés; a kimondott tételekben benne lévő AI-tétel sem.
  * Ha a rokon művelet mindkét tagja elhangzott (híd és fogelőkészítés), nincs kérdés; a kiesett (B-107) AI-tétel párja nem „hiányzó”.
  */
-export function aiDiff<A extends AiPair, R extends Rule>(ai0: A[], rule: R[], types: TreatmentType[], done: ItemPair[], dropped: string[] = []): AiDiff<A, R> {
+export function aiDiff<A extends AiPair, R extends Rule>(ai0: A[], rule: R[], types: TreatmentType[], done: ItemPair[], dropped: string[] = [], said?: { text: string; literal: (r: R) => boolean }): AiDiff<A, R> {
   const byId = (id: string) => types.find(t => t.id === id)
   const spans = done.filter(p => (p.range?.length || 0) > 1).map(p => p.range!)
   const prosth = (id: string) => byId(id)?.statusAfter === 'korona'
@@ -85,7 +87,9 @@ export function aiDiff<A extends AiPair, R extends Rule>(ai0: A[], rule: R[], ty
   // a híd tagjaira külön visszaadott AI-tétel egy tétel; a fog nélküli AI-tétel, ha a szabály a fogat is tudja, nem eltérés
   const noTooth = (i: A) => i.tooth === null && !!byId(i.typeId)?.toothBound && rule.some(r => r.typeId === i.typeId && r.tooth !== null)
   const lost = new Set([...dropped, ...ai0.filter(noTooth).map(i => i.typeId)])
-  const ai = ai0.filter(i => !noTooth(i)).filter((i, k, l) => l.findIndex(j => eq(i, j)) === k)
+  const found = ai0.filter(i => !noTooth(i)).filter((i, k, l) => l.findIndex(j => eq(i, j)) === k)
+  const aiSpan = ai0.some(i => byId(i.typeId)?.span)
+  const ai = said ? found.filter(i => rule.some(r => eq(i, r)) || !coveredAi(i, { ...said, types, rule, same: (a, b) => a.tooth === b.tooth || spans.some(r => r.includes(a.tooth!) && r.includes(b.tooth!)), aiSpan })) : found
   const out: AiDiff<A, R> = { swap: [], aiOnly: [], ruleOnly: [] }
   const used = new Set<R>()
   ai.filter(i => !rule.some(r => eq(i, r))).forEach(i => {
@@ -93,7 +97,7 @@ export function aiDiff<A extends AiPair, R extends Rule>(ai0: A[], rule: R[], ty
     if (r) { used.add(r); out.swap.push({ rule: r, ai: i }) } else out.aiOnly.push(i)
   })
   if (ai.length) rule.forEach(r => {
-    if (r.origin === 'planned' || used.has(r) || ai.some(i => eq(i, r))) return
+    if (r.origin === 'planned' || used.has(r) || said?.literal(r) || ai.some(i => eq(i, r))) return
     if ([...lost].some(id => id === r.typeId || kindred(byId(id), byId(r.typeId)))) return
     if (ai.some(i => kin(i, r) && rule.some(v => eq(i, v)))) return
     out.ruleOnly.push(r)
@@ -141,5 +145,5 @@ export function nextStepFrom(type: Pick<TreatmentType, 'id' | 'code' | 'statusAf
 /* =====================================================================
  * B-113: az anyag neve a felvett alakban (a záró összesítőben)
  * ===================================================================== */
-/** a diktálásból felvett anyag teljes neve, a törzsadaté az első szó – az eredeti kis- és nagybetűkkel („PRF”, „Kompozit”) */
-export const recordedMat = (name: string, heard = false) => (heard ? name.split(/\s*[,(]/)[0]!.trim() : name.trim().split(/[\s,(]+/)[0]!) || name
+/** a diktálásból felvett anyag teljes neve, a törzsadaté a rövid név (v2.22, B-118: „Sebészi varróanyag”) – az eredeti kis- és nagybetűkkel („PRF”, „Kompozit”) */
+export const recordedMat = (name: string, heard = false) => (heard ? name.split(/\s*[,(]/)[0]!.trim() : shortMatName(name)) || name

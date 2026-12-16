@@ -1,8 +1,8 @@
 {
   "name": "molio",
   "private": true,
-  "version": "2.21.0",
-  "description": "Molio – fogorvosi rendelőkezelő program (demó v2.21). Készült: a v2.21 módosítási gyűjtő alapján (utolsó kiadott specifikáció: v2.12).",
+  "version": "2.22.0",
+  "description": "Molio – fogorvosi rendelőkezelő program (demó v2.22). Készült: a v2.22 módosítási gyűjtő alapján (utolsó kiadott specifikáció: v2.12).",
   "type": "module",
   "molio": {
     "spec": "Molio_fogorvosi_szoftver_specifikacio_v2.12",

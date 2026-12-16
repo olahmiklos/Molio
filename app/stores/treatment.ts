@@ -6,10 +6,11 @@ import { usePatientStore } from './patient'
 import { useSuggestionStore } from './suggestion'
 import { addDays, fmtDate, fromMin, nowMin, today, uid } from '~/utils/dates'
 import type { LotUse, Planned, PlannedItem, Surface, SurfaceMap, TreatmentRecord, VisitItem } from '~/utils/types'
-import { analyze, analyzeItems, anyKw, analyzeStatus, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize } from '~/utils/parser'
+import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize } from '~/utils/parser'
 import { insertLines, negItemsExpand } from '~/utils/v219b'
 import { plainAiItems } from '~/utils/v220'
 import { aiDiff, allowedTeeth, nextStepFrom, pairLabels, recordedMat, saidMaterials, screenAiTeeth, toothHints, toothShades } from '~/utils/v221'
+import { ponticOf, shortMatName, sutureItem, sutureType } from '~/utils/v222'
 import { addHeardMaterial, learnMatSynonym, NEW_GROUP } from '~/utils/newMaterial'
 import { v219bLines } from '~/utils/lfSet'
 import { applyAmbText, applyVariants, effectiveChoice, findAmbiguities, holdFlagged, lifeCheck, nextStepSlot, noteOverride, pickQuestions, spanItems, treatStatus, type AmbHit, type CandId, type LifeNote } from '~/utils/v211'
@@ -510,7 +511,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     parsed.value = analyze(ptext, db.value, { dentition: dentition.value })
     hits0.forEach(h => { if (effectiveChoice(h, x.ambAns || {}, d.s.ambChoices || {}) === 'dec') { const c = h.cands.find(v => v.id === 'dec'); if (c?.qty !== undefined) parsed.value.qty[h.item] = c.qty } })
     Object.entries(corr.qty).forEach(([id, q]) => { if (parsed.value.qty[id] !== undefined || db.value.items.some(i => i.id === id)) parsed.value.qty[id] = q })
-    itemParse.value = analyzeItems(ptext, db.value, { dentition: dentition.value })
+    itemParse.value = analyzeItems(ptext, db.value, { dentition: dentition.value, planned: x.planItems.map(p => p.typeId) })
+    if (itemParse.value.absorbed) parsed.value.types = parsed.value.types.filter(t => !itemParse.value.absorbed!.includes(t))
     // v2.19b (gyűjtő v2.19 3. pont): a tagadott műveletek / anyagok; 6. pont 6., 8. pont 2.: a „tömés” szó nélkül / befejezett alakból következtetett tételek
     negated.value = negatedFacts(ptext, db.value)
     inferred.value = inferredPairs(ptext, db.value)
@@ -546,6 +548,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const doneTeeth = new Set(ip.done.map(d => d.tooth))
     const statusOnly = Object.keys(dictStatus.value).map(Number).filter(n => !doneTeeth.has(n))
     parsed.value.teeth = parsed.value.teeth.filter(t => !statusOnly.includes(t))
+    // v2.22 4. pont 1.: a híd pótolt fogára számított ideiglenes korona foga is kezelt fog
+    doneTeeth.forEach(n => { if (n && !parsed.value.teeth.includes(n)) parsed.value.teeth.push(n) })
     // v2.5 4. pont: a tanult értelmezési szabályok („kifejezés → tétel / anyag / fogszám / mennyiség”) – az ebben a kezelésben
     // tanultak itt még nem futnak (a következő diktálástól érvényesek), a visszavontak sem
     const ruleSub: Record<number, number> = {}
@@ -668,7 +672,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value; if (!x) return []
     // v2.11 2. pont (e): a tartományra vonatkozó tétel (híd) egy sor a tartomány első fogán, tagonkénti díjjal
     // v2.15 3. pont (B-078): a fog nélküli tervezett tétel a diktált foggal töltődik ki (nem lesz mellette új, dupla díjú tétel)
-    return spanItems(assembleItems({ planItems: planFill.value.plan, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf, tooth) => itemFee(db.value, tid, sf, tooth), notes: { ...rootNotes.value, ...x.planNotes }, loose: loosePairs.value, negDone: negated.value.pairs }), itemParse.value.done, db.value.types)
+    return spanItems(assembleItems({ planItems: planFill.value.plan, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf, tooth) => itemFee(db.value, tid, sf, tooth), notes: { ...rootNotes.value, ...fillNote.value, ...x.planNotes }, loose: loosePairs.value, negDone: negated.value.pairs }), itemParse.value.done, db.value.types)
   })
   /** v2.19b (gyűjtő v2.19 3. pont 7.): az előnézetben áthúzott, „nem történt” jelzésű tagadott műveletek és anyagok (a mentett tételek közé nem kerülnek) */
   const negatedView = computed<{ key: string; label: string; kind: 'tetel' | 'anyag' }[]>(() => {
@@ -686,6 +690,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     itemParse.value.done.forEach(p => { const st = steps.find(r => r.tooth === p.tooth); const g = db.value.types.find(t => t.id === p.typeId); if (st && (p.typeId === 'gyoker' || g?.group === 'GY')) out[`${p.tooth ?? 0}:${p.typeId}`] = `lépések: ${st.steps.join(', ')}` })
     return out
   })
+  /** v2.22 (B-116): a kompozittól eltérő, kimondott tömőanyag a tömés sorában („anyag: amalgám”) */
+  const fillNote = computed<Record<string, string>>(() => Object.fromEntries(fillNotes(parseText.value, db.value).map(f => [`${f.tooth ?? 0}:tomes`, `anyag: ${f.name}`])))
   /** v2.15 3. pont (B-078): a fog nélküli tervezett tételek kitöltése; több jelöltnél kérdés (egy koppintás) */
   const planFill = computed(() => {
     const x = s.value; if (!x) return { plan: [] as PlannedItem[], asks: [] as PlanAsk[], filled: {} as Record<string, number> }
@@ -984,8 +990,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /* ---------- v2.6 8. pont: kötött szerkezetű kezelési összefoglaló a jóváhagyott tételekből ---------- */
   // B-049: a szokásos mennyiség nem lehet kevesebb a csomag (fogonkénti szabállyal már a fogszámmal arányos) mennyiségénél
   const sumDevs = computed(() => {
+    // v2.22 4. pont 2.: a kimondott varratok száma nem eltérés a sebvarrás csomagjától
+    const sut = sutureItem(db.value.items), sutN = doneItems.value.filter(i => i.typeId === sutureType(db.value.types)).length
+    const usual = (r: MatRow) => (r.id === sut ? Math.max(0, r.pk - sutN) : r.pk)
     const hist = db.value.records.filter(r => r.id !== s.value?.recordId).flatMap(r => r.materials.map(m => ({ item: m.item, qty: m.qty })))
-    return deviations(rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { id: r.id, name: it?.name || r.id, unit: it?.unit || '', group: it?.group || '', qty: r.qty, usual: Math.max(usualQty(r.id, r.pk, hist), r.pk) } }))
+    return deviations(rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { id: r.id, name: it?.name || r.id, unit: it?.unit || '', group: it?.group || '', qty: r.qty, usual: Math.max(usualQty(r.id, usual(r), hist), usual(r)) } }))
   })
   const statusName = (code: string) => db.value.settings.statusDict.find(d => d.id === code)?.name || code
   /* ---------- v2.10 3. pont: szabad szövegű közlések (amelyekből az értelmező nem nyert ki tényt, és nem panasz) ---------- */
@@ -1028,7 +1037,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const shadeP = computed(() => shadePlan(s.value?.text || '', teethOfS, shadeWant.value, s.value?.shadeAns || {}))
   const shadeAsks = computed(() => (s.value?.recordId ? [] : shadeP.value.asks))
   function answerShadeAsk(key: string, tooth: number) { const x = s.value; if (x) x.shadeAns = { ...(x.shadeAns || {}), [key]: tooth } }
-  const reqDetails = computed(() => detailFacts(s.value?.text || '', teethOfS, shadeP.value.to))
+  /** v2.22 (B-114): egy mondatban több fogszín – a fogak saját színe */
+  const ownShades = (sent: string) => { const sub = keptCorr.value.toothSub; return Object.fromEntries(Object.entries(toothShades(preprocess(sent, { vocab: vocab.value, contentFilter: false }).text, db.value)).map(([n, v]) => [sub[Number(n)] ?? n, v])) as Record<number, string> }
+  const reqDetails = computed(() => detailFacts(s.value?.text || '', teethOfS, shadeP.value.to, ownShades))
   /** a tételek fogszíne (tételkulcs → fogszín): a tétel adatainál, a kartonon, a PDF-en és a páciens-változatban */
   const itemShade = computed<Record<string, string>>(() => {
     const d = doneItems.value, sh = doneShades(d, reqDetails.value, [], db.value.types)
@@ -1147,7 +1158,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
       history: [],
       // v2.12b 2. pont 5.: a parodontális státusz rövid sora (a részletes adat a kartonon); az egymondatos lelet („36: tasakmélység 5 mm, vérzés”)
       findings: [...statusFindingLine(statusChanges.value.filter(c => !c.rest), statusName), ...restLine(), ...perioMentions(x.text).map(mentionLine), ...perioFindings()],
-      done: doneL.map((i, k) => withShade(`${i.tooth ? toothLabel(i.tooth) + ' – ' : ''}${tn(i.typeId)}${i.surfaces.length ? ' (' + i.surfaces.join('') + ')' : ''}.`, shades[k])),
+      done: doneL.map((i, k) => withShade(`${i.tooth ? toothLabel(i.tooth) + ' – ' : ''}${tn(i.typeId)}${i.surfaces.length ? ' (' + i.surfaces.join('') + ')' : ''}${fillNote.value[i.key] ? ', ' + fillNote.value[i.key] : ''}.`, shades[k])),
       mats: rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { name: it?.name || r.id, qty: r.qty, unit: it?.unit || '' } }),
       // a szabad közlésként kezelt tanács a jelölt sorba kerül (nem kétszer)
       advice: dedupeTexts(pipe.value.advice.filter(a => !freeTexts.has(a))),
@@ -1442,7 +1453,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const ai = x.ai.items.filter(i => i.status === 'done'), rule = doneItems.value
     // v2.20 (B-102), v2.21 (B-108): a rokon művelet eltérése egy kérdés két választással; a híd tagjai egy tétel; B-107: a kiesett AI-tétel miatt a szabály tétele nem „hiányzó”
     const nm = (id: string) => db.value.types.find(v => v.id === id)?.name || id
-    const df = aiDiff(ai, rule, db.value.types, itemParse.value.done, x.ai.dropped || [])
+    const df = aiDiff(ai, rule, db.value.types, itemParse.value.done, x.ai.dropped || [], { text: parseText.value, literal: r => itemParse.value.done.some(p => p.tooth === r.tooth && p.typeId === r.typeId) && !inferred.value.some(p => p.why === 'felszin' && p.tooth === r.tooth && p.typeId === r.typeId) })
     df.swap.forEach(({ rule: r, ai: i }) => {
       const [rl, al] = pairLabels(nm(r.typeId), nm(i.typeId))
       out.push({ key: `ai:~${k(r.tooth, i.typeId)}:${r.typeId}`, kind: 'ai', title: `${r.tooth ? toothLabel(r.tooth) + ' – ' : ''}${rl} vagy ${al}?`, choices: [{ id: 'rule', label: rl }, { id: 'ai', label: al, hint: 'AI' }], data: { swap: r.key, tooth: r.tooth, typeId: i.typeId, add: true } })
@@ -1453,7 +1464,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     x.ai.materials.forEach(m => {
       const r = rows.value.find(v => v.id === m.item); const it = db.value.items.find(v => v.id === m.item); if (!it || x.overrides[m.item] !== undefined) return
       if (!r || !r.checked) { out.push({ key: 'ai:m:' + m.item, kind: 'ai', title: `AI szerint: ${it.name} ${m.qty} ${it.unit}`, detail: 'A szabályalapú értelmezés ezt az anyagot nem találta.', choices: [{ id: 'rule', label: 'Szabály szerint: nem szerepel' }, { id: 'ai', label: `AI szerint: ${m.qty} ${it.unit}` }], data: { item: m.item, qty: m.qty, add: true } }); return }
-      if (Math.abs(r.qty - m.qty) > 1e-9 && significantQty(r.qty, m.qty)) out.push({ key: 'ai:q:' + m.item, kind: 'ai', title: `${it.name.split(' ')[0]}: jelentősen eltérő mennyiség`, choices: [{ id: 'rule', label: `Szabály szerint: ${r.qty} ${it.unit}` }, { id: 'ai', label: `AI szerint: ${m.qty} ${it.unit}` }], data: { item: m.item, qty: m.qty } })
+      if (Math.abs(r.qty - m.qty) > 1e-9 && significantQty(r.qty, m.qty)) out.push({ key: 'ai:q:' + m.item, kind: 'ai', title: `${shortMatName(it.name)}: jelentősen eltérő mennyiség`, choices: [{ id: 'rule', label: `Szabály szerint: ${r.qty} ${it.unit}` }, { id: 'ai', label: `AI szerint: ${m.qty} ${it.unit}` }], data: { item: m.item, qty: m.qty } })
     })
     return out
   })
@@ -1475,7 +1486,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
   }
   const flags = computed<DictFlag[]>(() => {
     const seen = new Set<string>()
-    return [...pipe.value.flags, ...reviewC.value, ...aiFlags.value].filter(f => (seen.has(f.key) ? false : (seen.add(f.key), true)))
+    // v2.22 (B-116): a fogállapotként mondott amalgámtömés nem új anyag
+    const said = norm(parseText.value)
+    return [...pipe.value.flags.filter(f => !f.data?.fill || said.includes(String(f.data.heard))), ...reviewC.value, ...aiFlags.value].filter(f => (seen.has(f.key) ? false : (seen.add(f.key), true)))
   })
   /** v2.4 2. pont 3.: a már kézzel javított érték nem kérdez újra (a felhasználó döntött) */
   const manuallyFixed = (f: DictFlag) => { const it = f.data?.item as string | undefined; return !!it && ['qty', 'life', 'ai'].includes(f.kind) && s.value?.overrides[it] !== undefined }
@@ -1916,9 +1929,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
     })
     // a kezelés után felajánlott fogállapot (tömés után tömött, húzás után hiányzik…)
     const statusOffer: Record<string, string[]> = {}
+    const pontics = new Set(itemParse.value.done.flatMap(p => ((p.range?.length || 0) > 2 ? ponticOf(p) : []))) // v2.22 3. pont: a pótolt fog hídtag, nem korona
     ;[...new Set([...x.types, ...typeIds])].forEach(id => {
       const t = db.value.types.find(v => v.id === id)
-      if (t?.statusAfter) teeth.forEach(n => { statusOffer[n] = [...new Set([...(statusOffer[n] || []), t.statusAfter!])] })
+      if (t?.statusAfter) teeth.filter(n => !pontics.has(n)).forEach(n => { statusOffer[n] = [...new Set([...(statusOffer[n] || []), t.statusAfter!])] })
     })
     // javasolt további kezelések: asszisztensi teendőlista (12. pont); a most elvégzett tételek lezárják a korábbi javaslatot
     let booked = 0, kept = 0
