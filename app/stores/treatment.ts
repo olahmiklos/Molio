@@ -9,6 +9,7 @@ import type { LotUse, Planned, PlannedItem, Surface, SurfaceMap, TreatmentRecord
 import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize } from '~/utils/parser'
 import { insertLines, negItemsExpand } from '~/utils/v219b'
 import { plainAiItems } from '~/utils/v220'
+import { screenAiOps } from '~/utils/v223'
 import { aiDiff, allowedTeeth, nextStepFrom, pairLabels, recordedMat, saidMaterials, screenAiTeeth, toothHints, toothShades } from '~/utils/v221'
 import { ponticOf, shortMatName, sutureItem, sutureType } from '~/utils/v222'
 import { addHeardMaterial, learnMatSynonym, NEW_GROUP } from '~/utils/newMaterial'
@@ -536,8 +537,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     }
     const ip = itemParse.value
     // a csak javaslatként említett fog és művelet nem elvégzett kezelés (12. pont)
+    parsed.value.teeth = parsed.value.teeth.filter(t => !ip.suggestOnlyTeeth.includes(t))
     if (ip.suggested.length) {
-      parsed.value.teeth = parsed.value.teeth.filter(t => !ip.suggestOnlyTeeth.includes(t))
       parsed.value.types = parsed.value.types.filter(t => ip.doneTypes.includes(t))
     }
     // fogállapot-változás a diktálásból (4. pont): csak a kimondott fogakra
@@ -672,7 +673,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value; if (!x) return []
     // v2.11 2. pont (e): a tartományra vonatkozó tétel (híd) egy sor a tartomány első fogán, tagonkénti díjjal
     // v2.15 3. pont (B-078): a fog nélküli tervezett tétel a diktált foggal töltődik ki (nem lesz mellette új, dupla díjú tétel)
-    return spanItems(assembleItems({ planItems: planFill.value.plan, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf, tooth) => itemFee(db.value, tid, sf, tooth), notes: { ...rootNotes.value, ...fillNote.value, ...x.planNotes }, loose: loosePairs.value, negDone: negated.value.pairs }), itemParse.value.done, db.value.types)
+    return spanItems(assembleItems({ planItems: planFill.value.plan, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf, tooth) => itemFee(db.value, tid, sf, tooth), notes: { ...rootNotes.value, ...fillNote.value, ...x.planNotes }, loose: loosePairs.value, negDone: negated.value.pairs, later: itemParse.value.suggested.filter(p => (x.dictTypes || []).includes(p.typeId)) }), itemParse.value.done, db.value.types)
   })
   /** v2.19b (gyűjtő v2.19 3. pont 7.): az előnézetben áthúzott, „nem történt” jelzésű tagadott műveletek és anyagok (a mentett tételek közé nem kerülnek) */
   const negatedView = computed<{ key: string; label: string; kind: 'tetel' | 'anyag' }[]>(() => {
@@ -1638,22 +1639,25 @@ export const useTreatmentStore = defineStore('treatment', () => {
       // v2.21 (B-107): az AI a szabályalapú értelmező fogszámait kapja; más fogszámú tétel nem fogadható el tőle
       const aiText = stripIds(pipe.value.cleaned, patient.value)
       const teeth = [...new Set([...allowedTeeth(parseText.value, x.planItems.map(p => p.tooth), db.value), ...parsed.value.teeth, ...[...itemParse.value.done, ...itemParse.value.suggested].flatMap(p => [...(p.tooth ? [p.tooth] : []), ...(p.range || [])])])]
+      // v2.23 (B-125): a szabályalapú értelmező műveletei – más művelet csak akkor fogadható el az AI-tól, ha a szövegben nyoma van
+      const ruleOps = [...new Set([...itemParse.value.done, ...itemParse.value.suggested].map(p => p.typeId))]
       const r = await fetch('/api/diktalas/ertelmezes', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', 'x-molio-device': d.s.deviceId },
         // v2.13 4. pont: betegazonosító (név, TAJ, születési dátum, cím, telefon, e-mail) nem kerül az AI-hívásba
-        body: JSON.stringify({ text: aiText, hints: toothHints(aiText, db.value), teeth, types: db.value.types.map(t => ({ id: t.id, name: t.name, code: t.code, variantOf: t.variantOf })), items: db.value.items.map(i => ({ id: i.id, name: i.name, unit: i.unit, kw: i.kw })), planned: x.planItems.map(p => ({ tooth: p.tooth, typeId: p.typeId })), chart: Object.fromEntries(x.planItems.filter(p => p.tooth).map(p => [p.tooth, chart[p.tooth!] || []])) }) })
-      const j = await r.json().catch(() => null) as { ok?: boolean; model?: string; result?: { items?: any[]; materials?: any[]; dropped?: string[] }; exhausted?: boolean; leftPct?: number | null } | null
+        body: JSON.stringify({ text: aiText, hints: toothHints(aiText, db.value), teeth, ops: ruleOps, types: db.value.types.map(t => ({ id: t.id, name: t.name, code: t.code, variantOf: t.variantOf, kw: t.kw })), items: db.value.items.map(i => ({ id: i.id, name: i.name, unit: i.unit, kw: i.kw })), planned: x.planItems.map(p => ({ tooth: p.tooth, typeId: p.typeId })), chart: Object.fromEntries(x.planItems.filter(p => p.tooth).map(p => [p.tooth, chart[p.tooth!] || []])) }) })
+      const j = await r.json().catch(() => null) as { ok?: boolean; model?: string; result?: { items?: any[]; materials?: any[]; dropped?: string[] }; exhausted?: boolean; leftPct?: number | null; badShape?: boolean } | null
       if (j?.leftPct !== undefined) d.aiInfo.leftPct = j.leftPct
       // v2.4 19. pont 3.: a keret elfogyásakor magától kikapcsol és szavakkal jelez
       if (j?.exhausted) { d.aiInfo.exhausted = true; d.s.prefs.ai = false; d.aiInfo.note = 'Az AI-értelmezés most ki van kapcsolva – a keret elfogyott' }
-      if (!r.ok || !j?.ok || !j.result) { log(false, { status: r.status, exhausted: !!j?.exhausted, parse: !j }); x.ai = { state: 'err', model: '', items: [], materials: [], error: j?.exhausted ? 'a mai AI-keret elfogyott' : 'az AI-értelmezés nem érhető el' }; return }
+      if (!r.ok || !j?.ok || !j.result) { log(false, { status: r.status, exhausted: !!j?.exhausted, parse: !j || !!j.badShape }); x.ai = { state: 'err', model: '', items: [], materials: [], error: j?.exhausted ? 'a mai AI-keret elfogyott' : 'az AI-értelmezés nem érhető el' }; return }
       log(true, {}, j.model)
       const okType = (id: string) => db.value.types.some(t => t.id === id), okItem = (id: string) => db.value.items.some(i => i.id === id)
       const items = (j.result.items || []).filter(i => i && okType(i.typeId)).map(i => ({ tooth: Number.isInteger(i.tooth) && allTeeth('permanent').concat(allTeeth('primary')).includes(i.tooth) ? i.tooth : null, typeId: String(i.typeId), status: i.status === 'suggested' ? 'suggested' : 'done' }))
       const said = (j.result.materials || []).filter(m => m && okItem(m.item) && Number(m.qty) > 0).map(m => ({ item: String(m.item), qty: Number(m.qty) }))
       const materials = saidMaterials(said, aiText, db.value.items)
       // v2.20 (B-101): speciális díjlista-változat (nehéz, sebészi, fogszétvágás…) csak akkor, ha kimondták; B-107: csak a szövegből levezethető fogon
-      const scr = screenAiTeeth(plainAiItems(items, x.text, db.value.types), teeth)
-      x.ai = { state: 'done', model: j.model || '', items: scr.items, materials, error: '', dropped: [...scr.dropped, ...(j.result.dropped || [])] }
+      const ops = screenAiOps(plainAiItems(items, x.text, db.value.types), [aiText, parseText.value], db.value.types, ruleOps, x.planItems.map(p => p.typeId))
+      const scr = screenAiTeeth(ops.items, teeth)
+      x.ai = { state: 'done', model: j.model || '', items: scr.items, materials, error: '', dropped: [...ops.dropped, ...scr.dropped, ...(j.result.dropped || [])] }
       d.s.aiStats.runs++
     } catch (e) { log(false, { aborted: (e as Error)?.name === 'AbortError' }); x.ai = { state: 'err', model: '', items: [], materials: [], error: 'az AI-értelmezés nem érhető el' } } finally { clearTimeout(to) }
   }

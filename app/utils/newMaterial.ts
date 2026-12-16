@@ -35,6 +35,8 @@ const USE_VERB = /^(?:fel)?hasznal|^applikal/, PUT_VERB = /^(?:be|fel|ra)?(?:tet
 const BREAK = new Set('es meg majd a az is illetve valamint ezutan utana kerult lett volt van ma most mar nem csak vagy de hogy mert amit aztan egy ket harom kesz lesz'.split(' '))
 const VERBISH = /(?:t(?:am|em|om|unk|uk)|j[ua]k|ni|va|ve|odott|edett)$/, ADVERB = /[a-z]{4,}(?:san|sen|lag|leg|kent|kor)$/
 const NOT_MAT = /^(?:mikroszkop|lampa|tukor|szonda|csipesz|fogo|emelo|furo|turbina|lezer|motor|keszulek|muszer|maszk|kamera|szkenner|nagyito|lupe|segitseg|modszer|technika|asszisz|radiogr|operacio|nyomas|vizhut|hutes|ero|kez|ujj)/
+/** v2.23 (B-127): művelet, elvont szó a felsorolásban („… és várakozás”) – nem anyagnév */
+const ACTION = /[a-z]{3,}(?:as|es|asa|ese|ast|est|asra|esre|assal|essel|sag|seg|elem|alom|szunet)$/
 const isShade = (w: string) => /^[a-d][1-4]$/.test(w) || (/^[modvblip]{1,5}$/.test(w) && new Set(w).size === w.length)
 
 const stripHy = (w: string) => w.replace(/-[a-z]{1,4}$/, '')
@@ -78,6 +80,8 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
   const origOf = (w: string) => { const k = ON.indexOf(w); return k >= 0 ? O[k]! : w }
   const caps = (w: string) => { const o = origOf(w); return /^\p{Lu}{2,}/u.test(o) || (/^\p{Lu}/u.test(o) && !starts.has(w)) }
   const unk = (w: string | undefined) => !!w && !knownWord(w, vocab) && !BREAK.has(w) && !NOT_MAT.test(w) && (caps(w) || (!VERBISH.test(w) && !ADVERB.test(w)))
+  /** v2.23 (B-127): a felsorolás ismert (törzsadatban lévő) anyaga */
+  const isMat = (w: string) => items.some(it => (it.kw || []).some(k => { const n = norm(k); return n.endsWith('*') ? n.length >= 4 && stripHy(w).startsWith(n.slice(0, -1)) : stripHy(w) === n }))
   for (const sent of text.split(/[.!?;\n]+(?!\d)/)) {
     const next = /kovetkezo alkalom|jovo (?:het|honap)|jovohet/.test(sent)
     let inherit = false
@@ -102,7 +106,9 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
         const glueNear = [W[j + 1], W[j + 2], p1, p2].some(w => !!w && GLUE_VERB.test(w))
         const acc = /t$/.test(last)
         const phraseCaps = W.slice(i, j + 1).some(caps)
-        const cue = strong || (inherit && /^(?:es|meg|valamint|plusz)$/.test(p1))
+        // ismert anyag után „és”-sel: „PRF és sticky bone” – a mondatrész végéig tartó név, művelet / köznapi szó nem
+        const listed = /^(?:es|meg|valamint|plusz)$/.test(p1) && isMat(p2) && !W.slice(i, j + 1).some(w => ACTION.test(stripHy(w))) && (!n1 || GLUE_VERB.test(n1) || USE_VERB.test(n1) || PUT_VERB.test(n1) || BREAK.has(n1))
+        const cue = strong || listed || (inherit && /^(?:es|meg|valamint|plusz)$/.test(p1))
           || (UNIT.test(p1) && (/^\d+$/.test(p2) || NUMW[p2] !== undefined || p2 === 'kis'))
           || W.slice(i, j + 1).some(w => NOUN_NEW.test(w)) || (phraseCaps && NOUN_KNOWN.test(n1))
           || (instr && glueNear)

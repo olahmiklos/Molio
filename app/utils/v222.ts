@@ -3,6 +3,7 @@
 import { norm } from './dates'
 import { toothRange } from './teeth'
 import type { Item, TreatmentType } from './types'
+import { rewriteV223 } from './v223'
 
 /* =====================================================================
  * Szöveg-oldali átírások mondatonként (a tokenizálóban, a rewriteContext elején)
@@ -22,7 +23,7 @@ const PREP = /(?<![a-z])fog(?:ak)?[\s-]*elokeszit[a-z]*/g
 /** az ideiglenes korona levétele korona-eltávolítás, nem új ideiglenes korona */
 const TEMP_OFF = /(?<![a-z])ideiglenes\s+koron[a-z]*\s+(?:eltavolit|levet|leved|levesz|leszed|leszered)[a-z]*/g
 export function rewriteV222(s0: string): string {
-  let s = s0.replace(TEMP_OFF, 'korona eltavolitasa').replace(TEMP_FIX, 'ideiglenes korona')
+  let s = rewriteV223(s0).replace(TEMP_OFF, 'korona eltavolitasa').replace(TEMP_FIX, 'ideiglenes korona')
   HAND.forEach(re => { s = s.replace(re, 'korona rogzites') })
   if (!/inlay|onlay|(?<![a-z])hej|veneer/.test(s) && (!/(?<![a-z])tom(?:es|t|tem)/.test(s) || /koron|(?<![a-z])hid/.test(s))) s = s.replace(PREP, 'preparalas')
   return s
@@ -53,12 +54,26 @@ export function spanRoles(p: { range?: number[]; pontic?: number[] }): string {
  * ===================================================================== */
 const SUTURE = /^(?:meg|le|el|vissza)?varr(?:at(?:ot|ok|okat|tal|okkal|ra|os)?|as(?:t|sal|a|at|ara)?|tam|tuk|tunk|va|juk|om|unk|ni)$/
 /** a meglévő varratról szóló mondatrész: szedés, eltávolítás, ellenőrzés, állapot */
-const SUTURE_STOP = /^(?:varratszed|szalszed|szed|kiszed|eltav|levet|leved|levesz|kivet|kivesz|kived|rendben|ep$|epek|jol$|gyogyul|tart|megtart|helyen|megvan|ellenor|kontroll|laza|kilazul|meglazul|kies|hianyz|szakad|elszakad|regi|korabbi|elozo|marad)/
+const SUTURE_STOP = /^(?:varratszed|szalszed|szed|kiszed|eltav|levet|leved|levesz|kivet|kivesz|kived|rendben|ep$|epek|jol$|gyogyul|tart|megtart|helyen|megvan|ellenor|kontroll|laza|kilazul|meglazul|kies|hianyz|szakad|elszakad|regi|korabbi|elozo|marad|helyukon|helyukre|intakt|megfelel|stabil|szep|allapot|utan|utani)/
 /** a mondatrészben a most elvégzett varrás hangzott-e el (a tagadott szó már maszkolt) */
 export function sutureIn(toks: string[], from: number, to: number): boolean {
   let hit = false
   for (let i = from; i <= to; i++) { if (SUTURE_STOP.test(toks[i]!)) return false; if (SUTURE.test(toks[i]!)) hit = true }
-  return hit
+  return hit && !sutureChecked(toks, from, to)
+}
+/** v2.23 (B-122): „Varratok: rendben” – a puszta „varratok” után az állapot külön mondatrészben */
+const sutureChecked = (toks: string[], from: number, to: number) => toks[to] === 'varratok' && toks.slice(from, to).every(t => /^(?:az?|kontroll|ellenorzes)$/.test(t)) && toks[to + 1] === '|' && SUTURE_STOP.test(toks[to + 2] || '')
+/** v2.23 (B-122): a mondatrész a meglévő varrat ellenőrzéséről, szedéséről szól – nem fogy varróanyag (a most végzett szájsebészeti művelet mondatrészében igen) */
+export function existingSuture(toks: string[], i: number, surgical: (k: number) => boolean): boolean {
+  if (/^varrat(?:ellenor|kontroll|vizsgal)/.test(toks[i] || '')) return true
+  // az alapszótár a „varrat” szót „varrtam”-ra írja
+  if (!/^varr/.test(toks[i] || '')) return false
+  let a = i, b = i
+  while (a > 0 && toks[a - 1] !== '|') a--
+  while (b < toks.length - 1 && toks[b + 1] !== '|') b++
+  const c = toks.slice(a, b + 1)
+  if (!c.some(t => SUTURE_STOP.test(t))) return sutureChecked(toks, a, b)
+  return c.some(t => /^utani?$/.test(t)) || !c.some((_t, k) => surgical(a + k))
 }
 const byCode = (types: TreatmentType[], id: string, code: string) => types.find(t => (t.id === id || t.code === code) && !t.off)?.id
 export const sutureType = (types: TreatmentType[]) => byCode(types, 'varras', 'SS10')

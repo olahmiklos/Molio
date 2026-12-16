@@ -9,7 +9,8 @@ import { decodeDecimal } from './dict/numbers'
 import { wordNumber } from './v210'
 import { dropVariantBase, resolveForTooth } from './v219'
 import { compositeShade, futureTokens, rewriteContext, rewriteV220, SHADE_TOK, shadeOfTok } from './v220'
-import { bridgeKin, bridgeSpan, fillName, isSurgical, sutureIn, sutureItem, sutureType, tempCrownType } from './v222'
+import { bridgeKin, bridgeSpan, fillName, isSurgical, sutureIn, sutureItem, sutureType, tempCrownType, existingSuture } from './v222'
+import { bridgeAbutments, futureLead, longTempCrown, PREP_TOK, TEMP_BRIDGE_TOK } from './v223'
 import { NEG_STOP, NEG_TOK, OLD_FILL_MARK, PERFECT_TOK, rewriteAllWisdom, rewritePerfect, rewriteRemoval, rewriteRootSteps, rootStepsOf } from './v219b'
 
 export const NUMW: Record<string, number> = {
@@ -428,7 +429,7 @@ export function listGroups(toks: string[], mentions: ToothMention[], sentEnd: Se
     if (ms.length) {
       const idx = new Set<number>(); ms.forEach(m => { for (let k = m.start; k <= m.end; k++) idx.add(k) })
       let only = true
-      for (let k = from; k < i; k++) if (!idx.has(k) && !LIST_FILL.test(toks[k]!)) { only = false; break }
+      for (let k = from + futureLead(toks, from, ms[0]!.start); k < i; k++) if (!idx.has(k) && !LIST_FILL.test(toks[k]!)) { only = false; break }
       const sepBefore = from - 1
       // a pontosító mondatrész („Fog 21, nem a 22-es, tömés”) nem felsorolás
       const corr = toks.slice(from, i).some(t => /^(nem|hanem|helyett|vagyis|azaz|helyesen|megsem|megis)$/.test(t))
@@ -605,6 +606,11 @@ export function analyze(text: string, st: ParseCtx, opts: { dentition?: Dentitio
       raw.push(best); i += (best as Hit).span - 1
     }
   }
+  // v2.23 (B-122): a meglévő varrat ellenőrzéséből („varratok rendben”) nincs anyagfelhasználás
+  const sutMat = sutureItem(st.items)
+  for (let k = raw.length - 1; k >= 0; k--) if (raw[k]!.it.id === sutMat && existingSuture(toks, raw[k]!.i, j => !toothIdx.has(j) && typeHit(j).some(isSurgical))) raw.splice(k, 1)
+  // B-121: az „ideiglenes korona” szava nem ideiglenes tömőanyag (a hosszú távú változatnál sem)
+  for (let k = raw.length - 1; k >= 0; k--) if (toks[raw[k]!.i] === 'ideiglenes' && /^koron/.test(toks[raw[k]!.i + 1] || '')) raw.splice(k, 1)
   // v2.20 (B-105): a következő alkalomra mondott anyag ma nem fogy
   const fut = futureTokens(toks, tx.sentEnd), nextMats = new Set<string>()
   for (let k = raw.length - 1; k >= 0; k--) if (fut.has(raw[k]!.i)) { nextMats.add(raw[k]!.it.id); raw.splice(k, 1) }
@@ -867,6 +873,27 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   // v2.22 4. pont: sebvarrás (a fogszám nélkül mondott varrat a legutóbbi szájsebészeti tétel fogáé), ideiglenes korona
   const sutId = sutureType(st.types), tempId = tempCrownType(st.types)
   let lastSurg: number[] = [], tempOpen = false
+  /** jövőre mondott mondatrész; v2.23 (B-120): a jövőre mondott felsorolás („Két hét múlva a 16-os, 17-es tömés”) további mondatrészei is */
+  const futAt = (c: { from: number; to: number }) => isFuture(toks, c.from, c.to) || fut.has(c.to)
+    || groups.some(g => g.some(m => m.start >= c.from && m.start <= c.to) && clauses.some(p => p.to < c.from && g.some(m => m.start >= p.from && m.start <= p.to) && isFuture(toks, p.from, p.to)))
+  /** v2.23 (B-124): a híd mondatrésze előtti, megszakítás nélküli előkészítések fogai (egy hídhoz tartozók), különben null */
+  const preppedFor = (ci: number, future: boolean): number[] | null => {
+    const back: number[] = [], other: number[] = []
+    for (let k = ci - 1; k >= 0; k--) {
+      const c = clauses[k]!, ms = mentions.filter(m => m.start >= c.from && m.start <= c.to), hits: TreatmentType[] = []
+      if (!future && futAt(c)) break
+      for (let i = c.from; i <= c.to; i++) if (!toothIdx.has(i)) hits.push(...typeHit(i))
+      if (!hits.length) { other.push(...ms.map(m => m.n)); continue }
+      // más kezelés (tömés, foghúzás, másik híd …) elválasztja
+      if (!hits.every(t => t.id === 'korona' || t.id === 'lenyomat' || t.id === tempId || !t.toothBound)) break
+      if (!hits.some(t => t.id === 'korona') || !toks.slice(c.from, c.to + 1).some(t => PREP_TOK.test(t))) { other.push(...ms.map(m => m.n)); continue }
+      const rg = ranges.find(r => r.start >= c.from && r.start <= c.to)
+      const l = rg ? rg.teeth : [...new Set([...groups.filter(g => g.some(m => ms.includes(m))).flat().map(m => m.n), ...ms.map(m => m.n)])]
+      back.push(...[...l].reverse())
+    }
+    const ab = bridgeAbutments(back), span = ab && bridgeSpan(ab)?.range
+    return span && other.every(n => span.includes(n) || back.includes(n)) ? ab : null
+  }
   clauses.forEach((c, ci) => {
     const rng = ranges.find(r => r.start >= c.from && r.start <= c.to)
     const own = mentions.filter(m => m.start >= c.from && m.start <= c.to)
@@ -885,7 +912,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     // v2.19b 8. pont 1.: „majd” + főnévi igenév / „később” → javasolt („A 26-ost majd ki kell húzni.”); a „tömés, majd polírozás” (utána) nem
     if (toks.slice(c.from, c.to + 1).includes('majd') && toks.slice(c.from, c.to + 1).some(t => /ni$/.test(t) && t.length > 4 || t === 'kesobb' || /^fog(juk|om|unk)$/.test(t))) cue = true
     // v2.11 2. pont (c): jövőre utaló kifejezés („két hét múlva kontroll”, „jövő héten varratszedés”) – következő teendő, nem elvégzett
-    const future = isFuture(toks, c.from, c.to) || fut.has(c.to)
+    const future = futAt(c)
     if (future) cue = true
     // határidő a mondatrészben vagy a következőben: „javasolt a 36-os gyökérkezelése, két héten belül”
     const hasWithin = (cl: { from: number; to: number }) => toks.slice(cl.from, cl.to + 1).some(t => t.startsWith('belul') || t === 'multa' || t === 'mulva' || t.startsWith('jovo'))
@@ -900,7 +927,10 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     }
     const target = teeth.length ? teeth : current
     // v2.20 (B-104): a felsorolt fogakra mondott híd egy tétel; v2.22 3. pont: a kimondott pillérek közötti fog pótolt fogként a hídhoz tartozik
-    const btarget = [...target]
+    // v2.23 (B-124): a fogszám nélkül mondott híd pillérei az előtte előkészített fogak; B-121: az ideiglenes híd tagjai (a pótolt fog is)
+    const tempHere = [tempId, longTempCrown(st.types)].find(id => !!id && types.has(id))
+    const tempBridge = !!tempHere && toks.slice(c.from, c.to + 1).includes(TEMP_BRIDGE_TOK)
+    const btarget = (!teeth.length && (tempBridge || [...types].some(spanType)) ? preppedFor(ci, future) : null) || [...target]
     if (!rng && own.length && [...types].some(spanType)) for (let k = ci; k > 0; k--) {
       const cur = clauses[k]!, pv = clauses[k - 1]!, tail = mentions.filter(m => m.start >= pv.from && m.end === pv.to), hits: TreatmentType[] = []
       for (let i = pv.from; i <= pv.to; i++) if (!toothIdx.has(i)) hits.push(...typeHit(i))
@@ -909,6 +939,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
       if (hits.some(t => t.id === tempId)) tempOpen = true
     }
     const bridge = !rng && btarget.length > 1 ? bridgeSpan(btarget) : null
+    const tempTeeth = tempBridge && !rng ? bridge?.range || btarget : null
     const listSpan = !rng && btarget.length > 1 ? bridge?.range || btarget : null
     const pontic = bridge?.pontic.length ? { pontic: bridge.pontic } : {}
     if (teeth.length) current = teeth
@@ -917,7 +948,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
       if (cue) {
         if (RECALL_TYPES.has(id) && !future) return // ismétlődő kontroll: az Emlékeztetők kezeli (spec 8. pont); a „két hét múlva kontroll” következő teendő
         const sp = spanType(id) ? rng?.teeth || listSpan : null
-        const ts: (number | null)[] = bound(id) ? (sp ? [sp[0]!] : target.length ? target : [null]) : [null]
+        const ts: (number | null)[] = bound(id) ? (sp ? [sp[0]!] : id === tempHere && tempTeeth?.length ? tempTeeth : target.length ? target : [null]) : [null]
         ts.forEach(t => { const p: SuggestPair = { tooth: t, typeId: id, dueDays: dueHere, urgent, ...(future ? { next: true } : {}), ...(sp ? { range: sp, ...(rng ? {} : { listed: true, ...pontic }) } : {}) }; suggested.push(p); group.push(p) })
         ;(teeth.length ? teeth : target).forEach(t => allTeeth.add(t))
       } else {
@@ -925,7 +956,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
         // v2.11 2. pont (e): a tartományra vonatkozó tétel (híd) egy tétel a tartomány első fogán, a tartomány fogaival
         if (spanType(id) && rng) { if (!done.some(d => d.typeId === id && d.tooth === rng.teeth[0])) done.push({ tooth: rng.teeth[0]!, typeId: id, range: rng.teeth }); rng.teeth.forEach(t => doneTeeth.add(t)); return }
         if (spanType(id) && listSpan) { if (!done.some(d => d.typeId === id && d.tooth === listSpan[0])) done.push({ tooth: listSpan[0]!, typeId: id, range: listSpan, listed: true, ...pontic }); listSpan.forEach(t => doneTeeth.add(t)); return }
-        const tgt = id === sutId && !teeth.length && lastSurg.length && !target.some(t => lastSurg.includes(t)) ? lastSurg : target
+        const tgt = id === tempHere && tempTeeth?.length ? tempTeeth : id === sutId && !teeth.length && lastSurg.length && !target.some(t => lastSurg.includes(t)) ? lastSurg : target
         if (id === tempId && !teeth.length) tempOpen = true
         if (isSurgical(st.types.find(t => t.id === id)) && id !== sutId && target.length) lastSurg = [...target]
         const ts: (number | null)[] = bound(id) ? (tgt.length ? tgt : [null]) : [null]
@@ -964,11 +995,12 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   const mentionedDone = new Set<number>()
   clauses.forEach(c => {
     const teeth = mentions.filter(m => m.start >= c.from && m.start <= c.to).map(m => m.n)
-    let isSug = false, hasType = false
+    // v2.23 (B-120): a következő alkalomra / jövőre mondott fog sem mai kezelés
+    let isSug = futAt(c), hasType = isSug
     for (let i = c.from; i <= c.to; i++) { if (isCue(toks[i])) isSug = true; if (!toothIdx.has(i) && typeHit(i).length) hasType = true }
     if (!(isSug && hasType) || !teeth.length) teeth.forEach(t => mentionedDone.add(t))
   })
-  const suggestOnlyTeeth = [...allTeeth].filter(n => !mentionedDone.has(n) && suggested.some(s => s.tooth === n))
+  const suggestOnlyTeeth = [...allTeeth].filter(n => !mentionedDone.has(n) && (suggested.some(s => s.tooth === n) || clauses.some(c => futAt(c) && mentions.some(m => m.n === n && m.start >= c.from && m.start <= c.to))))
 
   // oldal/állcsont ellentmondás: „bal alsó 48-as” – FDI szerint a 48 a jobb alsó
   const conflicts: SideConflict[] = []

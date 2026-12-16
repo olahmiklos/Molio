@@ -25,6 +25,8 @@ export function prefillPlan(planItems: PlannedItem[], planned: Planned | null): 
 }
 
 export interface AssembleIn {
+  /** v2.23 (B-120): a diktálásban csak következő teendőként / javaslatként szereplő fog × művelet */
+  later?: Pair[]
   planItems: PlannedItem[]
   /** a diktálásból felismert elvégzett tételek */
   dictDone: Pair[]
@@ -75,13 +77,15 @@ export function assembleItems(x: AssembleIn): SItem[] {
   const covered = new Set<number | null>([...pairs.map(p => p.tooth), ...plan.map(p => p.tooth), ...x.dictDone.flatMap(p => (p as { range?: number[] }).range || [])])
   const loose = (x.loose || []).filter(p => p.tooth === null && x.types.includes(p.typeId) && !x.rmPairs.includes(pairKey(null, p.typeId)))
   loose.forEach(p => { if (!pairs.some(q => q.tooth === null && q.typeId === p.typeId)) pairs.push({ tooth: null, typeId: p.typeId }) })
+  // v2.23 (B-120): a csak következő teendőként / javaslatként mondott pár nem lesz elvégzett tétel
+  const later = (n: number, tid: string) => (x.later || []).some(p => p.tooth === n && p.typeId === tid)
   x.types.forEach(tid => {
     if (x.isBound(tid)) {
       const has = [...explicit, ...plan].some(p => p.typeId === tid && p.tooth !== null && x.teeth.includes(p.tooth))
       if (!has && loose.some(p => p.typeId === tid)) return
       x.teeth.forEach(n => {
         if (pairs.some(p => p.tooth === n && p.typeId === tid) || plan.some(p => p.tooth === n && p.typeId === tid)) return
-        if ((!has || !covered.has(n)) && !x.rmPairs.includes(pairKey(n, tid))) pairs.push({ tooth: n, typeId: tid })
+        if (!later(n, tid) && (!has || !covered.has(n)) && !x.rmPairs.includes(pairKey(n, tid))) pairs.push({ tooth: n, typeId: tid })
       })
     } else if (!x.rmPairs.includes(pairKey(null, tid)) && !plan.some(p => p.typeId === tid)) pairs.push({ tooth: null, typeId: tid })
   })

@@ -21,6 +21,7 @@
 
 import { plainAiItems } from '../app/utils/v220'
 import { allowedTeeth, cleanHints, saidMaterials, screenAiTeeth } from '../app/utils/v221'
+import { parseAiResult, screenAiOps } from '../app/utils/v223'
 
 interface KVList { keys: { name: string }[]; list_complete: boolean; cursor?: string }
 interface KV {
@@ -185,11 +186,14 @@ const SYSTEM = `Te egy fogorvosi diktálás értelmező vagy. A bemenet egy magy
 Szabályok: fogszám csak FDI (11–48, tejfog 51–85); a kvadráns + pozíció átszámítása: jobb felső n = 1n, bal felső n = 2n, bal alsó n = 3n, jobb alsó n = 4n (pl. „jobb alsó 5” = 45; fent / fenn = felső, lent / lenn = alsó); ha a kérés megadja az elhangzott fogak FDI-számát, kizárólag azokat használd; felszín csak M, O, D, V, L; a művelet (typeId) és az anyag (item) kizárólag a kapott listák azonosítói lehetnek; nem létezőt ne találj ki. Speciális díjlista-változatot (nehéz, sebészi, fogszétvágással, mikroszkópos, prémium, fokozat) CSAK akkor adj, ha a szövegben szó szerint elhangzott; különben az egyszerű alaptételt add (pl. „foghúzás, extrakció” → Foghúzás, nem Nehéz foghúzás). Ugyanarra a fogra ugyanazt a műveletet csak egyszer add vissza; a több fogra mondott híd egyetlen tétel, az első fogán. Anyagot (materials) CSAK akkor adj, ha a neve elhangzott, és csak a kimondott mennyiséggel; a tágító, reszelő, csúcs mérete, kónicitása és gyártója, a fogszín és a csatornák száma nem anyag és nem mennyiség. A „következő ülésben / alkalommal” kezdetű mondat tételeinek status értéke "suggested". Ha valami nem dönthető el, hagyd ki. A „szükséges / javasolt / kell” jelzésű tétel status értéke "suggested", a már elvégzetté "done". Betegazonosító adatot ne adj vissza.
 Válaszod KIZÁRÓLAG egy JSON objektum: {"items":[{"tooth":<FDI-szám>|null,"typeId":"...","surfaces":["M","O"],"status":"done|suggested","urgency":"urgent|recommended|later|null"}],"materials":[{"item":"...","qty":2}]}`
 
+/** v2.23 (B-126): az értelmezés teljes ideje (az újrapróbával együtt) a kliens 10 másodperces várakozása alatt marad; ennél kevesebb maradék időnél nincs újrapróba */
+const INTERPRET_MS = 9_500, RETRY_MIN_MS = 2_000
 async function interpret(req: Request, env: Env): Promise<Response> {
-  let body: { text?: string; types?: { id: string; name: string; code?: string; variantOf?: string }[]; items?: { id: string; name: string; unit: string; kw?: string[] }[]; planned?: { tooth: number | null; typeId: string }[]; chart?: Record<string, string[]>; hints?: unknown; teeth?: unknown }
+  let body: { text?: string; types?: { id: string; name: string; code?: string; variantOf?: string; kw?: string[] }[]; items?: { id: string; name: string; unit: string; kw?: string[] }[]; planned?: { tooth: number | null; typeId: string }[]; chart?: Record<string, string[]>; hints?: unknown; teeth?: unknown; ops?: unknown }
   try { body = await req.json() } catch { return json({ ok: false, error: 'hibás kérés' }, 400) }
   const text = String(body.text || '').slice(0, 1500)
   if (!text.trim()) return json({ ok: false, error: 'nincs szöveg' }, 400)
+  const t0 = Date.now()
   const used = await quotaGet(env)
   if (used !== null && used >= DAILY_NEURONS) return json({ ok: false, error: 'a mai AI-keret elfogyott', exhausted: true, leftPct: 0 }, 429)
   const model = env.AI_MODEL || DEFAULT_LLM
@@ -197,23 +201,36 @@ async function interpret(req: Request, env: Env): Promise<Response> {
   const hints = cleanHints(body.hints)
   const teeth = Array.isArray(body.teeth) ? body.teeth.map(Number) : allowedTeeth(text, (body.planned || []).map(p => p.tooth))
   const user = `Kezelési típusok (typeId – név): ${(body.types || []).map(t => `${t.id} – ${t.name}`).join('; ')}\nAnyagok (item – név, egység): ${(body.items || []).map(i => `${i.id} – ${i.name} (${i.unit})`).join('; ')}\nElőjegyzett tételek: ${JSON.stringify(body.planned || [])}\nA páciens fogtérképének releváns állapota: ${JSON.stringify(body.chart || {})}${hints.length ? `\nAz elhangzott fogak FDI-száma: ${hints.map(h => `„${h.said}” = ${h.n}`).join('; ')}` : ''}\n\nDiktált szöveg:\n"""${text}"""`
-  const t0 = Date.now()
-  try {
-    const out = await withTimeout(env.AI.run(model, { messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }], max_tokens: 700, temperature: 0, response_format: { type: 'json_object' } }), 10_000)
-    await quotaAdd(env, COST.llm)
-    const raw = typeof out?.response === 'string' ? out.response : JSON.stringify(out?.response ?? out)
-    const m = raw.match(/\{[\s\S]*\}/)
-    const parsed = m ? JSON.parse(m[0]) : null
-    if (!parsed) return json({ ok: false, error: 'a modell válasza nem értelmezhető' }, 502)
-    // v2.20 (B-101): a speciális díjlista-változat csak akkor marad, ha kimondták (a kliens ugyanezt a szűrőt futtatja)
-    if (Array.isArray(parsed.items)) {
-      const scr = screenAiTeeth(plainAiItems(parsed.items.filter((i: any) => i && typeof i.typeId === 'string') as { tooth: number | null; typeId: string }[], text, body.types || []), teeth)
-      parsed.items = scr.items; parsed.dropped = scr.dropped
+  let calls = 0
+  /** egy modellhívás a hátralévő időn belül; a keretben minden megválaszolt hívás szerepel */
+  const call = async (o: Record<string, unknown>, extra: { role: string; content: string }[] = []) => {
+    calls++
+    try {
+      const out = await withTimeout(env.AI.run(model, { messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }, ...extra], ...o }), Math.max(1, INTERPRET_MS - (Date.now() - t0)))
+      await quotaAdd(env, COST.llm)
+      return parseAiResult(out)
+    } catch (e) {
+      // a JSON mód saját hibája („JSON Mode couldn't be met”) is hibás szerkezet
+      if (!/json mode/i.test(String((e as Error)?.message || e))) throw e
+      await quotaAdd(env, COST.llm); return null
     }
+  }
+  try {
+    let parsed = await call({ max_tokens: 700, temperature: 0, response_format: { type: 'json_object' } })
+    // v2.23 (B-126): hibás szerkezetnél egy újrapróba más beállítással (kötött JSON mód nélkül, kis véletlennel), ha az idő és a keret engedi
+    if (!parsed && INTERPRET_MS - (Date.now() - t0) >= RETRY_MIN_MS && (used === null || used + 2 * COST.llm <= DAILY_NEURONS)) {
+      parsed = await call({ max_tokens: 1000, temperature: 0.2 }, [{ role: 'user', content: 'Csak a JSON objektumot add vissza, magyarázat nélkül. Az "items" tömb, minden eleme objektum; ha nincs tétel: {"items":[],"materials":[]}.' }])
+    }
+    if (!parsed) return json({ ok: false, error: 'a modell válasza nem értelmezhető', badShape: true, calls, leftPct: leftPct(await quotaGet(env)) }, 502)
+    // v2.20 (B-101): a speciális díjlista-változat csak akkor marad, ha kimondták (a kliens ugyanezt a szűrőt futtatja)
+    // v2.23 (B-125): csak olyan művelet, amelynek a szövegben nyoma van
+    const ops = screenAiOps(plainAiItems(parsed.items.filter(i => typeof i.typeId === 'string') as { tooth: number | null; typeId: string }[], text, body.types || []), [text], body.types || [], Array.isArray(body.ops) ? body.ops.map(String).slice(0, 60) : [], (body.planned || []).map(p => p.typeId))
+    const scr = screenAiTeeth(ops.items, teeth)
+    parsed.items = scr.items; parsed.dropped = [...new Set([...ops.dropped, ...scr.dropped])]
     // v2.21 (B-109): csak kimondott anyag, kimondott mennyiséggel
-    if (Array.isArray(parsed.materials)) parsed.materials = saidMaterials(parsed.materials.filter((m: any) => m && typeof m.item === 'string').map((m: any) => ({ ...m, qty: Number(m.qty) })), text, body.items || [])
-    return json({ ok: true, model, result: parsed, leftPct: leftPct(await quotaGet(env)), ms: Date.now() - t0 })
-  } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }, 502) }
+    parsed.materials = saidMaterials(parsed.materials.filter((m: any) => m && typeof m.item === 'string').map((m: any) => ({ ...m, qty: Number(m.qty) })), text, body.items || [])
+    return json({ ok: true, model, result: parsed, leftPct: leftPct(await quotaGet(env)), ms: Date.now() - t0, calls })
+  } catch (e) { return json({ ok: false, error: String((e as Error).message || e), calls }, 502) }
 }
 
 /* ---------- v2.6 8. pont: az eltérés-mondatok megfogalmazása az összefoglalóba (csak a rögzített adatokból, óvatosan, diagnózis nélkül) ----------

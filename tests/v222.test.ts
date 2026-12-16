@@ -131,10 +131,11 @@ describe('B-117: AI-eltérés csak valódi eltérésnél', () => {
   })
   it('a szabály által kihagyott tétel és a valódi eltérés kártyája megmarad', async () => {
     const l = await load()
-    l.dictate('14-es foghúzás.'); expect(await ai(l, [14, 'huzas'], [14, 'varras'])).toEqual(['ai:+14:varras'])
-    expect(await ai(l, [14, 'huzas'], [14, 'lenyomat'])).toEqual(['ai:+14:lenyomat'])
-    l.dictate('13-as végleges gyökértömés.'); expect(await ai(l, [13, 'gy03'], [13, 'tomes'])).toEqual(['ai:+13:tomes'])
-    l.dictate('24-es, 26-os cirkon híd.'); expect(await ai(l, [24, 'hid_2'], [24, 'ko07'])).toEqual(['ai:+24:ko07'])
+    l.dictate('14-es foghúzás, összeöltöttem.'); expect(await ai(l, [14, 'huzas'], [14, 'varras'])).toEqual(['ai:+14:varras'])
+    // v2.23 (B-125): a ki nem mondott művelet kiesik
+    expect(await ai(l, [14, 'huzas'], [14, 'lenyomat'])).toEqual([])
+    l.dictate('13-as végleges gyökértömés.'); expect(await ai(l, [13, 'gy03'], [13, 'tomes'])).toEqual([])
+    l.dictate('24-es, 26-os cirkon híd.'); expect(await ai(l, [24, 'hid_2'], [24, 'ko07'])).toEqual([])
     l.dictate('15-ös gyökérkezelés.'); expect(await ai(l, [15, 'gy01'])).toEqual(['ai:~15:gy01:gyoker'])
     // nem kimondott, csak a felszínből következtetett tömésnél az AI hiánya is kérdés
     l.dictate('36-os MO. 15-ös foghúzás.'); expect(l.list().some(x => x.startsWith('36:tomes'))).toBe(true); expect(await ai(l, [15, 'huzas'])).toEqual(['ai:-36:tomes'])
@@ -224,4 +225,4 @@ describe('4. pont: a kimondott ideiglenes korona és sebvarrás külön díjtét
   })
 })
 
-it('Demó v2.22 – a v2.22 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.22.0'); expect(VERSION_LINE).toBe('Demó v2.22 – a v2.22 módosítási gyűjtő alapján készült') })
+it('Demó v2.23 – a v2.23 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.23.0'); expect(VERSION_LINE).toBe('Demó v2.23 – a v2.23 módosítási gyűjtő alapján készült') })

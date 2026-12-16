@@ -6,6 +6,7 @@
 //   töltőanyag, utasítás), egy soros „Hiányzik:” jelzés (nem blokkol);
 // – 11. pont: több szabad közlés – érzéstelenítés részletei, diagnózis, szövődmény / rendkívüli esemény, a páciens tájékoztatása / beleegyezése.
 // A felismerő (Whisper) beállításai és szakszó-szövege nem változnak: minden a felismerő UTÁNI láncon történik.
+import { takesShade } from './v223'
 import { zipSync, strToU8, type Zippable } from 'fflate'
 import { norm } from './dates'
 import { wordNumber } from './v210'
@@ -330,7 +331,8 @@ export function doneShades(done: Pick<ReqItem, 'tooth' | 'typeId'>[], facts: Det
   const out: (string | undefined)[] = done.map(() => undefined), used = new Set<number>()
   for (const strict of [true, false]) {
     done.forEach((d, i) => {
-      if (!d.tooth || used.has(d.tooth) || (strict && !wants(d.typeId))) return
+      // v2.23 (B-119): a foghúzásnak, gyökérkezelésnek … nincs fogszíne
+      if (!d.tooth || used.has(d.tooth) || !(wants(d.typeId) || (!strict && takesShade(d.typeId, types)))) return
       const sh = facts.byTooth[d.tooth]?.fogszin
       if (!sh || shown.has(sh)) return
       out[i] = sh; used.add(d.tooth)
