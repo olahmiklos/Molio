@@ -9,6 +9,7 @@ import { defineStore } from 'pinia'
 import { DICTATION_LIMIT_S, DEV_TOOLS } from '~/utils/meta'
 import { useUiStore } from '~/stores/ui'
 import { levelState, levelsDb, prepareAudio, summaryLevel, startCapture, toWav, type AudioStats, type Capture, type LevelState, type ResampleMode } from '~/utils/dict/audio'
+import { trackRecognitionUA } from '~/utils/dict/fileAudio'
 import { abbreviateUnits } from '~/utils/dict/quality'
 import { decideText, type MergeMethod } from '~/utils/v26'
 import { clientFailReason, failOutcome, fetchFailKind, PROCESS_FALLBACK_NOTE, SERVER_FALLBACK_NOTE, SERVER_NO_TEXT_MSG, workerFailReason } from '~/utils/v29b'
@@ -82,7 +83,10 @@ export interface DictDiag {
   fallbackReason: string
   ratio: number | null
   error: string
+  /** v2.24 1. pont: betöltött felvétel darabja – a böngésző felismerőjének ehhez tartozó szövege; a hang nem őrződik meg */
+  snap?: HeardText
 }
+export interface HeardText { live: string; final: string }
 
 const isIOS = () => typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)
 const WORKER_TIMEOUT = 15000
@@ -121,6 +125,10 @@ export const useVoiceStore = defineStore('voice', () => {
   const lastWavUrl = ref('')
   let limitTimer: ReturnType<typeof setInterval> | null = null
   let rec: any = null
+  /** v2.24 1. pont: betöltött felvétel – a hangsáv a böngésző felismerőjének, és a leállító függvény */
+  let fileTrack: MediaStreamTrack | null = null
+  let fileStop: (() => void) | null = null
+  const fileOn = ref(false)
   let wanted = false
   let finalText = ''
   let base = ''
@@ -215,20 +223,75 @@ export const useVoiceStore = defineStore('voice', () => {
         if (micOnly && !gotAny && performance.now() - started < 1500) { previewNote.value = 'Élő előnézet ezen az eszközön nem érhető el'; previewOn.value = false; rec = null; return }
         if (writeTarget && target) { base = target.get(); if (base && !/\s$/.test(base)) base += ' '; finalText = '' }
         started = performance.now()
-        try { r.start() } catch { if (!micOnly) wanted = false }
+        try { begin(r) } catch { if (!micOnly) wanted = false }
       }
       if (!micOnly) recording.value = wanted
     }
-    try { r.start() } catch { if (!micOnly) wanted = false }
+    try { begin(r) } catch { if (!micOnly || fileTrack) wanted = false }
   }
+  const begin = (r: any) => (fileTrack ? r.start(fileTrack) : r.start())
+
+  /* ---------- v2.24 1. pont: betöltött felvétel ugyanebben a láncban (a fájl hangja a „mikrofon”) ---------- */
+  /** a böngésző felismerője kaphat-e hangsávot; a régebbi böngésző a mikrofont hallgatná, ezért a verzió után a képesség is ellenőrzött */
+  function trackOk(): boolean {
+    const S = SR(); if (!S || typeof navigator === 'undefined') return false
+    const nd = (navigator as any).userAgentData
+    if (!trackRecognitionUA(navigator.userAgent, nd?.brands, !!nd?.mobile)) return false
+    const t = new S()
+    // a hangsávot ismerő böngésző a hibás paramétert típushibával utasítja el; a többi elindulna (a mikrofonnal) – azonnal leállítjuk
+    try { t.start({}) } catch (e) { return (e as Error)?.name === 'TypeError' }
+    try { t.abort() } catch { /* nem indult el */ }
+    return false
+  }
+  /** a felismerő indítása a fájl hangsávján; `keep`: szünet után, a darab eddigi szövegének megtartásával */
+  async function listenTrack(track: MediaStreamTrack, keep = false): Promise<boolean> {
+    const S = SR(); if (!S) return false
+    fileTrack = track; wanted = true; micOnly = true
+    if (!keep) { finalText = ''; live.value = '' }
+    startBrowserRec(S, false)
+    const r = rec; if (!r || !wanted) return false
+    await Promise.race([new Promise<void>(ok => r.addEventListener?.('start', () => ok(), { once: true })), sleep(800)])
+    return rec === r
+  }
+  /** a felismerő leállítása; az utolsó szavak a leállítás után érkeznek */
+  async function endTrack(): Promise<HeardText> {
+    const r = rec; wanted = false; rec = null
+    if (r) {
+      const end = new Promise<void>(ok => r.addEventListener?.('end', () => ok(), { once: true }))
+      try { r.stop() } catch { /* már leállt */ }
+      await Promise.race([end, sleep(1500)])
+    }
+    fileTrack = null
+    return { live: live.value, final: finalText }
+  }
+  /** egy darab a felismerési láncon: hangelőkészítés → Whisper → választás a két felismerő szövege között; a hang nem őrződik meg */
+  async function recognizePart(raw: { samples: Float32Array; rate: number }, snap: HeardText, c: StartCtx): Promise<{ res: DictResult; loud: boolean }> {
+    const dict = useDictStore(); dict.init()
+    const p = dict.eff, d = newDiag()
+    opts = { noise: p.noise, resample: p.resample, promptStyle: p.promptStyle, vad: p.vad, ...(c.opts || {}), recognizer: 'whisper' }
+    dropAudio(); fallbackNote.value = ''; rmsAll = []; peakAll = []; rmsSum = 0; rmsN = 0; worstLvl = 'ok'; lastRecId = ''; lastRecAt = new Date().toISOString()
+    d.snap = snap; d.opts = { ...opts }
+    let res: DictResult
+    if (!online()) res = { text: '', recognizer: 'none', live: snap.live, seconds: 0, noSpeech: false, fallback: false, differs: false, netFail: true, failReason: OFFLINE_MSG }
+    else res = await processRaw(raw, c, d)
+    fallbackNote.value = ''; canRetry.value = false
+    diag.value = d
+    return { res, loud: (d.audio?.speechRatio ?? 0) >= 0.1 || (d.audio?.rms ?? 0) > 0.01 }
+  }
+  function dropAudio() { lastWav = null; lastRaw = null; canRetry.value = false; if (lastWavUrl.value) { try { URL.revokeObjectURL(lastWavUrl.value) } catch { /* nincs URL API */ } lastWavUrl.value = '' } }
+  /** amíg a betöltött felvétel fut, a mikrofon nem indítható; a `stop()` a felvételt állítja le */
+  function holdFile(f: (() => void) | null) { fileStop = f; fileOn.value = !!f }
 
   /** a böngésző felismerőjének eddigi szövege (végső, ha nincs: élő) */
-  const browserNow = () => (finalText.trim() || live.value || '').trim()
+  /** v2.24 1. pont: betöltött felvételnél a darabhoz tartozó szöveg (a következő darab közben már új szöveg érkezik) */
+  const heard = (d?: DictDiag | null) => d?.snap || { live: live.value, final: finalText }
+  const browserOf = (d?: DictDiag | null) => { const b = heard(d); return (b.final.trim() || b.live || '').trim() }
   function newDiag(): DictDiag {
     return { at: new Date().toISOString(), opts: { ...opts }, prompt: '', whisper: '', browserLive: live.value, browserFinal: finalText.trim(), used: 'none', model: '', attempts: 0, fallbackReason: '', ratio: null, error: '' }
   }
   /** leállítás: a felvétel a Workerre kerül, az eredmény a szövegmezőbe; hiba esetén a böngésző felismerője a tartalék */
   function stop(msg?: string) {
+    if (fileStop) { const f = fileStop; fileStop = null; f(); return }
     const was = recording.value
     if (limitTimer) { clearInterval(limitTimer); limitTimer = null }
     remaining.value = 0
@@ -285,26 +348,28 @@ export const useVoiceStore = defineStore('voice', () => {
     lastSeconds = stats.seconds
     recLevel.value = summaryLevel(rmsAll, peakAll, stats)
     d.audio = { ...stats, inRate: raw.rate, avgRms: rmsN ? rmsSum / rmsN : stats.rms, level: recLevel.value, liveWorst: worstLvl }
-    if (stats.speechRatio < 0.03 || stats.peak < 0.01) {
+    // v2.24 1. pont: zajos vagy szünet nélküli rendelői felvételnél a beszéd-arány nem megbízható – csak a néma darab marad ki
+    if ((stats.speechRatio < 0.03 && !d.snap) || stats.peak < 0.01) {
       d.fallbackReason = 'nem érkezett értelmezhető beszéd (csend vagy túl halk)'
-      return { text: '', recognizer: 'none', live: live.value, seconds: stats.seconds, noSpeech: true, fallback: false, differs: false }
+      return { text: '', recognizer: 'none', live: heard(d).live, seconds: stats.seconds, noSpeech: true, fallback: false, differs: false }
     }
-    lastWav = toWav(pcm)
+    const wav = toWav(pcm)
+    if (!d.snap) lastWav = wav
     lastPrepMs = Date.now() - tPrep
-    if (DEV_TOOLS) { try { if (lastWavUrl.value) URL.revokeObjectURL(lastWavUrl.value); lastWavUrl.value = URL.createObjectURL(new Blob([lastWav as unknown as BlobPart], { type: 'audio/wav' })) } catch { /* nincs URL API */ } }
-    d.wav = { rate: 16000, channels: 1, bytes: lastWav.length, seconds: stats.seconds }
+    if (DEV_TOOLS && !d.snap) { try { if (lastWavUrl.value) URL.revokeObjectURL(lastWavUrl.value); lastWavUrl.value = URL.createObjectURL(new Blob([wav as unknown as BlobPart], { type: 'audio/wav' })) } catch { /* nincs URL API */ } }
+    d.wav = { rate: 16000, channels: 1, bytes: wav.length, seconds: stats.seconds }
     const prompt = done?.prompt(opts.promptStyle) ?? ''
     d.prompt = prompt
-    return transcribe(lastWav, prompt, stats.seconds, d)
+    return transcribe(wav, prompt, stats.seconds, d)
   }
   function fallbackResult(seconds: number, d: DictDiag | null, reason: string, note = 'Alap felismerés – a pontos felismerés most nem elérhető.'): DictResult {
-    const txt = (finalText.trim() || live.value).trim()
+    const bt = heard(d), txt = (bt.final.trim() || bt.live).trim()
     fallbackNote.value = note
     whisperOk.value = false; canRetry.value = !!lastWav
     used.value = 'browser'
-    if (d) { d.used = txt ? 'browser' : 'none'; d.fallbackReason = reason; d.browserFinal = finalText.trim(); d.browserLive = live.value }
-    if (!txt) return { text: '', recognizer: 'none', live: live.value, seconds, noSpeech: true, fallback: true, differs: false, browserFinal: finalText.trim() }
-    return { text: txt, recognizer: 'browser', live: live.value, seconds, noSpeech: false, fallback: true, differs: false, browserFinal: finalText.trim() }
+    if (d) { d.used = txt ? 'browser' : 'none'; d.fallbackReason = reason; d.browserFinal = bt.final.trim(); d.browserLive = bt.live }
+    if (!txt) return { text: '', recognizer: 'none', live: bt.live, seconds, noSpeech: true, fallback: true, differs: false, browserFinal: bt.final.trim() }
+    return { text: txt, recognizer: 'browser', live: bt.live, seconds, noSpeech: false, fallback: true, differs: false, browserFinal: bt.final.trim() }
   }
   /** B-022: a felismert szövegben a mértékegység a szokásos rövidítéssel jelenik meg („3,6 milliliter” → „3,6 ml”) */
   async function transcribe(wav: Uint8Array, prompt: string, seconds: number, d: DictDiag): Promise<DictResult> {
@@ -313,6 +378,7 @@ export const useVoiceStore = defineStore('voice', () => {
   }
   async function transcribeRaw(wav: Uint8Array, prompt: string, seconds: number, d: DictDiag): Promise<DictResult> {
     const dict = useDictStore()
+    const browserNow = () => browserOf(d)
     const t0 = Date.now()
     type WResp = { ok?: boolean; text?: string; limited?: boolean; exhausted?: boolean; tooShort?: boolean; model?: string; error?: string; diag?: DictDiag['worker']; call?: string; neurons?: number; neuronsExact?: boolean }
     let r: Response | null = null, j: WResp | null = null, tc = 0, rawBody = ''
@@ -343,7 +409,7 @@ export const useVoiceStore = defineStore('voice', () => {
         aiLog(false, { aborted: kind !== 'network', offline: !online() })
         if (failOutcome(browserNow()) === 'browser') return { ...fallbackResult(seconds, d, why, SERVER_FALLBACK_NOTE), serverFail: true, failReason: why }
         d.fallbackReason = `${why} – ${NET_FAIL_MSG}`
-        return { text: '', recognizer: 'none', live: live.value, seconds, noSpeech: false, fallback: false, differs: false, netFail: true, failReason: why }
+        return { text: '', recognizer: 'none', live: heard(d).live, seconds, noSpeech: false, fallback: false, differs: false, netFail: true, failReason: why }
       } finally { clearTimeout(to) }
     }
     if (!r) { const why = 'ismeretlen hiba (nem indult hívás)'; d.error = why; return { ...fallbackResult(seconds, d, why, SERVER_FALLBACK_NOTE), serverFail: true, failReason: why } }
@@ -361,7 +427,7 @@ export const useVoiceStore = defineStore('voice', () => {
       whisperOk.value = true; canRetry.value = false
       const firstInfo: RunInfo = { text: (j.text || '').trim(), ms: Date.now() - tc, workerMs: j.diag?.ms ?? null, call: j.call || '', cached: r.headers.get('cf-cache-status') === 'HIT' }
       const first = (j.text || '').trim()
-      const lv = live.value
+      const lv = heard(d).live
       const method: MergeMethod = opts.method === 'B' ? 'B' : 'A'
       d.method = method
       const runs = [first]
@@ -371,12 +437,12 @@ export const useVoiceStore = defineStore('voice', () => {
       const browserText = browserNow()
       d.whisper = first
       const dec = decideText({ runs, browser: browserText, method, seconds, fallback: opts.fallback !== false, facts: factsFn() })
-      d.whisper = dec.whisper; d.model = j.model || ''; d.browserLive = lv; d.browserFinal = finalText.trim()
+      d.whisper = dec.whisper; d.model = j.model || ''; d.browserLive = lv; d.browserFinal = heard(d).final.trim()
       d.ratio = dec.verdict.ratio; d.pick = dec.pick; d.methodOut = dec.methodOut; d.wouldFallback = dec.wouldFallback; d.overridden = dec.overridden
       // B-026: ugyanaz a hívás-azonosító kétszer = gyorsítótárból jött
       infos.forEach((x, i) => { if (x.call && infos.findIndex(y => y.call === x.call) < i) x.cached = true })
       const meta: LabMeta | undefined = DEV_TOOLS ? { recId: lastRecId, recAt: lastRecAt, prepMs: lastPrepMs, totalMs: Date.now() - tc + lastPrepMs, runs: infos, neurons, neuronsExact: j.neuronsExact === true, model: j.model || '', prompt, levels: lastLevels } : undefined
-      const extra = { meta, fromBrowser: dec.fromBrowser, whisper: dec.whisper, browserFinal: finalText.trim(), methodOut: dec.methodOut, runs, wouldFallback: dec.wouldFallback, overridden: dec.overridden, pick: dec.pick }
+      const extra = { meta, fromBrowser: dec.fromBrowser, whisper: dec.whisper, browserFinal: heard(d).final.trim(), methodOut: dec.methodOut, runs, wouldFallback: dec.wouldFallback, overridden: dec.overridden, pick: dec.pick }
       if (dec.recognizer === 'none') { d.used = 'none'; d.fallbackReason = dec.verdict.reason; return { text: '', recognizer: 'none', live: lv, seconds, noSpeech: true, fallback: false, differs: false, ...extra } }
       const fellBack = opts.fallback !== false && dec.wouldFallback
       used.value = dec.recognizer; d.used = dec.recognizer
@@ -389,7 +455,7 @@ export const useVoiceStore = defineStore('voice', () => {
       const why = clientFailReason('process', e)
       d.error = why + ((e as Error)?.stack ? ` | ${String((e as Error).stack).split('\n').slice(0, 3).join(' ← ')}` : '')
       const w = (j.text || '').trim()
-      if (!browserNow() && w) { d.used = 'whisper'; d.fallbackReason = why; d.whisper = w; fallbackNote.value = ''; return { text: w, recognizer: 'whisper', live: live.value, seconds, noSpeech: false, fallback: false, differs: false, whisper: w, failReason: why } }
+      if (!browserNow() && w) { d.used = 'whisper'; d.fallbackReason = why; d.whisper = w; fallbackNote.value = ''; return { text: w, recognizer: 'whisper', live: heard(d).live, seconds, noSpeech: false, fallback: false, differs: false, whisper: w, failReason: why } }
       return { ...fallbackResult(seconds, d, why, PROCESS_FALLBACK_NOTE), whisper: w, failReason: why }
     }
   }
@@ -425,5 +491,5 @@ export const useVoiceStore = defineStore('voice', () => {
     try { const r = await fetch('/api/diktalas/keret', { headers: { 'x-molio-device': useDictStore().s.deviceId } }); const j = await r.json() as { ok: boolean; leftPct: number | null; model: string }; whisperOk.value = !!j?.ok; const d = useDictStore(); if (j?.ok) { d.aiInfo.leftPct = j.leftPct; d.aiInfo.model = j.model }; return j } catch { whisperOk.value = false; return null }
   }
 
-  return { recording, processing, message, supported, remaining, elapsed, level, lvl, recLevel, live, previewOn, previewNote, used, fallbackNote, canRetry, swapFlash, whisperOk, diag, lastWavUrl, detect, start, stop, retry, rerun, hasRecording, lastRecording, probe }
+  return { recording, processing, message, supported, remaining, elapsed, level, lvl, recLevel, live, previewOn, previewNote, used, fallbackNote, canRetry, swapFlash, whisperOk, diag, lastWavUrl, detect, start, stop, retry, rerun, hasRecording, lastRecording, probe, fileOn, trackOk, listenTrack, endTrack, recognizePart, holdFile }
 })

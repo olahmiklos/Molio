@@ -100,6 +100,8 @@ export const scrub = (s: string) => (s || '').replace(/\d[\d\s-]{6,}\d/g, '#').s
 export const useDictStore = defineStore('dict', () => {
   const s = reactive<DictState>(defaults())
   const ready = ref(false)
+  /** v2.24 1. pont 9.: betöltött hangfelvétel kezelése közben nem jön létre tanult szabály, javítási napló és ismeretlen szó */
+  const noLearn = ref(false)
   /** az AI-értelmezés keretének becslése (a Workerből; a hívás után frissül) */
   const aiInfo = reactive<{ leftPct: number | null; model: string; exhausted: boolean; note: string }>({ leftPct: null, model: '', exhausted: false, note: '' })
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -130,7 +132,7 @@ export const useDictStore = defineStore('dict', () => {
   /** tanult szabály a kézi javításból: kiejtési (a beszélőre) vagy szakmai (a rendelő minden felhasználójára); azonnal érvényes */
   function learn(from: string, to: string, o: { scope: 'szemely' | 'rendelo'; cat: string; source?: PersonalRule['source']; /** v2.11b: azonnal automatikus (pl. a rövidítés–tétel választás megjegyzése) */ stage?: 'auto' }) {
     const f = from.trim(), t = to.trim()
-    if (!f || !t || f.toLowerCase() === t.toLowerCase() || looksPersonal(f) || looksPersonal(t)) return null
+    if (noLearn.value || !f || !t || f.toLowerCase() === t.toLowerCase() || looksPersonal(f) || looksPersonal(t)) return null
     const ex = s.personal.find(p => p.from.toLowerCase() === f.toLowerCase())
     // ellentmondó javításnál a legutóbbi érvényes, és a program jelzi az ütközést
     // v2.11b 6. pont 2.: ismétlésszámláló – 1. javítás = javaslat, 2. egyező javítás = automatikus szabály
@@ -155,7 +157,7 @@ export const useDictStore = defineStore('dict', () => {
   /** v2.5 4. pont 1–3.: értelmezési szabály a kézi javításból – külön jóváhagyás nélkül, a következő diktálástól érvényes.
    * Ugyanarra a kifejezésre és célra ellentmondó javításnál a legutóbbi érvényes, és a hívó jelzi az ütközést. */
   function learnInterp(x: Omit<InterpRule, 'id' | 'active' | 'created' | 'source' | 'scope' | 'branch' | 'uses' | 'corrected'>): { rule: InterpRule; conflict: string | null } | null {
-    if (!safePhrase(x.phrase)) return null
+    if (noLearn.value || !safePhrase(x.phrase)) return null
     const ex = s.interp.find(r => sameTarget(r, x))
     if (ex) {
       const conflict = differs(ex, x) ? ex.to : null
@@ -212,6 +214,7 @@ export const useDictStore = defineStore('dict', () => {
 
   /* ---------- ismeretlen kifejezések (4. pont) ---------- */
   function noteUnknown(terms: string[], example: string) {
+    if (noLearn.value) return
     const now = new Date().toISOString()
     terms.forEach(t => {
       const u = s.unknown.find(x => x.term === t)
@@ -229,6 +232,7 @@ export const useDictStore = defineStore('dict', () => {
     return { device: `${dev} – ${br}`, version: RELEASE_SHORT, spec: SPEC.version, branch: b.branch || 'fejlesztői' }
   }
   function addLog(e: Omit<LogEntry, 'id' | 'at' | 'device' | 'version' | 'spec' | 'branch' | 'recognizer' | 'noise'> & Partial<Pick<LogEntry, 'recognizer' | 'noise'>>) {
+    if (noLearn.value) return null
     const full: LogEntry = { id: 'l' + Math.random().toString(36).slice(2, 10), at: new Date().toISOString(), recognizer: s.prefs.recognizer, noise: s.prefs.noise, ...meta(), ...e, raw: scrub(e.raw), interpreted: scrub(e.interpreted), final: scrub(e.final), live: e.live ? scrub(e.live) : undefined, note: e.note ? scrub(e.note) : undefined }
     s.log.push(full); if (s.log.length > 800) s.log.splice(0, s.log.length - 800)
     s.queue.push(full); if (s.queue.length > 300) s.queue.splice(0, s.queue.length - 300)
@@ -286,5 +290,5 @@ export const useDictStore = defineStore('dict', () => {
     s.remindN++
     return s.remindN === 1 || s.remindN % 5 === 0
   }
-  return { s, ready, aiInfo, init, eff, learn, confirmRule, suspend, resume, learnInterp, removeInterp, syncLearn, pullLearn, trained, lastTrain, activePersonal, filterList, addPersonal, removePersonal, noteUnknown, dropUnknown, addLog, flush, suggestions, acceptSuggestion, dismissSuggestion, rates, addTraining, shouldOffer }
+  return { s, ready, noLearn, aiInfo, init, eff, learn, confirmRule, suspend, resume, learnInterp, removeInterp, syncLearn, pullLearn, trained, lastTrain, activePersonal, filterList, addPersonal, removePersonal, noteUnknown, dropUnknown, addLog, flush, suggestions, acceptSuggestion, dismissSuggestion, rates, addTraining, shouldOffer }
 })

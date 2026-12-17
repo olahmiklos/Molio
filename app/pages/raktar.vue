@@ -4,10 +4,10 @@
 import { useDataStore } from '~/stores/data'
 import { useInventoryStore } from '~/stores/inventory'
 import { useUiStore } from '~/stores/ui'
-import { addDays, fmtDate, fmtFt, fmtPrice, today } from '~/utils/dates'
+import { addDays, esc, fmtDate, fmtFt, fmtPrice, today } from '~/utils/dates'
 import { HORIZON, reserveLabel } from '~/utils/logic'
 import { emptyFilters, filterChips, filterRows, stockRows } from '~/utils/stockFilter'
-import { ORDER_ST } from '~/utils/stock'
+import { expiryText, ORDER_ST } from '~/utils/stock'
 import type { SavedFilter, StockFilters } from '~/utils/types'
 import { uid } from '~/utils/dates'
 import { needsAction } from '~/utils/v212b'
@@ -44,7 +44,13 @@ const shown = computed(() => {
 })
 /* v2.12b 3. pont G2–G3: alapnézetben csak a teendőt igénylő anyagok; a teljes lista a „Minden anyag” kapcsoló mögött; a rendben lévő sor tömör */
 const allItems = ref(false)
-const expSoon = computed(() => new Set(inv.expiring.filter(r => r.days <= 30).map(r => r.item.id)))
+const expSoon = computed(() => new Set(inv.expiryAlerts.map(r => r.item.id)))
+/** v2.24 4. pont: anyagonként a legsürgősebb lejárati jelzés */
+const expOf = (id: string) => inv.expiryAlerts.filter(r => r.item.id === id)
+async function scrap(r: (typeof inv.expiring)[number]) {
+  if (!(await ui.confirm(`Selejtezed: <b>${esc(r.item.name)}</b>, LOT ${esc(r.lot.lot)} – ${r.lot.qty} ${esc(r.item.unit)}?`, 'Selejtezés', true))) return
+  if (inv.scrap(r.lot.id)) ui.toast('Selejtezve – a mozgásnaplóban rögzítve')
+}
 const need = (r: { it: { id: string }; f: { level: 'red' | 'yellow' | 'green'; low: boolean; neg: boolean }; oi: { state: string } }) => needsAction({ level: r.f.level, low: r.f.low, neg: r.f.neg, ordState: r.oi.state, expiring: expSoon.value.has(r.it.id) })
 const visible = computed(() => (allItems.value || filters.value.q.trim() || chips.value.length ? shown.value : shown.value.filter(need)))
 const chips = computed(() => filterChips(filters.value))
@@ -99,7 +105,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
       <div class="kpi click" @click="tab = 'stock'"><div class="kv-v" style="color:var(--green)">{{ db.items.length }}</div><div class="kv-l">anyagtípus a raktárban</div></div>
       <div class="kpi click" @click="tab = 'order'"><div class="kv-v" style="color:var(--blue)">{{ inv.suggestions.length }}</div><div class="kv-l">tétel rendelése javasolt</div></div>
       <div class="kpi click" @click="tab = 'orders'"><div class="kv-v" style="color:var(--teal)">{{ inv.openOrders.length }}</div><div class="kv-l">leadott, beérkezésre váró rendelés</div></div>
-      <div class="kpi click" @click="tab = 'lots'"><div class="kv-v" style="color:var(--red)">{{ inv.expiring.filter(r => r.days <= 60).length }}</div><div class="kv-l">gyártási tétel jár le 60 napon belül</div></div>
+      <div class="kpi click" @click="tab = 'lots'"><div class="kv-v" style="color:var(--red)">{{ inv.expiryAlerts.length }}</div><div class="kv-l">lejárt vagy lejáró gyártási tétel</div></div>
     </div>
     <div class="seg scroll-x" style="margin-bottom:14px;max-width:100%">
       <button :class="{ on: tab === 'stock' }" @click="tab = 'stock'">Készlet</button>
@@ -167,7 +173,8 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
               <td class="hide-m">{{ weekly ? `${weekly.toLocaleString('hu-HU', { maximumFractionDigits: 1 })} ${it.unit} / hét` : '–' }}<div v-if="f.planned" class="small muted">{{ f.planned }} {{ it.unit }} / 60 nap</div></td>
               <td class="nowrap">{{ f.runOut ? fmtDate(f.runOut) : '–' }}</td>
               <td class="hide-m">{{ it.lead }} nap</td>
-              <td class="nowrap"><span class="dot" :class="f.level" /><template v-if="f.orderBy && need(row)"><b>{{ fmtDate(f.orderBy) }}</b> <span v-if="f.orderBy < t0" class="badge b-red">határidő elmúlt</span></template><span v-else-if="expSoon.has(it.id)" class="badge b-red" title="30 napon belül lejáró gyártási tétel">lejár</span>
+              <td class="nowrap"><span class="dot" :class="f.level" /><template v-if="f.orderBy && need(row)"><b>{{ fmtDate(f.orderBy) }}</b> <span v-if="f.orderBy < t0" class="badge b-red">határidő elmúlt</span></template>
+                <div v-for="r in expOf(it.id)" :key="r.lot.id"><span class="badge" :class="r.level === 'red' ? 'b-red' : 'b-yellow'" :title="expiryText(r)" data-test="lejarat-jelzes">{{ r.days < 0 ? 'lejárt' : `${r.days} nap múlva lejár` }}</span><span v-if="r.days >= 0 && r.left > 0" class="small muted"> kb. {{ r.left }} {{ it.unit }} megmarad</span></div>
                 <div v-if="oi.state !== 'none'" style="margin-top:3px"><span class="badge" :class="ordBadge[oi.state]![1]">{{ ordBadge[oi.state]![0] }}</span><div class="small muted">{{ oi.open }} {{ it.unit }} · várható: {{ oi.expected ? fmtDate(oi.expected) : '–' }}</div></div></td>
               <td class="hide-m nowrap" @click.stop>
                 <template v-if="need(row)">
@@ -203,7 +210,7 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
             <thead><tr><th>Anyag</th><th>Készlet</th><th>Javasolt mennyiség</th><th class="hide-m">Indok</th><th>Rendeld meg legkésőbb</th></tr></thead>
             <tbody>
               <tr v-for="s in list" :key="s.item.id">
-                <td><b>{{ s.item.name }}</b></td>
+                <td><b>{{ s.item.name }}</b><div v-for="r in expOf(s.item.id)" :key="r.lot.id" class="small" :style="r.level === 'red' ? 'color:var(--red)' : ''">{{ expiryText(r) }}</div></td>
                 <td class="nowrap">{{ s.item.stock }} / {{ s.item.target }} {{ s.item.unit }}</td>
                 <td class="nowrap"><b>{{ s.qty }} {{ s.item.unit }}</b><div v-if="s.onOrder" class="small muted">már megrendelve: {{ s.onOrder }}</div></td>
                 <td class="small hide-m">{{ s.reason.replace(/\d{4}-\d{2}-\d{2}/, m => fmtDate(m)) }}</td>
@@ -266,13 +273,14 @@ const iunit = (id: string) => inv.itemById(id)?.unit || ''
       </div>
       <div class="card flush scroll-x fit thm th-anyag">
         <table class="t">
-          <thead><tr><th>Lejárat</th><th>Anyag</th><th>Gyártási szám (LOT)</th><th>Mennyiség</th><th class="hide-m">Bevételezve</th></tr></thead>
+          <thead><tr><th>Lejárat</th><th>Anyag</th><th>Gyártási szám (LOT)</th><th>Mennyiség</th><th class="hide-m">Bevételezve</th><th /></tr></thead>
           <tbody>
             <tr v-for="r in inv.expiring" :key="r.lot.id" class="click" @click="ui.open(ItemModal, { id: r.item.id })">
               <td class="nowrap"><span class="dot" :class="r.level" /><b>{{ fmtDate(r.lot.expiry) }}</b> <span class="small" :style="r.days < 0 ? 'color:var(--red);font-weight:700' : ''">{{ r.days < 0 ? 'lejárt!' : `${r.days} nap múlva` }}</span></td>
-              <td>{{ r.item.name }}</td><td class="nowrap"><b>{{ r.lot.lot }}</b></td><td class="nowrap">{{ r.lot.qty }} {{ r.item.unit }}</td><td class="hide-m">{{ fmtDate(r.lot.received) }}</td>
+              <td>{{ r.item.name }}</td><td class="nowrap"><b>{{ r.lot.lot }}</b></td><td class="nowrap">{{ r.lot.qty }} {{ r.item.unit }}<div v-if="r.days >= 0 && r.left > 0" class="small muted">kb. {{ r.left }} megmarad</div></td><td class="hide-m">{{ fmtDate(r.lot.received) }}</td>
+              <td class="nowrap" @click.stop><button v-if="r.days < 0" class="btn sm danger" data-test="selejtezes" @click="scrap(r)">Selejtezés</button></td>
             </tr>
-            <tr v-if="!inv.expiring.length"><td colspan="5" class="muted">90 napon belül nem jár le gyártási tétel.</td></tr>
+            <tr v-if="!inv.expiring.length"><td colspan="6" class="muted">90 napon belül nem jár le gyártási tétel.</td></tr>
           </tbody>
         </table>
       </div>

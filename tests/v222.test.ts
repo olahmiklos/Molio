@@ -78,10 +78,10 @@ describe('B-115: korona átadása = korona rögzítése', () => {
       expect(l.t.sugSlot(l.t.suggestList[0]!)!.date >= addDays(d, 7), s).toBe(true); expect(l.list()).toEqual([`15:huzas:${33000}`])
     }
   })
-  it('ma: elvégzett rögzítés; az ideiglenes korona átadása, a híd átadása nem korona-rögzítés', () => {
+  it('ma: elvégzett rögzítés; az ideiglenes korona átadása, a kész híd átadása is rögzítés (v2.24, B-132)', () => {
     expect(D('15-ös korona átadása.')).toEqual(['15:cementezes'])
     expect(D('15-ös ideiglenes korona átadása.')).toEqual(['15:ko07'])
-    expect(lfFacts('Következő alkalommal híd átadása.', C).javaslat).toEqual(['hid'])
+    expect(lfFacts('Következő alkalommal híd átadása.', C).javaslat).toEqual(['cementezes'])
     expect(D('15-ös csiszolás koronához.')).toEqual(['15:korona'])
   })
 })
@@ -131,7 +131,7 @@ describe('B-117: AI-eltérés csak valódi eltérésnél', () => {
   })
   it('a szabály által kihagyott tétel és a valódi eltérés kártyája megmarad', async () => {
     const l = await load()
-    l.dictate('14-es foghúzás, összeöltöttem.'); expect(await ai(l, [14, 'huzas'], [14, 'varras'])).toEqual(['ai:+14:varras'])
+    l.dictate('14-es foghúzás, beöltöttük.'); expect(await ai(l, [14, 'huzas'], [14, 'varras'])).toEqual(['ai:+14:varras'])
     // v2.23 (B-125): a ki nem mondott művelet kiesik
     expect(await ai(l, [14, 'huzas'], [14, 'lenyomat'])).toEqual([])
     l.dictate('13-as végleges gyökértömés.'); expect(await ai(l, [13, 'gy03'], [13, 'tomes'])).toEqual([])
@@ -225,4 +225,4 @@ describe('4. pont: a kimondott ideiglenes korona és sebvarrás külön díjtét
   })
 })
 
-it('Demó v2.23 – a v2.23 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.23.0'); expect(VERSION_LINE).toBe('Demó v2.23 – a v2.23 módosítási gyűjtő alapján készült') })
+it('Demó v2.24 – a v2.24 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.24.0'); expect(VERSION_LINE).toBe('Demó v2.24 – a v2.24 módosítási gyűjtő alapján készült') })

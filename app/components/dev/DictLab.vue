@@ -33,6 +33,7 @@ import { CATS } from '~/utils/dict/train'
 import { scrub } from '~/stores/dict'
 import DevDiag from './DevDiag.vue'
 import LabSet from './LabSet.vue'
+import LabFile from './LabFile.vue'
 import { mergeTrials } from '~/utils/labSet'
 import { clearLog, labPersistent, loadLog, saveLog } from '~/utils/labStore'
 
@@ -272,6 +273,7 @@ async function toTreatment(t: Trial) {
 <template>
   <div>
     <div class="hint"><b>Diktálás-labor (csak a teszt ágon).</b> Próbadiktálás a hibakereséshez: a felvétel a munkamenet alatt visszahallgatható és letölthető, a próba eredménye (szöveg és beállítások, hang nélkül) a próbanaplóba kerül. A labor próbái nem lesznek automatikusan tanult szabályok.</div>
+    <LabFile />
     <div class="card">
       <h2>Próba</h2>
       <div class="row" style="margin-bottom:8px">

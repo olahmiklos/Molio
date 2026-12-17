@@ -30,6 +30,9 @@ import type { DictResult } from '~/stores/voice'
 import NoSaidModal from '~/components/modals/NoSaidModal.vue'
 import MacroModal from '~/components/modals/MacroModal.vue'
 import PlannedSaveModal from '~/components/modals/PlannedSaveModal.vue'
+import LotAskModal from '~/components/modals/LotAskModal.vue'
+import ReceiptModal from '~/components/modals/ReceiptModal.vue'
+import type { LotAsk } from '~/utils/stock'
 import ClosingModal from '~/components/modals/ClosingModal.vue'
 import ProWaitModal from '~/components/modals/ProWaitModal.vue'
 import type { ClosingPick } from '~/utils/v212'
@@ -162,6 +165,8 @@ const reqEditing = ref(''), reqDraft = ref('')
 function reqSubmit(m: { key: string; tooth: number | null; typeId: string; field: string; label: string }) { tx.fillReq(m as never, reqDraft.value); reqEditing.value = ''; reqDraft.value = '' }
 function startSumEdit(l: { id: string; text: string }) { sumEditing.value = l.id; sumDraft.value = l.text }
 const SumDiag = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DevDiag.vue')) : null
+/** v2.24 1. pont: betöltött hangfelvétel (csak a teszt ágon) */
+const FilePanel = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/FilePanel.vue')) : null
 const dtText = computed({ get: () => s.value?.text || '', set: v => tx.setText(v) })
 const stText = computed({ get: () => s.value?.statusText || '', set: v => tx.setStatusText(v) })
 
@@ -332,10 +337,11 @@ function swapPlanTooth(from: number, to: string) { if (to && Number(to) !== from
 /** v2.12 1. pont: a Mentés a záró összesítőt nyitja meg (az ellenőrzések után); a „Lezárás” futtatja a bepipált lépéseket.
  * A lezárt kezelés utólagos szerkesztése a korábbi módon, összesítő nélkül mentődik. */
 async function approve(choice?: 'done' | 'notdone') {
+  if (voice.fileOn) { ui.toast('A betöltött felvétel feldolgozása még tart.'); return }
   voice.stop()
   if (s.value && !s.value.recordId) {
     const pre = tx.precheck(choice)
-    if (pre) { handlePre(pre); return }
+    if (pre) { handlePre(pre, choice); return }
     // v2.18 (B-090): ha az összefoglaló még készül, vagy a 3 mp-es késleltetés még nem telt le, vagy nem a mostani adatokhoz készült:
     // azonnal indul, és a Mentés megvárja (felugró ablak, magától továbblép; túl hosszú várakozásnál hibaág – az AI-bekezdés üres)
     if (tx.proPending || tx.proNeedsAi) {
@@ -354,12 +360,17 @@ async function approve(choice?: 'done' | 'notdone') {
   }
   finish(choice)
 }
-function handlePre(res: NonNullable<ReturnType<typeof tx.precheck>>) {
+/** v2.24 3. pont 7.: csak lejárt tétel van – „Igen, ezt” / „Nem, új tétel” (bevételezés; a kezelés nyitva marad) */
+function askLot(q: LotAsk, go: () => void) {
+  ui.open(LotAskModal, { q, onYes: () => { tx.confirmExpired(q.item); go() }, onNew: () => ui.open(ReceiptModal, { itemId: q.item }) })
+}
+function handlePre(res: NonNullable<ReturnType<typeof tx.precheck>>, choice?: 'done' | 'notdone') {
   if ('error' in res) {
     ui.toast(res.error!)
     if ('scroll' in res && res.scroll) { open.dict = true; nextTick(() => document.querySelector(`[data-test="${res.scroll}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })) }
     return
   }
+  if ('lotAsk' in res) { askLot(res.lotAsk, () => approve(choice)); return }
   ui.open(PlannedSaveModal, { q: res.ask, onPick: (c: 'done' | 'one' | 'notdone') => { if (c === 'one') { open.type = true; nextTick(() => document.querySelector('[data-test="terv-kartyak"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) } else approve(c) } })
 }
 function finish(choice?: 'done' | 'notdone', pick?: ClosingPick) {
@@ -371,6 +382,7 @@ function finish(choice?: 'done' | 'notdone', pick?: ClosingPick) {
     if ('scroll' in res && res.scroll) { open.dict = true; nextTick(() => document.querySelector(`[data-test="${res.scroll}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })) }
     return
   }
+  if ('lotAsk' in res) { askLot(res.lotAsk!, () => approve(choice)); return }
   if ('ask' in res) { ui.open(PlannedSaveModal, { q: res.ask, onPick: (c: 'done' | 'one' | 'notdone') => { if (c === 'one') { open.type = true; nextTick(() => document.querySelector('[data-test="terv-kartyak"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) } else approve(c) } }); return }
   ui.toast((res.stockSkipped ? 'Kezelés lezárva' : 'Kezelés lezárva, anyagok levonva') + (res.statusChanged ? `, ${res.statusChanged} fogállapot rögzítve` : '') + (res.suggested ? `, ${res.suggested} javaslat a teendők között` : '') + (res.booked ? `, ${res.booked} időpont lefoglalva` : '') + (res.kept ? `, ${res.kept} meglévő időpont megtartva` : '') + (res.infoQueued ? ', a tájékoztató az orvos jóváhagyására vár a Teendők között' : '') + (res.infoSent?.length ? `, tájékoztató elküldve (${res.infoSent.join(', ')}; demó: szimulált)` : '') + (res.stockSkipped ? ', készletlevonás kihagyva (a kartonon jelölve)' : ''))
   // v2.4 15. pont: frissítési javaslat / rövidítés ajánlása (halvány, egy koppintással elfogadható)
@@ -434,7 +446,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         <div v-else class="small muted" style="flex:1">{{ s.mode === 'status' ? 'Fogazati státusz' : 'Lezárt kezelés szerkesztése' }}</div>
         <span v-if="recLabel" class="badge b-purple rec-badge" data-test="rogzites-jelveny">{{ recLabel }}</span>
         <span v-else-if="viewLabel" class="badge b-purple rec-badge" data-test="nezet-jelveny" title="Mit rögzít a program éppen – a tervezett kezelésből indul, a diktálás mondatonként átváltja (gombnyomás nélkül)">{{ viewLabel }}</span>
-        <button class="mic" :class="{ rec: voice.recording, status: s.mode === 'status' && !voice.recording }" :disabled="!voice.supported || voice.processing || !ui.online" :title="!ui.online ? 'Nincs hálózati kapcsolat – a diktálás most nem érhető el' : ''" data-test="diktalas-gomb" @click="toggleMic">
+        <button class="mic" :class="{ rec: voice.recording, status: s.mode === 'status' && !voice.recording }" :disabled="!voice.supported || voice.processing || voice.fileOn || !ui.online" :title="!ui.online ? 'Nincs hálózati kapcsolat – a diktálás most nem érhető el' : ''" data-test="diktalas-gomb" @click="toggleMic">
           <AppIcon :name="voice.recording ? 'stop' : 'mic'" :size="18" />{{ voice.recording ? `Leállítás (${voice.remaining} s)` : voice.processing ? 'Feldolgozás…' : s.mode === 'status' ? 'Státusz diktálása' : perioMode ? 'Paro diktálás' : 'Diktálás' }}
         </button>
       </div>
@@ -448,6 +460,9 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
     <div v-else-if="!voice.supported" class="small muted" style="margin:4px 2px 0" data-test="bemutato-jelzes">Ez a böngésző nem támogatja a diktálást – a szöveg begépelhető.</div>
     <div v-if="tx.restored && s?.text" class="small" style="margin:4px 2px 0" title="Mentetlen diktálási piszkozat visszaállítva (7 napig őrizzük, a készletet nem érinti). Mentés után a piszkozat törlődik.">↺ Piszkozat visszaállítva</div>
     <DictBar />
+    <component :is="FilePanel" v-if="FilePanel && ui.devView && s.mode === 'treat'" :on-done="dictDone" />
+    <!-- v2.24 4. pont 5.: a tervezett kezelés anyagából csak lejárt tétel van -->
+    <div v-for="q in tx.startExpired" :key="q.item" class="warn small row" style="margin:6px 0" data-test="indulas-lejart"><span>Csak lejárt tétel van: <b>{{ q.name }}</b></span><div class="spacer" /><button class="btn sm" type="button" @click="ui.open(ReceiptModal, { itemId: q.item })">Bevételezés</button></div>
     <!-- v2.12c 11. pont 2.: kétértelmű mondat – lehet parodontális mérés: egy koppintásos megerősítés -->
     <div v-for="(q, i) in (s.mode === 'treat' ? s.perioAsk || [] : [])" :key="i + q" class="hint row paro-ask" data-test="paro-kerdes">
       <span>Paro? „{{ q }}”</span><div class="spacer" />
@@ -678,7 +693,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                   <td><input type="checkbox" :checked="r.checked" @change="tx.setChecked(r.id, ($event.target as HTMLInputElement).checked)"></td>
                   <!-- v2.12b 3. pont E6: soronként csak anyag + mennyiség; LOT és lejárat rámutatásra (a lejárt LOT kiemelve) -->
                   <td><b :title="lotTip(r)">{{ db.items.find(i => i.id === r.id)?.name }}</b> <span v-if="db.items.find(i => i.id === r.id)?.incomplete" class="badge b-yellow" title="Készletlevonás csak az adatok pótlása után">adatai hiányosak</span>
-                    <div v-for="l in (r.checked ? tx.lotPreview(r.id, r.qty) : []).filter(x => x.expiry && x.expiry < today())" :key="l.lot" class="small" style="color:var(--red);font-weight:700">LOT {{ l.lot }} – LEJÁRT!</div></td>
+                    <div v-for="l in (r.checked ? [...tx.lotPreview(r.id, r.qty).filter(x => x.expired), ...(tx.lotAsks.find(q => q.item === r.id)?.lots || [])] : [])" :key="l.lot" class="small" style="color:var(--red);font-weight:700">LOT {{ l.lot }} – LEJÁRT!</div></td>
                   <td class="nowrap"><input class="q" type="number" min="0" step="1" :value="r.qty" @change="tx.setQty(r.id, Number(($event.target as HTMLInputElement).value))"> {{ db.items.find(i => i.id === r.id)?.unit }}
                     <button v-if="r.manual" class="reset" :title="`Vissza a javasolt értékre (${r.auto})`" @click="tx.resetQty(r.id)">↺</button>
                     <button v-if="tx.aiSoft[r.id] !== undefined" class="ai-soft" type="button" :title="`AI szerint: ${tx.aiSoft[r.id]} ${db.items.find(i => i.id === r.id)?.unit} – koppints az átvételhez`" data-test="ai-halvany" @click="tx.takeAiSoft(r.id)">AI: {{ tx.aiSoft[r.id] }}</button></td>

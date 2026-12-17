@@ -21,7 +21,7 @@ import { itemFee, pkgForItems, recordForAppt, typeNames } from '~/utils/logic'
 import { allTeeth, SURFACE_ORDER, toothLabel, validTooth } from '~/utils/teeth'
 import { guessDocType } from '~/utils/defaults'
 import { useRepository } from '~/repositories'
-import { consumeStock, previewLots, returnStock } from '~/utils/stock'
+import { consumeStock, expiredOnly, previewLots, returnStock, type LotAsk } from '~/utils/stock'
 import { hasAnesthesia, patientInfoDraft, usableBatches } from '~/utils/office'
 import { draftExpiry, liveDrafts, patientFuture } from '~/utils/v22'
 import { preprocess, type DictFlag, type PipeResult } from '~/utils/dict/pipeline'
@@ -125,6 +125,10 @@ interface Session {
   seenRules?: string[]
   /** v2.6 6. pont: a csomagból el nem hangzott, de elfogadott („Hozzáadom”) anyagok */
   pkgOk?: string[]
+  /** v2.24 3. pont 7.: az anyagok, amelyeknél megerősítették a lejárt tétel felhasználását */
+  lotOk?: string[]
+  /** v2.24 1. pont: betöltött hangfelvételből készül – öntanulás nincs */
+  fromFile?: boolean
   /** v2.7d: az előtöltött tételek megjegyzései (a javasolt tételből) */
   planNotes?: Record<string, string>
   /** v2.6 8. pont: a kezelési összefoglaló sorai (javítva / törölve / elfogadva) és a laikus változat kapcsolója */
@@ -296,12 +300,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
   function restoreDraft() {
     const x = s.value; restored.value = false; if (!x || x.recordId) return
     const d = draftOf(x.patientId, x.appointmentId)
-    if (d && d.text.trim()) { x.text = d.text; restored.value = true; applyParse() }
+    if (d && d.text.trim()) { x.text = d.text; if (d.fromFile) x.fromFile = true; restored.value = true; applyParse() }
   }
   function saveDraft() {
     const x = s.value; if (!x || x.recordId) return
     db.value.drafts = liveDrafts(db.value).filter(d => !(d.patientId === x.patientId && d.appointmentId === x.appointmentId))
-    if (x.text.trim()) db.value.drafts.push({ id: uid(), patientId: x.patientId, appointmentId: x.appointmentId, recordId: null, doctorId: x.doctorId, text: keptText(x), savedAt: new Date().toISOString(), expires: draftExpiry() })
+    if (x.text.trim()) db.value.drafts.push({ id: uid(), patientId: x.patientId, appointmentId: x.appointmentId, recordId: null, doctorId: x.doctorId, text: keptText(x), ...(x.fromFile ? { fromFile: true } : {}), savedAt: new Date().toISOString(), expires: draftExpiry() })
   }
   function dropDraft(pid: string, apptId: string | null) { db.value.drafts = db.value.drafts.filter(d => !(d.patientId === pid && d.appointmentId === apptId)) }
   function editRecord(rid: string) {
@@ -741,7 +745,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // v2.11 6. pont: a diktált tétel törlése az öntanulás naplójába (a tervezett / kézzel felvett nem diktált)
     const dictatedPair = itemParse.value.done.some(p => p.typeId === gone.typeId && (p.tooth === gone.tooth || p.tooth === null))
     let log: string | undefined
-    if (gone.origin !== 'planned' && dictatedPair && x.text.trim() && !x.recordId) log = dictStore().addLog({ source: 'auto', kind: 'tetel', raw: x.dict.live || x.text, interpreted: key, final: `törölt tétel: ${gone.tooth ?? '–'} ${tn}`, live: x.dict.live || undefined, recognizer: x.dict.recognizer }).id
+    if (gone.origin !== 'planned' && dictatedPair && x.text.trim() && !x.recordId) log = dictStore().addLog({ source: 'auto', kind: 'tetel', raw: x.dict.live || x.text, interpreted: key, final: `törölt tétel: ${gone.tooth ?? '–'} ${tn}`, live: x.dict.live || undefined, recognizer: x.dict.recognizer })?.id
     // anyagok: a diktált / kézzel átírt mennyiségű sor megmarad, ⚠ jellel (újra meg kell erősíteni)
     const warn = rmWarnIds(db.value.types, gone.typeId, rows.value, x.overrides)
     if (warn.length) {
@@ -859,7 +863,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value; if (!x) return []
     const list: SugDraft[] = itemParse.value.suggested.filter(p => !x.rmSug.includes(pairKey(p.tooth, p.typeId))).map(p => ({
       key: pairKey(p.tooth, p.typeId), tooth: p.tooth, typeId: p.typeId, surfaces: p.tooth ? [...(surfaces.value[p.tooth] || x.manualSurf[p.tooth] || [])] : [],
-      urgency: p.urgent ? 'urgent' : 'recommended', due: p.dueDays !== null ? addDays(x.date, p.dueDays) : null, note: '' }))
+      urgency: p.urgent ? 'urgent' : 'recommended', due: p.dueDays !== null ? addDays(x.date, p.dueDays) : null, note: p.bridgeFix ? 'híd rögzítése' : '' }))
     x.sugExtra.forEach(e => { if (!list.some(l => l.key === e.key)) list.push(e) })
     return list.map(l => ({ ...l, ...(x.sugMeta[l.key] || {}) }))
   })
@@ -1609,6 +1613,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     x.toothSub[n] = m; x.focusTooth = m
     applyParse()
   }
+  watch(() => !!s.value?.fromFile, v => { dictStore().noLearn = v }, { flush: 'sync' })
   /** kézi javítás naplózása a diktálás után (5. pont, 3.a alpont) */
   function logCorrection(kind: string, final: string, interpreted: string) {
     const x = s.value; if (!x || !x.text.trim() || x.recordId) return
@@ -1681,7 +1686,29 @@ export const useTreatmentStore = defineStore('treatment', () => {
 
   const fee = itemTotal
   /** a kiadandó gyártási tételek előnézete (lejárat szerint) */
-  const lotPreview = (id: string, qty: number) => (db.value.items.find(i => i.id === id)?.lotTracked ? previewLots(db.value, id, qty) : [])
+  const trimLots = (l: LotUse[], drop: number) => l.slice().reverse().map(u => { const q = Math.min(u.qty, drop); drop -= q; return { ...u, qty: u.qty - q } }).filter(u => u.qty > 0).reverse()
+  /** v2.24 3. pont: ugyanaz, mint amit a mentés levon és a kartonba ír; lezárt kezelésnél a kartonban lévő tétel, csak a többlet újabb */
+  const lotPreview = (id: string, qty: number): LotUse[] => {
+    const x = s.value; if (!db.value.items.find(i => i.id === id)?.lotTracked) return []
+    const old = x?.recordId ? db.value.records.find(r => r.id === x.recordId)?.materials.find(m => m.item === id) : undefined
+    const diff = qty - (old?.qty || 0), next = diff > 0 ? previewLots(db.value, id, diff, x?.date, !!x?.lotOk?.includes(id)) : []
+    return [...(diff < 0 ? trimLots(old?.lots || [], -diff) : old?.lots || []), ...next]
+  }
+  /** v2.24 3. pont 7.: az anyagok, amelyekből csak lejárt tétel van (vagy az érvényes nem elég) – a Lezárás előtt megerősítendő */
+  const lotAsks = computed<LotAsk[]>(() => {
+    const x = s.value; if (!x || x.mode !== 'treat') return []
+    const rec = x.recordId ? db.value.records.find(r => r.id === x.recordId) : undefined
+    const mats = holdFlagged(deductible(rows.value), lifeNotes.value, x.lifeOk || {}).mats.filter(m => !x.lotOk?.includes(m.item))
+      .flatMap(m => { const o = rec?.materials.find(v => v.item === m.item); return o?.noStock ? [] : [{ item: m.item, qty: m.qty - (o?.qty || 0) }] })
+    return expiredOnly(db.value, mats, x.date)
+  })
+  /** „Igen, ezt”: a lejárt tétel kerül a kartonba, megjelölve */
+  function confirmExpired(item: string) { const x = s.value; if (x && !x.lotOk?.includes(item)) x.lotOk = [...(x.lotOk || []), item] }
+  /** v2.24 4. pont 5.: a tervezett kezelés várható anyagai közül amiből csak lejárt tétel van – már a kezelés indításakor */
+  const startExpired = computed<LotAsk[]>(() => {
+    const x = s.value; if (!x || x.mode !== 'treat' || x.recordId || !x.planItems.length) return []
+    return expiredOnly(db.value, Object.entries(pkgForItems(db.value, x.planItems)).map(([item, qty]) => ({ item, qty })), x.date)
+  })
   const cost = computed(() => rows.value.filter(r => r.checked && r.qty > 0).reduce((sum, r) => sum + r.qty * (db.value.items.find(i => i.id === r.id)?.price || 0), 0))
   const consents = computed(() => (s.value ? db.value.consents.filter(c => c.sessKey === s.value!.key || (s.value!.recordId && c.recordId === s.value!.recordId)) : []))
 
@@ -1713,7 +1740,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const hasUnsaved = computed(() => !!s.value && ((!!s.value.text.trim() && !s.value.recordId) || attachments.value.some(a => a.sessKey === s.value!.key)))
 
   /** v2.12 1. pont: a mentés előtti ellenőrzések (a záró összesítő csak ezek után nyílik meg); hiba / kérdés, vagy null, ha menthető */
-  function precheck(choice?: PlanChoice): { error: string; scroll?: string } | { ask: NonNullable<ReturnType<typeof saveQuestion>> } | null {
+  function precheck(choice?: PlanChoice): { error: string; scroll?: string } | { ask: NonNullable<ReturnType<typeof saveQuestion>> } | { lotAsk: LotAsk } | null {
     const x = s.value; if (!x) return { error: 'Nincs folyamatban lévő kezelés.' }
     // v2.14 8. pont: a rögzített tartalommal egyező tervezett státuszfelvétel / paro-státusz elvégzett (eltérésnél megerősítés kell)
     autoConfirmVisit()
@@ -1730,6 +1757,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // v2.11b 6. pont: a tanult javaslat (1×) csak ajánlás – a mentést nem akadályozza
     const blocking = pendingFlags.value.filter(f => f.kind !== 'learn')
     if (blocking.length) return { error: `${blocking.length} ⚠ ellenőrzés vár megerősítésre a diktálás ellenőrzésében (válassz, vagy „Rendben”), mielőtt a kezelés véglegesíthető.` }
+    // v2.24 3. pont 7.: a program magától nem von le lejárt tételből
+    if (lotAsks.value.length) return { lotAsk: lotAsks.value[0]! }
     return null
   }
   /** v2.12 1. pont: a laikus változat jelöltjei és szövege (a mentéskor a kartonra, a záró összesítőben előnézetként) */
@@ -1838,7 +1867,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
         if (it.incomplete || rec.materials.find(o => o.item === id)?.noStock) { const m = newMats.find(v => v.item === id); if (m) m.noStock = true; return }
         const nm = newMats.find(m => m.item === id)
         let lots: LotUse[] = []
-        if (diff > 0) { lots = consumeStock(db.value, it, diff); if (nm) nm.lots = [...(nm.lots || []), ...lots] }
+        if (diff > 0) { lots = consumeStock(db.value, it, diff, x.date, !!x.lotOk?.includes(id)); if (nm) nm.lots = [...(nm.lots || []), ...lots] }
         else {
           const oldLots = rec.materials.find(o => o.item === id)?.lots || []
           returnStock(db.value, it, -diff, oldLots)
@@ -1872,7 +1901,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
         const cost = m.qty * it.price
         // v2.20 4. pont 8.: a hiányos adatú új anyagnál nincs készletlevonás (az asszisztens pótolja az adatait)
         if (it.incomplete) return { ...m, cost, noStock: true }
-        const lots = consumeStock(db.value, it, m.qty)
+        const lots = consumeStock(db.value, it, m.qty, x.date, !!x.lotOk?.includes(m.item))
         db.value.movements.push({ id: uid(), item: m.item, date: x.date, qty: -m.qty, kind: 'use', recordId: recId, patientId: x.patientId, note: tn, lots: lots.length ? lots : undefined })
         return { ...m, cost, lots: lots.length ? lots : undefined }
       })
@@ -2082,7 +2111,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, answerLoose, sugSlot, isNextStep,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
     planKinds, recordedKinds, visitNow, visitDiff, setVisitKinds, setView, autoConfirmVisit, pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, proSrc, proCheck, proNeedsAi, runProSum, proPending, flushPro, proDelay, setProDelay, proTimerOn, proSources, setProText, resetProText, setInfoEdit, reqMissing, reqLine, dismissReq, fillReq, shadeAsks, answerShadeAsk, matShade, itemShade, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,
-    rows, toReview, rowsReview, rowAsk, flags, pendingFlags, resolveFlag, swapTooth, pipe, toothQs, pendingToothQs, answerTooth, promptText, runAi, setChecked, setQty, resetQty, addMaterial, fee, lotPreview, cost, consents,
+    rows, toReview, rowsReview, rowAsk, flags, pendingFlags, resolveFlag, swapTooth, pipe, toothQs, pendingToothQs, answerTooth, promptText, runAi, setChecked, setQty, resetQty, addMaterial, fee, lotPreview, lotAsks, confirmExpired, startExpired, cost, consents,
     attachments, upload, cancel, hasUnsaved, approve, precheck, closing, finishDictation, confirmRow, saveDraft, restored, draftOf, dropDraft,
     setMode, setStatusText, statusDraft, setToothStatus, statusConflicts, approveStatus, discardStatus, isDoneAppt,
     // v2.4

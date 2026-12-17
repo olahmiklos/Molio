@@ -42,6 +42,7 @@ enum MovementKind {
   receipt
   usage
   correction
+  scrap
 }
 
 enum ReminderChannel {

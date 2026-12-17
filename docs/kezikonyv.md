@@ -181,7 +181,7 @@ A fogorvosoknak szóló (main ági) változatban a diktálás rögzített beáll
 - **Fogtérkép:** a felismert fog kijelölődik. Kattintással kijelölhetsz vagy levehetsz fogat, a kijelölt fognál a felszínek is kattinthatók.
 - **Kezelés közben bővítve:** ha a foglaláskor tervezettnél több felszínt kezelsz, a program jelzi; a díj és az anyag a kezelt felszínek szerint számolódik.
 - **Felhasznált anyagok:** a program a kezelési csomagból és a diktálásból javasol. Sárga = ellenőrizendő eltérés, halvány = csak a csomagból javasolt. A mennyiség átírható, a tétel kivehető, új anyag hozzáadható.
-- A gyártási számmal nyilvántartott anyagoknál a sor alatt látszik, **melyik tételből (LOT)** fog levonódni – mindig a legkorábban lejáróból. Ha lejárt tétel kerülne sorra, piros figyelmeztetés jelenik meg.
+- A gyártási számmal nyilvántartott anyagoknál a sor alatt látszik, **melyik tételből (LOT)** fog levonódni – mindig a legkorábban lejáró, még érvényes tételből. **(v2.24)** Lejárt tételből a program magától nem von le: ha csak lejárt van, a Lezárás előtt megkérdezi, azt használtátok-e.
 
 **Több fogszám-hallás (v2.8):** ha a két felismerő más fogszámot hall, a program rákérdez: „Melyik fog: 26 vagy 25?”. Válaszig nincs kijelölt fog, és a kezelés nem menthető; a kérdésre hangon is válaszolhatsz („huszonöt”). **(v2.9)** Ha a pontos felismerő (szerver) nem válaszol, a program magától a böngésző felismerését használja, újradiktálást nem kér. A fogválasztó listák emelkedő számsorrendben vannak.
 
@@ -397,7 +397,7 @@ Ezt az árat használja a program a készletértékhez és a kezelések anyagkö
 
 Az érzéstelenítőknél, a tömőanyagoknál, a lenyomatanyagnál és az implantátumoknál a gyártási szám és a lejárat megadása kötelező (anyagonként beállítható). A kiadás **lejárat szerint** történik: a kezeléskor a program mindig a legkorábban lejáró tételből von le, és ezt a kartonba is beírja.
 
-A **Lejárat és nyomon követés** lap a 90 napon belül lejáró tételeket mutatja (piros = 30 napon belül).
+A **Lejárat és nyomon követés** lap a 90 napon belül lejáró tételeket mutatja (piros = 30 napon belül). **(v2.24)** Sárga a jelzés 60 nappal a lejárat előtt, ha a tétel várhatóan nem fogy el addig; a napok száma anyagonként állítható, hosszú beszerzési időnél a piros jelzés korábban jön. A közeledő lejárat a Raktár menüpont számjelvényében is megjelenik. A lejárt tétel a **Selejtezés** gombbal vehető le a készletről.
 
 ## Implantátumok és visszahívás
 

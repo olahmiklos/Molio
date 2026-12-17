@@ -1,6 +1,7 @@
 // Demó v2.11a – gyűjtő v2.11 3. pont: hangzás szerinti illesztés a szótárra (a félrehallott szakszó általános javítása egyedi szinonimák helyett).
 // A felismerő UTÁNI lánc része (a Whisper beállításai és szakszó-szövege nem változik). A meglévő szinonimák, személyes javítások és az
 // alapszótár előbb futnak (elsőbbség); ez a lépés utánuk, a hasonlósági ⚠ előtt. A hangzáskulcs-függvény újrahasznosítható (6. pont, v2.11b: tanult javítás).
+import { shortStem } from '../v224'
 import { norm } from '../dates'
 import { lev } from './similar'
 import { NUMW, cardinalTooth, ordinalOf } from '../parser'
@@ -102,7 +103,7 @@ export function soundMatch(text: string, o: SoundOpts): { text: string; swaps: S
   // szavak és mondatrész-határok
   const words: string[] = [], at: number[] = []
   parts.forEach((p, i) => { if (/^[a-z0-9]+$/.test(p)) { words.push(p); at.push(i) } else if (/[.,;:!?\n|]/.test(p)) { words.push('|'); at.push(-1) } })
-  const known = (w: string) => w === '|' || w.length < 3 || isNumTok(w) || !!cardinalTooth(w) || !!ordinalOf(w) || /^(tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan)/.test(w) || SOUND_STOP.has(w) || !!o.protect?.has(w) || parserKnown(w, o.vocab)
+  const known = (w: string) => w === '|' || w.length < 3 || isNumTok(w) || !!cardinalTooth(w) || !!ordinalOf(w) || /^(tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan)/.test(w) || SOUND_STOP.has(w) || !!o.protect?.has(w) || parserKnown(w, o.vocab) || shortStem(w, o.vocab.parts)
   const swaps: SoundSwap[] = []
   const repl = new Map<number, string>() // part index → új szöveg ('' = törölve)
   for (let i = 0; i < words.length; i++) {

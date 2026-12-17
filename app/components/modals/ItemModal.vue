@@ -11,12 +11,13 @@ const inv = useInventoryStore()
 const ui = useUiStore()
 const it = computed(() => inv.itemById(props.id)!)
 const f = computed(() => inv.forecast(it.value))
-const form = ref({ name: it.value.name, group: it.value.group, unit: it.value.incomplete ? '' : it.value.unit, newPrice: '' as number | '', newStock: '' as number | '', supplier: it.value.supplier, target: it.value.target, lead: it.value.lead, kw: it.value.kw.join(', '), variants: (it.value.variants || []).join(', '), lotTracked: !!it.value.lotTracked, implant: !!it.value.implant, safeMode: (it.value.safety?.mode || 'qty') as 'qty' | 'weeks', safeVal: it.value.safety?.value || 0, maxPer: (it.value.maxPer ?? '') as number | '' })
+const form = ref({ name: it.value.name, group: it.value.group, unit: it.value.incomplete ? '' : it.value.unit, newPrice: '' as number | '', newStock: '' as number | '', supplier: it.value.supplier, target: it.value.target, lead: it.value.lead, kw: it.value.kw.join(', '), variants: (it.value.variants || []).join(', '), lotTracked: !!it.value.lotTracked, implant: !!it.value.implant, safeMode: (it.value.safety?.mode || 'qty') as 'qty' | 'weeks', safeVal: it.value.safety?.value || 0, maxPer: (it.value.maxPer ?? '') as number | '', expWarn: (it.value.expWarn ?? '') as number | '', expRed: (it.value.expRed ?? '') as number | '' })
 const lots = computed(() => inv.lots(it.value.id))
 const untracked = computed(() => inv.untracked(it.value))
 const days = (d: string) => dayDiff(today(), d)
-import { ORDER_ST } from '~/utils/stock'
-const kind: Record<string, string> = { use: 'Felhasználás', in: 'Bevételezés', corr: 'Korrekció' }
+import { expiryLimits, ORDER_ST } from '~/utils/stock'
+const kind: Record<string, string> = { use: 'Felhasználás', in: 'Bevételezés', corr: 'Korrekció', scrap: 'Selejtezés' }
+const lim = computed(() => expiryLimits(it.value))
 const pname = (id?: string) => (id ? data.db.patients.find(p => p.id === id)?.name || '' : '')
 function save() {
   const v = form.value, i = it.value
@@ -26,6 +27,9 @@ function save() {
   i.safety = Number(v.safeVal) > 0 ? { mode: v.safeMode, value: Number(v.safeVal) } : null
   // v2.11 5. pont: szokásos max. / kezelés (üres = nincs ellenőrzés)
   i.maxPer = v.maxPer === '' || !(Number(v.maxPer) > 0) ? null : Number(v.maxPer)
+  // v2.24 4. pont 1.: a lejárati jelzés napjai (üres = 60 / 30)
+  const nd = (x: number | string) => (x === '' || x === null || !(Number(x) >= 0) ? null : Math.round(Number(x)))
+  i.expWarn = nd(v.expWarn); i.expRed = nd(v.expRed)
   // v2.20 4. pont 8.: a diktálásból felvett anyag hiányzó adatai – mindhárom megadásával teljes, innentől vonódik le a készletből
   if (i.incomplete && v.unit.trim() && v.newPrice !== '' && v.newStock !== '') {
     i.price = Math.max(0, Number(v.newPrice) || 0); i.lastPrice = i.price; i.stock = Math.max(0, Number(v.newStock) || 0)
@@ -62,7 +66,7 @@ function save() {
           <tbody>
             <tr v-for="(l, i) in lots" :key="l.id">
               <td>{{ i + 1 }}.</td><td><b>{{ l.lot }}</b></td>
-              <td class="nowrap">{{ l.expiry ? fmtDate(l.expiry) : '–' }} <span v-if="l.expiry && days(l.expiry) < 0" class="badge b-red">lejárt</span><span v-else-if="l.expiry && days(l.expiry) <= 30" class="badge b-red">{{ days(l.expiry) }} nap</span><span v-else-if="l.expiry && days(l.expiry) <= 60" class="badge b-yellow">{{ days(l.expiry) }} nap</span></td>
+              <td class="nowrap">{{ l.expiry ? fmtDate(l.expiry) : '–' }} <span v-if="l.expiry && days(l.expiry) < 0" class="badge b-red">lejárt</span><span v-else-if="l.expiry && days(l.expiry) <= lim.red" class="badge b-red">{{ days(l.expiry) }} nap</span><span v-else-if="l.expiry && days(l.expiry) <= lim.warn" class="badge b-yellow">{{ days(l.expiry) }} nap</span></td>
               <td class="nowrap">{{ l.qty }} {{ it.unit }}</td><td class="hide-m">{{ fmtDate(l.received) }}</td><td class="hide-m">{{ fmtPrice(l.unitPrice) }}</td>
             </tr>
             <tr v-if="untracked > 0"><td /><td colspan="5" class="muted small">{{ untracked }} {{ it.unit }} gyártási szám nélkül (korábbi készlet)</td></tr>
@@ -84,6 +88,7 @@ function save() {
       <div class="field"><label class="f">Célkészlet</label><input v-model.number="form.target" class="inp" type="number"></div>
       <div class="field"><label class="f">Beszerzési idő (nap)</label><input v-model.number="form.lead" class="inp" type="number"></div>
       <div class="field"><label class="f">Szokásos max. / kezelés</label><input v-model="form.maxPer" class="inp" type="number" min="0" step="any" :placeholder="'pl. 4 ' + it.unit" data-test="szokasos-max"><div class="small muted">e fölött a diktálás-előnézet jelez, és a levonás csak elfogadás után történik</div></div>
+      <div class="field"><label class="f">Lejárati jelzés (nap)</label><div class="row" style="flex-wrap:nowrap"><input v-model="form.expWarn" class="inp" type="number" min="0" placeholder="sárga: 60" title="sárga jelzés ennyi nappal a lejárat előtt" data-test="lejarat-sarga"><input v-model="form.expRed" class="inp" type="number" min="0" placeholder="piros: 30" title="piros jelzés ennyi nappal a lejárat előtt (hosszú beszerzési időnél legalább a beszerzési idő + 14 nap)" data-test="lejarat-piros"></div></div>
       <div class="field"><label class="f">Biztonsági tartalék</label>
         <div class="row" style="flex-wrap:nowrap"><input v-model.number="form.safeVal" class="inp" type="number" min="0" style="width:90px"><select v-model="form.safeMode" class="inp auto"><option value="qty">{{ it.unit }}</option><option value="weeks">hét fogyása</option></select></div>
         <div class="small muted">ennyit „nem használ el” a számítás: a rendelési határidő előbbre kerül</div></div>

@@ -113,6 +113,9 @@ export interface Item {
   safety?: { mode: 'qty' | 'weeks'; value: number } | null
   /** v2.11 5. pont: szokásos max. / kezelés – e fölött életszerűségi jelzés, a készletlevonás csak elfogadás után */
   maxPer?: number | null
+  /** v2.24 4. pont: lejárati előjelzés – a sárga és a piros jelzés ennyi nappal a lejárat előtt (üres: 60 / 30) */
+  expWarn?: number | null
+  expRed?: number | null
   /** v2.11 2. pont (d): anyagváltozat – a csomag ezen alapanyagát felülírja (pl. üvegionomer → kompozit) */
   replaces?: string | null
   /** v2.20 4. pont 8.: a diktálásból felvett új anyag – mértékegysége, ára, készlete hiányzik (az asszisztens pótolja); addig nincs készletlevonás */
@@ -121,7 +124,7 @@ export interface Item {
 
 /** gyártási tétel (LOT) a raktárban: a kiadás lejárat szerint történik (ami előbb lejár, az fogy előbb) */
 export interface Lot { id: string; item: string; lot: string; expiry: string; qty: number; received: string; unitPrice: number }
-export interface LotUse { lot: string; expiry: string; qty: number }
+export interface LotUse { lot: string; expiry: string; qty: number; /** v2.24 3. pont: lejárt tételből, megerősítéssel használták fel */ expired?: boolean }
 
 export interface PackageLine { item: string; qty: number; per: PerMode }
 
@@ -265,6 +268,8 @@ export interface Draft {
   text: string
   savedAt: string
   expires: string
+  /** v2.24 1. pont: betöltött hangfelvételből – öntanulás nincs */
+  fromFile?: boolean
 }
 
 /** páciens-tájékoztató (időpont + javasolt kezelések) kiküldésének vagy mellőzésének naplója (spec v2.2, 8. pont) */
@@ -372,7 +377,8 @@ export interface Movement {
   item: string
   date: string
   qty: number
-  kind: 'in' | 'use' | 'corr'
+  /** scrap: v2.24 4. pont – lejárt tétel selejtezése */
+  kind: 'in' | 'use' | 'corr' | 'scrap'
   recordId?: string
   patientId?: string
   note: string

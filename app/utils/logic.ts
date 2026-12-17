@@ -112,23 +112,38 @@ export function reserveQty(db: DB, it: Item): number {
 }
 export const reserveLabel = (it: Item) => (it.safety && it.safety.value > 0 ? (it.safety.mode === 'weeks' ? `${it.safety.value} hét fogyása` : `${it.safety.value} ${it.unit}`) : '')
 
+/* ---------- v2.24 3–4. pont: lejárat ---------- */
+/** a tétel az adott napon lejárt-e (a lejárat napján még érvényes; lejárat nélkül nem jár le) */
+export const isExpired = (l: { expiry: string }, day = today()) => !!l.expiry && l.expiry < day
+/** a lejárt tételekben álló mennyiség */
+export const expiredQty = (db: Pick<DB, 'lots'>, itemId: string, day = today()) => (db.lots || []).reduce((s, l) => s + (l.item === itemId && l.qty > 0 && isExpired(l, day) ? l.qty : 0), 0)
+/** a használható készlet: a lejárt tételek nélkül */
+export const usableStock = (db: Pick<DB, 'lots'>, it: Item, day = today()) => it.stock - Math.max(0, Math.min(expiredQty(db, it.id, day), Math.max(0, it.stock)))
+
 export function forecastItem(db: DB, it: Item): Forecast {
   const t0 = today()
   const reserve = reserveQty(db, it)
-  const free = it.stock - reserve // a biztonsági tartalék nem számít használhatónak
+  const usable = usableStock(db, it, t0)
+  const free = usable - reserve // a biztonsági tartalék nem számít használhatónak; v2.24: a lejárt készlet sem
+  // v2.24 4. pont 4.: a lefoglalt kezelések előtt lejáró maradék sem használható
+  const left = (db.lots || []).filter(l => l.item === it.id && l.qty > 0 && l.expiry && !isExpired(l, t0)).sort((a, b) => a.expiry.localeCompare(b.expiry)).map(l => ({ expiry: l.expiry, qty: l.qty }))
+  let wasted = 0
   let cum = 0, runOut: string | null = null
   if (free <= 0) runOut = t0
   futureAppts(db).forEach(a => {
     const nT = a.planned?.teeth.length || 1
     const q = pkgFor(db, a.typeIds, nT, surfacesFor(a.planned?.teeth || [], a.planned?.surfaces))[it.id] || 0
     if (!q) return
+    while (left.length && left[0]!.expiry < a.date) wasted += left.shift()!.qty
     cum += q
-    if (!runOut && cum > free) runOut = a.date
+    if (!runOut && cum > free - wasted) runOut = a.date
+    let take = q
+    while (take > 0 && left.length) { const u = Math.min(take, left[0]!.qty); left[0]!.qty -= u; take -= u; if (left[0]!.qty <= 0) left.shift() }
   })
   const orderBy = runOut ? addDays(runOut, -it.lead) : null
   let level: Forecast['level'] = 'green'
   if (orderBy) { const dd = dayDiff(t0, orderBy); level = dd <= 3 ? 'red' : dd <= 7 ? 'yellow' : 'green' }
-  const low = it.stock < it.target * 0.1
+  const low = usable < it.target * 0.1
   return { planned: cum, runOut, orderBy, level, low, neg: it.stock < 0 }
 }
 
@@ -142,7 +157,7 @@ export function orderInfo(db: DB, it: Item): OrderInfo {
   const t0 = today()
   const expected = orders.map(o => o.expected || addDays(o.date, it.lead)).sort()[0]!
   if (expected < t0) return { open, expected, orders, state: 'late' }
-  const short = it.stock + open - plannedUse(db, it, addDays(t0, it.lead)) < reserveQty(db, it)
+  const short = usableStock(db, it) + open - plannedUse(db, it, addDays(t0, it.lead)) < reserveQty(db, it)
   return { open, expected, orders, state: short ? 'short' : 'ordered' }
 }
 /** a megrendelendő anyagok: a rendelés leadása után kikerülnek, kivéve ha a mennyiség nem elég, késik a szállítás vagy a készlet mínuszban van */

@@ -98,8 +98,9 @@ const alerts = computed(() => todoAlerts(data.db))
 const todoBadge = computed(() => alerts.value.total)
 const todoTitle = computed(() => alerts.value.parts.join(' · '))
 /** v2.12b 3. pont A2: a raktári figyelmeztetés helyett számjelvény a Raktár menüponton (rámutatásra az anyagnevek) */
-const stockBadge = computed(() => inv.alerts.length)
-const stockTitle = computed(() => `Megrendelendő: ${inv.alerts.map(i => i.name).join(', ')}`)
+// v2.24 4. pont 3.: a közeledő lejárat is itt jelez (a Teendőkbe nem kerül)
+const stockBadge = computed(() => inv.badge)
+const stockTitle = computed(() => inv.badgeTitle)
 /** v2.12b 3. pont A1: a demó-tájékoztató csak az első indításkor (eszközönként egyszer), utána kis „Demó” jelvény a logó mellett */
 const INTRO_KEY = 'molio-demo-intro'
 const introOpen = ref(false)

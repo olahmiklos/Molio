@@ -1,6 +1,7 @@
 // Szabályalapú szövegértelmezés (1.0 verzió, specifikáció 2.2.1, 2.2.6, 2.2.7)
 // A referencia-implementáció a 07_Demo/index.html; ez a modul annak szabályait követi,
 // kiegészítve a v1.9 specifikáció szerinti tejfog-, szóbeli fogjelölés- és fogfelszín-felismeréssel.
+import { BRIDGE_FIX_TOK, isMatAdj } from './v224'
 import { norm } from './dates'
 import { activeSynonyms, applySynonyms } from './codesets'
 import type { Dentition, Item, StatusDef, Surface, SurfaceMap, TreatmentType } from './types'
@@ -94,7 +95,7 @@ function negationMask(toks: string[]): Set<number> {
       const t = toks[k]!
       if (t === 'nem' || t === 'megsem') {
         const nx = toks[k + 1]
-        if (k + 1 > e || !nx || nx === '|' || NUMW_TOK(nx) || teeth.has(k + 1) || nx === 'csak' || nx === 'is') continue
+        if (k + 1 > e || !nx || nx === '|' || NUMW_TOK(nx) || teeth.has(k + 1) || nx === 'csak' || nx === 'is' || isMatAdj(nx)) continue
         if ((nx === 'a' || nx === 'az') && (teeth.has(k + 2) || NUMW_TOK(toks[k + 2]))) continue
         mask(s, e, k); break
       }
@@ -790,7 +791,7 @@ export interface ItemPair { tooth: number | null; typeId: string; /** v2.11 2. p
   pontic?: number[]
   /** B-050: a mondatban érvénytelen fogszám hangzott el (pl. 29) – a tétel fog nélküli, jelölt, nem kerül másik fogra */
   invalid?: number }
-export interface SuggestPair extends ItemPair { dueDays: number | null; urgent: boolean; /** v2.11 2. pont (c): jövőre utaló kifejezésből (következő teendő) */ next?: boolean }
+export interface SuggestPair extends ItemPair { dueDays: number | null; urgent: boolean; /** v2.11 2. pont (c): jövőre utaló kifejezésből (következő teendő) */ next?: boolean; /** v2.24 (B-132): a kész híd rögzítése */ bridgeFix?: boolean }
 export interface SideConflict { n: number; said: string; expected: string; key: string }
 export interface ItemParse {
   /** elvégzett műveletek: fog × művelet, mondatrészenként szétbontva */
@@ -894,6 +895,17 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     const ab = bridgeAbutments(back), span = ab && bridgeSpan(ab)?.range
     return span && other.every(n => span.includes(n) || back.includes(n)) ? ab : null
   }
+  /** v2.24 (B-132): a híd rögzítésének fogai – a mondatrészé (tartománynál a két szélső), a mondat elején művelet nélkül felsoroltak, az előkészített pillérek; különben fog nélkül */
+  const fixTeeth = (ci: number, future: boolean, own: number[], rng?: ToothRangeHit): number[] => {
+    if (rng) return [rng.teeth[0]!, rng.teeth[rng.teeth.length - 1]!]
+    if (own.length) return own
+    for (let k = ci - 1; k >= 0 && !tx.sentEnd.has(clauses[k]!.to + 1); k--) {
+      const p = clauses[k]!, ms = mentions.filter(m => m.start >= p.from && m.start <= p.to)
+      if (clauseHasType(p)) break
+      if (ms.length) return [...new Set([...groups.filter(g => g.some(m => ms.includes(m))).flat().map(m => m.n), ...ms.map(m => m.n)])]
+    }
+    return preppedFor(ci, future) || []
+  }
   clauses.forEach((c, ci) => {
     const rng = ranges.find(r => r.start >= c.from && r.start <= c.to)
     const own = mentions.filter(m => m.start >= c.from && m.start <= c.to)
@@ -925,7 +937,9 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
       if (teeth.length) current = teeth
       return
     }
-    const target = teeth.length ? teeth : current
+    // v2.24 (B-132): a kész híd rögzítése csak a kimondott (vagy a hídhoz előkészített) fogakra kerül, a húzott fogra nem
+    const bridgeFix = toks.slice(c.from, c.to + 1).includes(BRIDGE_FIX_TOK)
+    const target = bridgeFix ? fixTeeth(ci, future, teeth, rng) : teeth.length ? teeth : current
     // v2.20 (B-104): a felsorolt fogakra mondott híd egy tétel; v2.22 3. pont: a kimondott pillérek közötti fog pótolt fogként a hídhoz tartozik
     // v2.23 (B-124): a fogszám nélkül mondott híd pillérei az előtte előkészített fogak; B-121: az ideiglenes híd tagjai (a pótolt fog is)
     const tempHere = [tempId, longTempCrown(st.types)].find(id => !!id && types.has(id))
@@ -949,7 +963,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
         if (RECALL_TYPES.has(id) && !future) return // ismétlődő kontroll: az Emlékeztetők kezeli (spec 8. pont); a „két hét múlva kontroll” következő teendő
         const sp = spanType(id) ? rng?.teeth || listSpan : null
         const ts: (number | null)[] = bound(id) ? (sp ? [sp[0]!] : id === tempHere && tempTeeth?.length ? tempTeeth : target.length ? target : [null]) : [null]
-        ts.forEach(t => { const p: SuggestPair = { tooth: t, typeId: id, dueDays: dueHere, urgent, ...(future ? { next: true } : {}), ...(sp ? { range: sp, ...(rng ? {} : { listed: true, ...pontic }) } : {}) }; suggested.push(p); group.push(p) })
+        ts.forEach(t => { const p: SuggestPair = { tooth: t, typeId: id, dueDays: dueHere, urgent, ...(future ? { next: true } : {}), ...(bridgeFix && st.types.find(x => x.id === id)?.code === 'KO05' ? { bridgeFix: true } : {}), ...(sp ? { range: sp, ...(rng ? {} : { listed: true, ...pontic }) } : {}) }; suggested.push(p); group.push(p) })
         ;(teeth.length ? teeth : target).forEach(t => allTeeth.add(t))
       } else {
         doneTypes.add(id)

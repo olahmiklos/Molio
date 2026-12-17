@@ -9,6 +9,7 @@ import { SOUND_STOP } from './dict/sound'
 import { nearest, similarity } from './dict/similar'
 import { SITE_ID } from './defaults'
 import { FILL_NEW, fillName } from './v222'
+import { foreignWord, matNameAt } from './v224'
 
 export interface MatMention {
   /** a javasolt név (eredeti írásmóddal, rag nélkül) */
@@ -88,7 +89,15 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
     const segs = sent.split(/[,:]+/).map(s => s.match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) || [])
     segs.forEach((W, si) => {
       if (W.some(w => /^(?:nem|megsem|nelkul|elmarad)/.test(w))) return
+      /** v2.24 (B-131): a művelet / anyag utáni mondatrész csak nevek felsorolása („…, Guidor és Fuzykon”) */
+      const pure = si > 0 && segs[si - 1]!.some(w => isMat(w) || /huzas|tomes|implant|augment|varr|kezeles/.test(w)) && W.join(' ').split(/ (?:es|meg|valamint|plusz) /).every(g => g.split(' ').every(w => isMat(w) || (caps(w) && unk(w)) || !!matNameAt([w], 0)))
       for (let i = 0; i < W.length; i++) {
+        // v2.24 (B-131): ismert anyagnév szövegkörnyezet nélkül is („15-ös foghúzás, PRF és sticky bone.”)
+        const mn = W.some(w => OLD_CTX.test(w)) ? null : matNameAt(W, i)
+        if (mn && !mn.heard.split(' ').every(w => knownWord(w, vocab))) {
+          if (!out.some(m => m.heard === mn.heard)) out.push({ name: mn.name, heard: mn.heard, next })
+          inherit = true; i = mn.to; continue
+        }
         const pre = compoundMat(W[i]!, vocab)
         if (pre) {
           const name = origOf(W[i]!).slice(0, pre.length)
@@ -108,7 +117,10 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
         const phraseCaps = W.slice(i, j + 1).some(caps)
         // ismert anyag után „és”-sel: „PRF és sticky bone” – a mondatrész végéig tartó név, művelet / köznapi szó nem
         const listed = /^(?:es|meg|valamint|plusz)$/.test(p1) && isMat(p2) && !W.slice(i, j + 1).some(w => ACTION.test(stripHy(w))) && (!n1 || GLUE_VERB.test(n1) || USE_VERB.test(n1) || PUT_VERB.test(n1) || BREAK.has(n1))
-        const cue = strong || listed || (inherit && /^(?:es|meg|valamint|plusz)$/.test(p1))
+        // v2.24 (B-131): a felsorolás önálló tagja idegen írásképű (márkanévszerű) névvel, kezelést mondó mondatban
+        const alone = (i === 0 || /^(?:es|meg|valamint|plusz)$/.test(p1)) && (!n1 || /^(?:es|meg|valamint|plusz)$/.test(n1)) && (W.slice(i, j + 1).some(foreignWord) || (phraseCaps && pure)) && !W.slice(i, j + 1).some(w => ACTION.test(stripHy(w)))
+          && segs.some(g => g.some(w => /^(?:\d|.*(?:huzas|tomes|implant|augment|varr|korona|kezeles))/.test(w) || isMat(w)))
+        const cue = strong || listed || alone || (inherit && /^(?:es|meg|valamint|plusz)$/.test(p1))
           || (UNIT.test(p1) && (/^\d+$/.test(p2) || NUMW[p2] !== undefined || p2 === 'kis'))
           || W.slice(i, j + 1).some(w => NOUN_NEW.test(w)) || (phraseCaps && NOUN_KNOWN.test(n1))
           || (instr && glueNear)

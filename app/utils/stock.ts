@@ -2,7 +2,7 @@
 // kiadása, lejáró tételek, rendelési javaslat, LOT-keresés (visszahívás). Tiszta függvények, a store-ok és a seed is ezt használja.
 import { addDays, dayDiff, today, uid } from './dates'
 import type { DB, Item, Lot, LotUse, Movement } from './types'
-import { forecastItem, futureAppts, orderInfo, pkgFor, reserveQty, surfacesFor } from './logic'
+import { expiredQty, forecastItem, futureAppts, isExpired, orderInfo, pkgFor, reserveQty, surfacesFor, usableStock, weeklyUse } from './logic'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 
@@ -40,25 +40,51 @@ export function receiveStock(db: DB, it: Item, inp: ReceiveInput): Movement {
 export const lotsOf = (db: Pick<DB, 'lots'>, itemId: string) =>
   db.lots.filter(l => l.item === itemId && l.qty > 0).sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999') || a.received.localeCompare(b.received))
 
-/** melyik tételekből fogyna a mennyiség (előnézet, nem módosít) */
-export function previewLots(db: Pick<DB, 'lots'>, itemId: string, qty: number): LotUse[] {
+const takeLots = (lots: Lot[], qty: number, expired = false): LotUse[] => {
   const out: LotUse[] = []
   let left = qty
-  for (const l of lotsOf(db, itemId)) {
+  for (const l of lots) {
     if (left <= 0) break
     const q = Math.min(l.qty, left)
-    out.push({ lot: l.lot, expiry: l.expiry, qty: q }); left -= q
+    out.push({ lot: l.lot, expiry: l.expiry, qty: q, ...(expired ? { expired: true } : {}) }); left -= q
   }
   return out
 }
+const sumQty = (l: { qty: number }[]) => l.reduce((s, x) => s + x.qty, 0)
+/**
+ * v2.24 3. pont: miből fogyna a mennyiség – a legkorábban lejáró érvényes tételekből (a lejárat napján még érvényes), utána a LOT nélküli
+ * (nem lejárt) maradékból; `missing`: ami ezekből nem telik ki, `expired`: a lejárt tételek, amelyekből csak megerősítéssel fogyhat.
+ */
+export interface LotPlan { lots: LotUse[]; missing: number; expired: LotUse[] }
+export function planLots(db: Pick<DB, 'lots' | 'items'>, itemId: string, qty: number, day = today()): LotPlan {
+  const all = lotsOf(db, itemId), it = db.items.find(i => i.id === itemId)
+  const lots = takeLots(all.filter(l => !isExpired(l, day)), qty)
+  const missing = Math.max(0, r2(qty - sumQty(lots) - (it ? untrackedQty(db, it) : 0)))
+  return { lots, missing, expired: missing > 0 ? takeLots(all.filter(l => isExpired(l, day)), missing, true) : [] }
+}
+/** melyik tételekből fogyna a mennyiség (előnézet, nem módosít); lejártból csak `useExpired` mellett */
+export function previewLots(db: Pick<DB, 'lots' | 'items'>, itemId: string, qty: number, day = today(), useExpired = false): LotUse[] {
+  const p = planLots(db, itemId, qty, day)
+  return useExpired ? [...p.lots, ...p.expired] : p.lots
+}
 
-/** kiadás (felhasználás): a készlet csökken, a LOT-ok lejárat szerint fogynak */
-export function consumeStock(db: DB, it: Item, qty: number): LotUse[] {
-  const used = previewLots(db, it.id, qty)
-  used.forEach(u => { const l = db.lots.find(x => x.item === it.id && x.lot === u.lot && x.expiry === u.expiry && x.qty > 0); if (l) l.qty -= u.qty })
+/** kiadás (felhasználás): a készlet csökken, az érvényes LOT-ok lejárat szerint fogynak; lejártból csak megerősítéssel (v2.24 3. pont) */
+export function consumeStock(db: DB, it: Item, qty: number, day = today(), useExpired = false): LotUse[] {
+  const used = previewLots(db, it.id, qty, day, useExpired)
+  used.forEach(u => { const l = db.lots.find(x => x.item === it.id && x.lot === u.lot && x.expiry === u.expiry && x.qty >= u.qty); if (l) l.qty -= u.qty })
   db.lots = db.lots.filter(l => l.qty > 0)
   it.stock -= qty
   return used
+}
+/** v2.24 4. pont 6.: a lejárt tétel selejtezése – a mennyiség lekerül a készletről, a mozgásnaplóban nyoma marad */
+export function scrapLot(db: DB, lotId: string, by = ''): Movement | null {
+  const l = db.lots.find(x => x.id === lotId), it = l && db.items.find(i => i.id === l.item)
+  if (!l || !it || !isExpired(l)) return null
+  db.lots = db.lots.filter(x => x.id !== lotId)
+  it.stock -= l.qty
+  const m: Movement = { id: uid(), item: it.id, date: today(), qty: -l.qty, kind: 'scrap', note: 'Selejtezés – lejárt tétel' + (by ? ` (${by})` : ''), lot: l.lot, expiry: l.expiry }
+  db.movements.push(m)
+  return m
 }
 
 /** visszavét (utólagos módosításkor csökkent a felhasznált mennyiség): a legkorábban lejáró tételhez kerül vissza */
@@ -79,14 +105,49 @@ export function returnStock(db: DB, it: Item, qty: number, lots?: LotUse[]) {
 export const untrackedQty = (db: Pick<DB, 'lots'>, it: Item) => Math.max(0, it.stock - lotsOf(db, it.id).reduce((s, l) => s + l.qty, 0))
 
 /* ---------- lejárat ---------- */
-export interface ExpiryRow { lot: Lot; item: Item; days: number; level: 'red' | 'yellow' | 'green' }
+export interface ExpiryRow { lot: Lot; item: Item; days: number; level: 'red' | 'yellow' | 'green'; /** v2.24 4. pont: a lejáratig várhatóan el nem fogyó mennyiség */ left: number }
+/** v2.24 4. pont 1.: a sárga és a piros jelzés napjai; hosszú beszerzési időnél a piros legalább a beszerzési idő + 14 nap */
+export const EXP_WARN = 60, EXP_RED = 30
+const daysOr = (v: number | null | undefined, d: number) => (v === null || v === undefined || !(Number(v) >= 0) ? d : Number(v))
+export function expiryLimits(it: Pick<Item, 'expWarn' | 'expRed' | 'lead'>): { warn: number; red: number } {
+  const own = daysOr(it.expRed, EXP_RED), byLead = (it.lead || 0) + 14
+  const red = byLead > EXP_RED ? Math.max(own, byLead) : own
+  return { red, warn: Math.max(red, daysOr(it.expWarn, EXP_WARN)) }
+}
+/** tételenként a lejáratig várhatóan megmaradó mennyiség (a korábban lejáró fogy előbb; a lefoglalt kezelések és a heti fogyás közül a nagyobb) */
+export function lotLeftovers(db: DB, it: Item): Map<string, number> {
+  const t0 = today(), out = new Map<string, number>(), perDay = weeklyUse(db, it) / 7
+  const plan = futureAppts(db).map(a => ({ date: a.date, q: pkgFor(db, a.typeIds, a.planned?.teeth.length || 1, surfacesFor(a.planned?.teeth || [], a.planned?.surfaces))[it.id] || 0 })).filter(x => x.q)
+  let used = 0
+  lotsOf(db, it.id).forEach(l => {
+    if (!l.expiry || isExpired(l, t0)) { out.set(l.id, l.expiry ? l.qty : 0); return }
+    const need = Math.max(plan.filter(x => x.date <= l.expiry).reduce((s, x) => s + x.q, 0), perDay * (dayDiff(t0, l.expiry) + 1))
+    const take = Math.min(l.qty, Math.max(0, need - used))
+    used += take; out.set(l.id, Math.max(0, Math.round(l.qty - take)))
+  })
+  return out
+}
 export function expiryRows(db: DB, within = 90): ExpiryRow[] {
-  const t0 = today()
-  return db.lots.filter(l => l.qty > 0 && l.expiry).map(l => {
-    const item = db.items.find(i => i.id === l.item)!
-    const days = dayDiff(t0, l.expiry)
-    return { lot: l, item, days, level: (days < 0 ? 'red' : days <= 30 ? 'red' : days <= 60 ? 'yellow' : 'green') as ExpiryRow['level'] }
-  }).filter(r => r.item && r.days <= within).sort((a, b) => a.days - b.days)
+  const t0 = today(), left = new Map<string, Map<string, number>>()
+  return db.lots.filter(l => l.qty > 0 && l.expiry).flatMap(l => {
+    const item = db.items.find(i => i.id === l.item); if (!item) return []
+    const days = dayDiff(t0, l.expiry), lim = expiryLimits(item)
+    if (days > Math.max(within, lim.warn)) return []
+    if (!left.has(item.id)) left.set(item.id, lotLeftovers(db, item))
+    const rest = left.get(item.id)!.get(l.id) || 0
+    return [{ lot: l, item, days, left: rest, level: (days <= lim.red ? 'red' : days <= lim.warn && rest > 0 ? 'yellow' : 'green') as ExpiryRow['level'] }]
+  }).sort((a, b) => a.days - b.days)
+}
+/** v2.24 4. pont 2.: „Artikain, LOT AR24-0915: 25 nap múlva lejár, kb. 12 ampulla megmarad” */
+export const expiryText = (r: ExpiryRow) => `${r.item.name.split(/\s*[,(]/)[0]}, LOT ${r.lot.lot}: ` + (r.days < 0 ? `lejárt, ${r.lot.qty} ${r.item.unit} selejtezendő` : `${r.days ? `${r.days} nap múlva` : 'ma'} lejár${r.left > 0 ? `, kb. ${r.left} ${r.item.unit} megmarad` : ', addig várhatóan elfogy'}`)
+/** v2.24 4. pont 5.: a várható anyagok, amelyekből használható (érvényes vagy LOT nélküli) nincs elég, csak lejárt */
+export interface LotAsk { item: string; name: string; lots: LotUse[]; missing: number; unit: string }
+export function expiredOnly(db: Pick<DB, 'lots' | 'items'>, mats: { item: string; qty: number }[], day = today()): LotAsk[] {
+  return mats.flatMap(m => {
+    const it = db.items.find(i => i.id === m.item); if (!it || it.incomplete || !(m.qty > 0)) return []
+    const p = planLots(db, m.item, m.qty, day)
+    return p.expired.length ? [{ item: it.id, name: it.name, lots: p.expired, missing: p.missing, unit: it.unit }] : []
+  })
 }
 
 /* ---------- rendelési javaslat ---------- */
@@ -112,13 +173,13 @@ export function orderSuggestions(db: DB): Suggestion[] {
     futureAppts(db).filter(a => a.date <= until).forEach(a => {
       leadUse += pkgFor(db, a.typeIds, a.planned?.teeth.length || 1, surfacesFor(a.planned?.teeth || [], a.planned?.surfaces))[it.id] || 0
     })
-    const ord = onOrder(it.id)
-    let qty = Math.max(0, Math.ceil(it.target - (it.stock - leadUse) - ord))
-    if (!qty && (oi.state === 'short' || oi.state === 'late')) qty = Math.max(1, Math.ceil(reserveQty(db, it) - (it.stock + ord - leadUse)))
+    const ord = onOrder(it.id), bad = expiredQty(db, it.id), stock = usableStock(db, it) // v2.24 4. pont 4.: a lejárt készlet nem használható
+    let qty = Math.max(0, Math.ceil(it.target - (stock - leadUse) - ord))
+    if (!qty && (oi.state === 'short' || oi.state === 'late')) qty = Math.max(1, Math.ceil(reserveQty(db, it) - (stock + ord - leadUse)))
     if (!qty) return
     const reason = oi.state === 'short' ? 'Megrendelve, de a mennyiség nem fedezi a várható fogyást – újabb megrendelés szükséges lehet'
       : oi.state === 'late' ? `Késik a szállítás (várható beérkezés: ${oi.expected})`
-      : f.neg ? 'a készlet mínuszban van' : f.low ? 'a készlet a célkészlet 10%-a alatt van' : `várhatóan elfogy: ${f.runOut}`
+      : f.neg ? 'a készlet mínuszban van' : bad > 0 && (f.low || f.runOut === t0) ? `a készletből ${bad} ${it.unit} lejárt` : f.low ? 'a készlet a célkészlet 10%-a alatt van' : `várhatóan elfogy: ${f.runOut}`
     out.push({ item: it, qty, reason, orderBy: f.orderBy, level: f.neg || f.low || oi.state !== 'none' ? 'red' : f.level, onOrder: ord })
   })
   return out.sort((a, b) => (a.item.supplier || '').localeCompare(b.item.supplier || '', 'hu') || (a.orderBy || '9999').localeCompare(b.orderBy || '9999'))

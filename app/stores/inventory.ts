@@ -5,7 +5,7 @@ import { addDays, dayDiff, dow, today, uid } from '~/utils/dates'
 import type { Item, TreatmentType } from '~/utils/types'
 import { attention, forecastItem, futureAppts, pkgFor, surfacesFor } from '~/utils/logic'
 import { SITE_ID } from '~/utils/defaults'
-import { applyReceiptToOrder, expiryRows, lotSearch, lotsOf, orderSuggestions, receiveStock, untrackedQty, weightedAvg, type ReceiveInput } from '~/utils/stock'
+import { applyReceiptToOrder, expiryRows, expiryText, lotSearch, lotsOf, orderSuggestions, receiveStock, scrapLot, untrackedQty, weightedAvg, type ReceiveInput } from '~/utils/stock'
 
 export const useInventoryStore = defineStore('inventory', () => {
   const data = useDataStore()
@@ -48,6 +48,11 @@ export const useInventoryStore = defineStore('inventory', () => {
   const lots = (id: string) => lotsOf(db.value, id)
   const untracked = (it: Item) => untrackedQty(db.value, it)
   const expiring = computed(() => expiryRows(db.value, 90))
+  /** v2.24 4. pont: a lejárat miatt teendőt igénylő tételek (piros, sárga, lejárt) és a menüjelvény: a megrendelendő és a lejáró anyagok együtt */
+  const expiryAlerts = computed(() => expiring.value.filter(r => r.level !== 'green'))
+  const badge = computed(() => new Set([...alerts.value.map(i => i.id), ...expiryAlerts.value.map(r => r.item.id)]).size)
+  const badgeTitle = computed(() => [alerts.value.length ? `Megrendelendő: ${alerts.value.map(i => i.name).join(', ')}` : '', ...expiryAlerts.value.map(expiryText)].filter(Boolean).join('\n'))
+  const scrap = (lotId: string) => scrapLot(db.value, lotId)
   const suggestions = computed(() => orderSuggestions(db.value))
   /** a leadott, még be nem érkezett (vagy részben beérkezett) megrendelések */
   const openOrders = computed(() => db.value.orders.filter(o => o.status === 'ordered' || o.status === 'partial').sort((a, b) => b.date.localeCompare(a.date)))
@@ -110,5 +115,5 @@ export const useInventoryStore = defineStore('inventory', () => {
     return { weeks, w0 }
   }
 
-  return { itemById, typeById, groups, suppliers, alerts, forecast, rows, stockValue, movementsOf, receive, previewAvg, addItem, lots, untracked, expiring, suggestions, openOrders, allOrders, ordersOf, searchLot, markOrdered, placeOrder, quickOrder, cancelOrder, closeOrderManual, deleteItemCheck, deleteItem, addType, deleteTypeCheck, deleteType, pkgCost, weekly }
+  return { itemById, typeById, groups, suppliers, alerts, forecast, rows, stockValue, movementsOf, receive, previewAvg, addItem, lots, untracked, expiring, expiryAlerts, badge, badgeTitle, scrap, suggestions, openOrders, allOrders, ordersOf, searchLot, markOrdered, placeOrder, quickOrder, cancelOrder, closeOrderManual, deleteItemCheck, deleteItem, addType, deleteTypeCheck, deleteType, pkgCost, weekly }
 })

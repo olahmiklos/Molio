@@ -6,6 +6,7 @@ import { toothRange } from './teeth'
 import type { TreatmentType } from './types'
 import { CATALOG_ROWS } from './catalog219'
 import { lev } from './dict/similar'
+import { rewriteV224 } from './v224'
 
 /* =====================================================================
  * B-119: fogszínt csak tömés, korona, híd, héj, betét és pótlás kap
@@ -44,7 +45,8 @@ const LEAD = new RegExp(`^(?:(?:es|majd|az?)\\s+)*${NEXT}(?:\\s+az?)?$`)
 export function futureLead(toks: string[], from: number, tooth: number): number {
   return tooth > from && LEAD.test(toks.slice(from, tooth).join(' ')) ? tooth - from : 0
 }
-export function rewriteV223(s: string): string {
+export function rewriteV223(s0: string): string {
+  let s = rewriteV224(s0)
   if (/ideiglenes/.test(s)) s = s.replace(TEMP_HID_OFF, 'korona eltavolitasa').replace(TEMP_HID_ON, `ideiglenes korona ${TEMP_BRIDGE_TOK}`)
   if (/mulva|kovetkezo alkalom|jovo/.test(s)) s = s.replace(/(?<![a-z])(?:be|meg)?tom(?:juk|om|ni)(?![a-z])/g, 'tomes').replace(SPLIT_NEXT, '$1, $2')
   if (/koron/.test(s)) s = s.replace(FIX_AFTER, 'korona rogzites').replace(FIX_BEFORE, 'korona rogzites').replace(HAND_AFTER, '')
