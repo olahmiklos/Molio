@@ -253,3 +253,36 @@ describe('ellenőrzés: a valódi felvételek félrehallott részei nem vesznek 
   })
   it('a mérce és a program forrásában nincs rájuk szabott alak', () => { for (const f of ['../app/utils/dict/segment.ts', '../app/utils/dict/baseData.ts', '../app/utils/dict/pipeline.ts', '../app/utils/parser.ts', '../app/utils/v220.ts']) expect(src(f), f).not.toMatch(/baland|nyakit|sohatos|(?<!a)lab ?eleles|radio/i) })
 })
+
+describe('visszalépések a v2.24-hez képest (különbségi ellenőrzés)', () => {
+  it('a félrehallott szó a szószerkezetében javul: korona eltávolítása marad, nem koronaelőkészítés', async () => {
+    const l = await load()
+    for (const s of ['Jobb alsó hatos korona eltávolíbtása.', 'Jobb alsó hatos korona eltásvolítása.', 'Jobb alsó hatos korona eltávolítáksa.']) { l.dictate(s); expect(l.list(), s).toEqual(['46:ko06']) }
+    l.dictate('46-os korona brekegése.'); expect(l.t.askBlock.notUnderstood.join()).toContain('korona brekegése')
+  })
+  it('egy kimondott mennyiség egyszer számít; nyitott kérdés alatt más anyag nem fogy helyette', async () => {
+    const l = await load()
+    for (const w of ['livokain', 'lidogain', 'lidokaim']) {
+      l.dictate(`46-os ideiglenes tömés, egy ampulla ${w}.`); expect(l.t.parsed.qty, w).toEqual({ lido: 1 }); expect(l.qty('amp'), w).toBe(0)
+      const r = l.save(); expect(r.materials.some(m => ['amp', 'lido'].includes(m.item)), w).toBe(!openClarify(r).length)
+    }
+  })
+  it('eltávolított korona melletti ragasztás nem rögzítés; a kimondott fogra nem terjed át a másik fog művelete', async () => {
+    const l = await load()
+    for (const s of ['42-es korona eltávolítása. Ragasztás Fuji Plusszal.', '42-es korona eltávolítása, ragasztás Fuji Plusszal.', '42-es korona eltávolítása ragasztás Fuji Plusszal']) { l.dictate(s); expect(l.list(), s).toEqual(['42:ko06']) }
+    l.dictate('Jobb fent nyolc brekegés, jobb lenn kettő barázdazárás.'); expect(l.list()).toEqual(['42:sz05'])
+    l.dictate('Bal alsó hét brekegés. A bal brekő gyökérkezelés.'); expect(l.list()).toEqual([]); expect(l.ask()).toContain('Gyökérkezelés – melyik fog?')
+  })
+  it('a törzsadatbeli flow-márka félrehallva nem új anyag; a következő alkalom műveletnév nélkül is külön mondatrész', () => {
+    for (const [w, id] of [['Grdia', 'kompflow'], ['Grada', 'kompflow'], ['Brillant', 'brillflow']] as const) { expect(news(`37-es gyökérkezelés, ${w} Flow.`), w).toEqual([]); expect(Q(`37-es gyökérkezelés, ${w} Flow.`)[id], w).toBe('1') }
+    expect(news('37-es tömés, Tetric Flow.')).toEqual(['Tetric Flow'])
+    expect(D('44-es periapikális röntgen következő ülésben 25-ös brekegés')).toEqual(['44:rtg'])
+    expect(D('A bal felső hat fogoz gyökérkezelés.')).toEqual(['26:gyoker'])
+  })
+  it('„Nem értettem”: a teljesen feldolgozott szakasz nem szerepel, a maradék igen; a kérdésben a törzsadatbeli név', async () => {
+    const l = await load(), nu = () => l.t.askBlock.notUnderstood
+    for (const s of ['16-os foghúzás. Fedésnek szutúra.', '24-es tömés. Grádia A2 poszteriorral.', 'Két tömés, 36-os és 37-es, mindkettő A2.']) { l.dictate(s); expect(nu(), s).toEqual([]) }
+    l.dictate('24-es tömés. Fedésnek brekegő masszát kentünk.'); expect(nu().length + l.ask().length).toBeGreaterThan(0)
+    l.dictate('24-es tömés. Ionoszil.'); expect(l.ask()[0]).toMatch(/^„ionoszil” = Ionoseal\??$/)
+  })
+})

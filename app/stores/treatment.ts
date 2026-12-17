@@ -705,7 +705,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value; if (!x) return []
     // v2.11 2. pont (e): a tartományra vonatkozó tétel (híd) egy sor a tartomány első fogán, tagonkénti díjjal
     // v2.15 3. pont (B-078): a fog nélküli tervezett tétel a diktált foggal töltődik ki (nem lesz mellette új, dupla díjú tétel)
-    return spanItems(assembleItems({ planItems: planFill.value.plan, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf, tooth) => itemFee(db.value, tid, sf, tooth), notes: { ...rootNotes.value, ...fillNote.value, ...x.planNotes }, loose: loosePairs.value, negDone: negated.value.pairs, later: itemParse.value.suggested.filter(p => (x.dictTypes || []).includes(p.typeId)) }), itemParse.value.done, db.value.types)
+    return spanItems(assembleItems({ said: parsed.value.teeth, planItems: planFill.value.plan, dictDone: itemParse.value.done, assign: x.assign, teeth: x.teeth, types: x.types, rmPairs: x.rmPairs, itemState: x.itemState, notDone: x.notDone, hasPlan: x.hasPlan, isBound, surfaces: surfaces.value, fee: (tid, sf, tooth) => itemFee(db.value, tid, sf, tooth), notes: { ...rootNotes.value, ...fillNote.value, ...x.planNotes }, loose: loosePairs.value, negDone: negated.value.pairs, later: itemParse.value.suggested.filter(p => (x.dictTypes || []).includes(p.typeId)) }), itemParse.value.done, db.value.types)
   })
   /** v2.19b (gyűjtő v2.19 3. pont 7.): az előnézetben áthúzott, „nem történt” jelzésű tagadott műveletek és anyagok (a mentett tételek közé nem kerülnek) */
   const negatedView = computed<{ key: string; label: string; kind: 'tetel' | 'anyag' }[]>(() => {
@@ -1630,6 +1630,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const part = (l: string[] | undefined) => (l || []).some(k => k.split(' ').some(p => p.length >= 4 && w[0]!.startsWith(p.replace(/\*$/, ''))))
     return opAt(w, 0, vocab.value) || part(vocab.value.ops) ? 'kezeles' : matAt(w, 0, vocab.value) || part(vocab.value.mats) ? 'anyag' : null
   }
+  /** anyagnál a törzsadatbeli név („Ionoseal”), nem a belső kulcsszó */
+  const simLabel = (id: string, label: string, g: AskQ['group']) => { const it = g === 'anyag' ? db.value.items.filter(i => (i.kw || []).some(k => !k.trim().includes(' ') && id.startsWith(norm(k).replace(/\*$/, '')))) : []; return it.length === 1 ? inm(it[0]!.id) : label.replace(/\?$/, '') }
   const asks = computed<Ask[]>(() => {
     const x = s.value; if (!x || x.recordId || x.mode !== 'treat') return []
     const out: Ask[] = [...pairAsks.value], setT = (k: string, n: number) => { if (!validTooth(n)) return; x.askTooth = { ...(x.askTooth || {}), [k]: n }; applyParse(); saveDraft() }
@@ -1641,7 +1643,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     flags.value.filter(f => f.kind === 'similar' && open(f)).forEach(f => { const g = simGroup(f); if (!g || (g === 'fog' && unplaced.value.length)) return
       // az anyag a mondatrészben úgyis megvan („egy appulla artikain”)
       if (g === 'anyag') { const c = rawClauses.value.find(v => norm(v).includes(f.key.slice(4))), gr = (id: string) => db.value.items.find(i => i.id === id)?.group, w = f.choices[0]!.id; if (c && clauseInfo(c).mats.some(m => db.value.items.some(i => gr(m) === i.group && (i.kw || []).some(k => norm(k).split(' ').some(p => p.length >= 5 && w.startsWith(p.replace(/\*$/, ''))))))) return }
-      out.push({ key: f.key, group: g, title: `„${f.data?.word || f.key.slice(4)}” = ${f.choices[0]!.label}`, heard: heardWord(f.key.slice(4)), choices: [...f.choices.filter(c => c.id !== '__none').map(c => ({ id: c.id, label: c.label.replace(/\?$/, '') })), { id: '__none', label: 'Egyik sem' }], ...(g === 'fog' ? {} : { suggested: f.choices[0]!.id }), ...(g === 'anyag' ? { hold: { name: f.key.slice(4) } } : { hold: { typeIds: db.value.types.filter(t => !t.off && !t.variantOf && (t.kw || []).some(k => f.choices[0]!.id.startsWith(norm(k).replace(/\*$/, '')))).slice(0, 1).map(t => t.id), tooth: parsed.value.teeth.length === 1 ? parsed.value.teeth[0]! : null } }), run: c => resolveFlag(f, c) }) })
+      out.push({ key: f.key, group: g, title: `„${f.data?.word || f.key.slice(4)}” = ${simLabel(f.choices[0]!.id, f.choices[0]!.label, g)}?`, heard: heardWord(f.key.slice(4)), choices: [...f.choices.filter(c => c.id !== '__none').map(c => ({ id: c.id, label: simLabel(c.id, c.label, g) })), { id: '__none', label: 'Egyik sem' }], ...(g === 'fog' ? {} : { suggested: f.choices[0]!.id }), ...(g === 'anyag' ? { hold: { name: f.key.slice(4) } } : { hold: { typeIds: db.value.types.filter(t => !t.off && !t.variantOf && (t.kw || []).some(k => f.choices[0]!.id.startsWith(norm(k).replace(/\*$/, '')))).slice(0, 1).map(t => t.id), tooth: parsed.value.teeth.length === 1 ? parsed.value.teeth[0]! : null } }), run: c => resolveFlag(f, c) }) })
     aiItemFlags.value.filter(open).forEach(f => out.push({ key: f.key, group: 'kezeles', title: f.data?.swap ? f.title : `${f.title.replace(/^(AI|Szabály) szerint: /, '')}?`, heard: f.data?.typeId ? heardType(String(f.data.typeId)) : '', choices: f.data?.swap ? f.choices.map(c => ({ id: c.id, label: c.label + (c.id === 'ai' ? ' (AI)' : '') })) : f.data?.add ? [{ id: 'rule', label: 'Nem' }, { id: 'ai', label: 'Igen (AI)' }] : [{ id: 'rule', label: 'Igen' }, { id: 'ai', label: 'Nem (AI)' }], suggested: 'rule', run: c => resolveFlag(f, c) }))
     macroConflicts.value.filter(c => c.ask).forEach(c => out.push({ key: c.key, group: 'kezeles', title: `„${c.phrase}” – rövidítés vagy egy tétel?`, heard: c.phrase, choices: [{ id: 'macro', label: `${c.macroName} (${c.count} tétel)` }, { id: 'item', label: c.itemLabel }], suggested: 'macro', run: v => setMacroSource(c, v as 'macro' | 'item') }))
     ambOpen.value.forEach(q => out.push({ key: q.key, group: 'anyag', title: `„${q.phrase}” – melyik?`, heard: heardWord(q.words[0] || q.phrase), choices: q.cands.map(c => ({ id: c.id, label: c.label })), suggested: q.winner, hold: { item: q.item, qty: rows.value.find(r => r.id === q.item)?.qty ?? q.n }, run: c => answerAmb(q.key, c as CandId) }))
@@ -1656,7 +1658,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     return out
   })
   /** a nem értett részek: a kérdésben már szereplő és a szabad közlésként (összefoglalóban) megőrzött mondatok nélkül */
-  const NOISE = /^(?:kovetkez|kapott|fogszin|gyoker|cser|csatorn|feltagit|kitagit|rendben|keszult|ugyanugy|ugyanez|fole|ala$|reszben|ketten|feltolt|lezar|elokesz|felhasznal|elvegez)/
+  const PURPOSE = /^(?:(?:le)?fedes|(?:ala)?beleles|alabeleles|ragasztas|rogzites|cementezes|(?:le)?zaras|feltoltes|impregnalas|mindket|mindharom|mindegyik)(?:nek|re|hez|kent|to|tot|ton|tore|en|re)?$/
+  const NOISE = /^(?:mindket|mindharom|mindegyik|pos[zs]*terior|anterior|kovetkez|kapott|fogszin|gyoker|cser|csatorn|feltagit|kitagit|rendben|keszult|ugyanugy|ugyanez|fole|ala$|reszben|ketten|feltolt|lezar|elokesz|felhasznal|elvegez)/
   const TOOTHY = /^(?:fog|tejfog|jobb|bal|felso|also|fent|fenn|lent|lenn|fonn|font|felul|alul|oldal|romai|mezi|mesi|diszt|dist|okklu|occlu|inciz|vesz?t|bukk|bucc|labial|lingv|lingu|palat|nyaki|rago|felszin|szin|vegleges|ideiglenes|tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan)/
   const matWord = (w: string) => db.value.items.some(i => (i.kw || []).some(k => norm(k).split(' ').some(v => { const b = v.replace(/\*$/, ''); return b.length >= 3 && (v.endsWith('*') ? w.startsWith(b) : w === b || w.startsWith(b) && w.length - b.length <= 3) })))
   const statusWord = (n: string) => db.value.settings.statusDict.some(d => d.kw.some(k => { const b = norm(k).replace(/\*$/, ''); return new RegExp(`(?<![a-z])${b}`).test(n) }))
@@ -1670,7 +1673,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const n = norm(c), sh = /(?<![a-z0-9])[a-d][1-4]/.test(n) && !clinicalWords(n, vocab.value)
       if (!sh && free.some(f => f.includes(n))) return
       const i = clauseInfo(c), known = new Set((pipe.value.steps || []).filter(v => v.kind === 'pick' || v.kind === 'personal').map(v => norm(v.from)))
-      const unk = i.unknown.filter(w => !known.has(w) && !NOISE.test(w) && !verb(w) && !inQ(w))
+      // „korona <nem értett szó>”: a korona mellett más művelet hangozhatott el (eltávolítás, rögzítés) – legalább látszik
+      const kw = n.split(/[^a-z0-9]+/), k = kw.findIndex(w => /^koron/.test(w)), nx = kw[k + 1] || ''
+      if (k >= 0 && i.types.includes('korona') && nx.length >= 5 && !STOP_W.has(nx) && !matWord(nx) && !TOOTHY.test(nx) && !opAt(kw, k + 1, vocab.value) && !/^(?:elokesz|lenyomat|csiszol|preparal)/.test(nx)) { add(around(c, w => w === nx)); return }
+      // a teljesen értelmezett szakasz nem kerül ide: a célhatározó („fedésnek”) és a „mindkettő” önmagában nem hiányzó adat
+      const unk = i.unknown.filter(w => !(i.facts && PURPOSE.test(w)) && !known.has(w) && !NOISE.test(w) && !verb(w) && !inQ(w))
       if (unk.length) { const l = new Set(unk); add(around(c, w => l.has(w) || unk.some(u => w.startsWith(u)))); return }
       // művelet nélküli szövegrész: a sem fognak, sem felszínnek, sem anyagnak nem megfelelő szó („barázdazácás savazó gél”, „32-es fog zárt kürtt”)
       const odd = i.types.length ? [] : n.split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/\d/.test(w) && !STOP_W.has(w) && !verb(w) && !NOISE.test(w) && !TOOTHY.test(w) && !matWord(w) && !ordinalOf(w) && !cardPos(w) && !cardinalTooth(w) && numVal(w) === null && !inQ(w) && !i.flags.some(f => f.includes(w)))

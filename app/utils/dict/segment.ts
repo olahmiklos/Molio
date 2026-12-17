@@ -17,7 +17,7 @@ export const NEW_NOUN = /^(?:sealer|siler|liner|biomaterial)/
 /** összetett anyagnév utótagja különírva is („teflon zárás”) */
 export const COMP_TAIL = /^(?:le|be|el)?(?:zaras|fedes|csik|szalag|folia|(?:ala)?beleles)/
 const VERBISH = /(?:tt|tt(?:ak|ek|uk|uk|unk)|t(?:am|em|om|unk|uk)|j[ua]k|ni|va|ve|odott|edett|zott|zik|nak|nek)$/
-const CHAT = /^(?:szia|hello|helo|viszl|koszon|elnez|bocsan|gyere|varj|csokol|jonap|rendben|telefon|kave|ebed|persze|figyelj|nezd|hogyne|tessek|hobby|wifi|idojaras|idopont|penz|nelkul|cser|helyett|miatt|keszult|tortent|kimarad|elmarad)/
+const CHAT = /^(?:szia|hello|helo|viszl|koszon|elnez|bocsan|gyere|varj|csokol|jonap|rendben|telefon|kave|ebed|persze|figyelj|nezd|hogyne|tessek|hobby|wifi|idojaras|idopont|penz|nelkul|piller|potolt|hidtag|cser|helyett|miatt|keszult|tortent|kimarad|elmarad)/
 
 interface Tok { w: string; at: number; end: number }
 function scan(t: string): Tok[] {
@@ -38,8 +38,9 @@ export function futAt(ws: string[], i: number): number {
   return 0
 }
 
-/** mondatrész-határok a tartalom szerint (vesszőként); ahol már van írásjel, nem változtat */
-export function addBounds(t: string, v: Vocab): string {
+/** mondatrész-határok a tartalom szerint (vesszőként); ahol már van írásjel, nem változtat.
+ * `names`: csak ezek az ismeretlen szavak kezdenek új (anyag-) mondatrészt – a félrehallott szó („korona eltávolí?tása”) a saját szószerkezetében marad */
+export function addBounds(t: string, v: Vocab, names?: Set<string>): string {
   const tk = scan(t), ws = tk.map(x => x.w)
   if (ws.length < 3) return t
   const ms = findTeeth(ws, {}), rg = findRanges(ws, ms), inTooth = new Set<number>()
@@ -61,7 +62,7 @@ export function addBounds(t: string, v: Vocab): string {
     }
     for (let i = a + 1; i < b; i++) {
       // a következő alkalom külön mondatrész, ha előtte is, utána is van művelet
-      const f = futAt(ws, i); if (f && has(a, i) && has(i + f, b)) { let s = i; while (s - 1 > a && LEADW.has(ws[s - 1]!)) s--; cut.add(s) }
+      const f = futAt(ws, i); if (f && has(a, i) && (has(i + f, b) || m.some(x => x.start >= i + f && ws.slice(x.end + 1, b).some(w => w.length >= 4 && !LEADW.has(w) && !STOP.has(w))))) { let s = i; while (s - 1 > a && LEADW.has(ws[s - 1]!)) s--; cut.add(s) }
     }
     for (let i = a; i < b - 1; i++) {
       if (inTooth.has(i)) continue
@@ -69,7 +70,7 @@ export function addBounds(t: string, v: Vocab): string {
       if (!(sp || mt) || e >= b || inTooth.has(e) || cut.has(e)) continue
       const x = ws[e]!
       if (sp && sp >= mt && GLUE_OP.test(ws[e - 1]!)) continue
-      const isNew = !!matNameAt(ws.slice(e, e + 3), 0) || ((unkNoun(x, v) || (ws[e + 1] && NEW_NOUN.test(ws[e + 1]!))) && !opAt(ws, e, v) && !matAt(ws, e, v))
+      const isNew = !!matNameAt(ws.slice(e, e + 3), 0) || ((!names || names.has(x)) && (unkNoun(x, v) || (ws[e + 1] && NEW_NOUN.test(ws[e + 1]!))) && !opAt(ws, e, v) && !matAt(ws, e, v))
       if (isNew) { cut.add(e); continue }
       // művelet után külön mondott anyag („foghúzás két ampulla lidokain”, „gyökérkezelés bond”)
       if (sp >= mt && sp > 0) {

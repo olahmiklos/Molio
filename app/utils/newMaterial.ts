@@ -6,7 +6,7 @@ import { compositeShade } from './v220'
 import { cardinalTooth, NUMW, ordinalOf } from './parser'
 import { STOP, type Vocab } from './dict/vocab'
 import { SOUND_STOP } from './dict/sound'
-import { nearest, similarity } from './dict/similar'
+import { lev, nearest, similarity } from './dict/similar'
 import { SITE_ID } from './defaults'
 import { FILL_NEW, fillName } from './v222'
 import { foreignWord, matNameAt } from './v224'
@@ -80,6 +80,11 @@ export function compoundMat(w: string, vocab: Vocab): string | null {
   const p = COMPOUND.exec(w)?.[1]
   return p && !PRE_STOP.test(p) && !NOT_MAT.test(p) && !knownWord(p, vocab) ? p : null
 }
+/** v2.25: a törzsadatban lévő „… flow” márka félrehallott alakja („Grdia Flow”) – nem új anyag; a márka kulcsszava, különben null */
+export function flowBrand(w: string, kws: string[]): string | null {
+  const l = [...new Set(kws.map(norm).filter(k => /^[a-z]{5,}\*? flow/.test(k)).map(k => k.split(' ')[0]!.replace(/\*$/, '')))].filter(k => !/^(?:folyekony|kompozit)/.test(k))
+  return w.length < 4 ? null : l.map(k => ({ k, d: lev(w, k) })).filter(x => x.d <= (x.k.length > 6 ? 2 : 1)).sort((a, b) => a.d - b.d)[0]?.k || null
+}
 /** az anyagként elhangzó, a törzsadatok között nem szereplő nevek; `text`: normalizált szöveg (írásjelekkel), `orig`: az eredeti írásmódhoz */
 export function findNewMaterials(text: string, orig: string, vocab: Vocab, items: Item[] = [], types: TreatmentType[] = []): MatMention[] {
   const out: MatMention[] = []
@@ -100,7 +105,7 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
       const pure = si > 0 && segs[si - 1]!.some(w => isMat(w) || /huzas|tomes|implant|augment|varr|kezeles/.test(w)) && W.join(' ').split(/ (?:es|meg|valamint|plusz) /).every(g => g.split(' ').every(w => isMat(w) || (caps(w) && unk(w)) || !!matNameAt([w], 0)))
       for (let i = 0; i < W.length; i++) {
         // v2.25 4. pont 3.: ismeretlen márkanév + „flow” külön anyag (nem a Gradia Flow); közönséges szó („fölé flow”, „kevés flow”) nem márkanév
-        if (/^flow/.test(W[i + 1] || '') && unk(W[i]) && !PREP.test(W[i]!) && !W.some(w => OLD_CTX.test(w))) {
+        if (/^flow/.test(W[i + 1] || '') && unk(W[i]) && !flowBrand(W[i]!, vocab.mats || []) && !PREP.test(W[i]!) && !W.some(w => OLD_CTX.test(w))) {
           const b = origOf(W[i]!), heard = `${W[i]} ${W[i + 1]}`
           if (!out.some(m => m.heard === heard)) out.push({ name: `${b.charAt(0).toUpperCase()}${b.slice(1)} Flow`, heard, next, flow: true })
           inherit = true; i++; continue

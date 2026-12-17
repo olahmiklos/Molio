@@ -45,7 +45,7 @@ const SYN_RULES: Rule[] = [
   // B-098: a kalcium-hidroxid paszta csak kalcium-hidroxid (nem polírpaszta)
   [new RegExp(`${W}(kalcium[\\s-]*hidroxid)(?:os)?[\\s-]+paszt[a-z]*`, 'g'), '$1'],
   // 4/9a.: a Gradia termékneve („Gradia Direct Posterior”) – a kompozit fajtája, nem külön anyag
-  [new RegExp(`${W}(gradia(?:val|t|bol)?(?:\\s+[a-d][1-4](?:[\\s-]*(?:es|as|os)[a-z]{0,3})?)?)(?:\\s+(?:posterior|anterior|direct|direkt)[a-z]*)+`, 'g'), '$1'],
+  [new RegExp(`${W}(gradia(?:val|t|bol)?(?:\\s+[a-d][1-4](?:[\\s-]*(?:es|as|os)[a-z]{0,3})?)?)(?:\\s+(?:pos[zs]?terior|anterior|direct|direkt)[a-z]*)+`, 'g'), '$1'],
   // 5/3a.: önálló B / P / L betű csak közvetlenül a fogszám és a tömés között felszín
   [new RegExp(`(${W}${TOOTH_END}\\s*,?\\s+)([bpl])(?=[\\s,-]+(?:${FORD_FILL}[\\s-]+){0,2}(?:${FORD_FILL}|tom(?:es|est|tem|tuk|esek|ve)${E}))`, 'g'), (_m, a, b) => a + LETTER_SURF[b!]],
   // a „DL” a fogszám és a tömés között disztolingvális (nem deciliter)
@@ -171,12 +171,14 @@ export function rewriteContext(t0: string): string {
       else if (fill || (prevFill && !tooth) || /alabeleles(?:nek|re|kent|hez)(?![a-z])/.test(s)) s = s.replace(/(?<!gyogyszeres )alabelel[a-z]*/g, 'beleles')
     }
     // B-105: a puszta „ragasztás” nem Bond; korona / híd / pótlás átadásánál a rögzítés (cementezés); a „ragasztó” főnév a Bond (pótlásnál ragasztócement)
-    const prosth = /koron|atad|potlas/.test(s) || new RegExp(HID).test(s)
+    // v2.25: az eltávolított korona nem rögzítendő pótlás („korona eltávolítása, ragasztás …-val” nem cementezés)
+    const sp = s.replace(/(?<![a-z])koron[a-z]*\s+(?:eltavolit|levet|leved|levesz|leszed|leszered)[a-z]*/g, ' ')
+    const prosth = /koron|atad|potlas/.test(sp) || new RegExp(HID).test(sp)
     s = s.replace(/(?<![a-z])ragaszto\s+cement/g, 'ragasztocement').replace(/(?<![a-z])ragaszto(?:t|val|bol|nak)?(?![a-z])/g, prosth ? 'ragasztocement' : 'bond')
     if (prosth && !/csap|bracket/.test(s) && (!TEMP_CROWN.test(s) || /atad|vegleges/.test(s)) && !/koron[a-z]*\s+(?:fel|be)?ragaszt/.test(s)) {
       const s1 = s.replace(/(?<![a-z])(?:be|fel)?ragaszt(?:as|asa|asat|ottam|ottuk|juk|om|va|ani)(?![a-z])/g, 'cementezes')
       // a beragasztott korona a rögzítés tárgya, nem új koronaelőkészítés
-      if (s1 !== s) s = /csiszol|elokesz|preparal|lenyomat/.test(s1) ? s1 : s1.replace(/(?<!(?:keramia|cirkonium|cirkon|ideiglenes)\s)(?<![a-z])koron(?:a|at|ajat)(?![a-z])/g, 'potlas')
+      if (s1 !== s) s = /csiszol|elokesz|preparal|lenyomat/.test(s1) ? s1 : s1.replace(/(?<!(?:keramia|cirkonium|cirkon|ideiglenes)\s)(?<![a-z])koron(?:a|at|ajat)(?![a-z])(?!\s+(?:eltavolit|levet|leved|levesz|leszed|leszered))/g, 'potlas')
     }
     // B-104: „cirkonkerámia híd”, „híd cirkonból” → cirkónium híd (v2.22 4. pont: a híd mellett kimondott ideiglenes korona külön tétel)
     if (new RegExp(HID).test(s)) {

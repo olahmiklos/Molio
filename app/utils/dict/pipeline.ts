@@ -16,7 +16,7 @@ import { cachedLexicon, soundMatch, type SoundSwap } from './sound'
 import { activeSynonyms } from '../codesets'
 import { generalHit, ruleKey } from '../v211b'
 import { expandDotted, rewriteV220, type RwHit } from '../v220'
-import { findNewMaterials, nearItems } from '../newMaterial'
+import { findNewMaterials, flowBrand, nearItems } from '../newMaterial'
 import type { Item, TreatmentType } from '../types'
 import { joinSplitTerms, removalObject } from '../v219b'
 
@@ -144,14 +144,18 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   t = t.replace(/(?<![a-z])([a-z]{7,11})(?=\s+(?:ules|alkal|kezeles|vizit|idopont))/g, w => (w !== 'kovetkezo' && lev(w, 'kovetkezo') <= 1 ? 'kovetkezo' : w))
     .replace(/(?<![a-z])((?:het|honap|nap)\s+)([a-z]{4,6})(?![a-z])/g, (m, a: string, w: string) => (w !== 'mulva' && lev(w, 'mulva') <= 1 ? a + 'mulva' : m))
     .replace(/(?<![a-z])(kovetkezo\s+)([a-z]{6,10})(?![a-z])/g, (m, a: string, w: string) => (w !== 'ulesben' && lev(w, 'ulesben') <= 1 ? a + 'ulesben' : m))
+    // „fogoz” = fogon
+    .replace(/(?<![a-z])fog[a-z]{1,3}(?![a-z])/g, w => (!/^fog(?:k|h|s|f|on|at|ra|nal|ba|bol|a|ro|ig|an|od|om|uk|ot|ok)/.test(w) && lev(w, 'fogon') <= 1 ? 'fogon' : w))
     // „hatos fogovn” – a fogszám utáni „fogon” félrehallása nem fogkő
     .replace(/(?<=(?:[a-z](?:es|os|as)|\d|\d-(?:es|os|as))\s)f[a-z]{2,6}(?![a-z])/g, w => (!/^fog(?:k|h|s|f|$|on$|at$|ra$|nal$|ba|a$|ak)/.test(w) && lev(w, 'fogon') <= 2 && /^f(?:o|g)/.test(w) ? 'fogon' : w))
   t = rewriteV220(t)
   // v2.25 5. pont 3. (B-145): írásjel-független tagolás – a fog nélküli szakmai töredék az előző mondathoz, az új fog + művelet külön mondatrészbe
-  const segd = (x: string) => (o.vocab ? addBounds(softenStops(x, o.vocab, isFree), o.vocab) : x)
-  t = segd(t)
+  // az ismeretlen szó előtti határ csak az új anyagok kereséséhez kell: a félrehallott szó a javításig a szószerkezetében marad
+  const segd = (x: string, names?: Set<string>) => (o.vocab ? addBounds(softenStops(x, o.vocab, isFree), o.vocab, names) : x)
+  const tNew = segd(t); t = segd(t, new Set())
+  if (o.vocab?.mats) t = t.replace(/(?<![a-z])([a-z]{4,12})(?=\s+flow)/g, w => { const b = o.vocab?.isKnown(w) && w.length > 4 ? null : flowBrand(w, o.vocab!.mats!); if (b && b !== w) steps.push({ kind: 'sound', from: w, to: b }); return b || w })
   // v2.20 4. pont 4.: a törzsadatok között nem szereplő anyag – a hangzás / hasonlóság szerinti egyeztetés ehhez nem nyúl
-  const newMat = o.vocab ? findNewMaterials(t, cleaned, o.vocab, o.materials, o.types) : []
+  const newMat = o.vocab ? findNewMaterials(tNew, cleaned, o.vocab, o.materials, o.types) : []
   // v2.25 4. pont 3.: az ismeretlen márkájú „flow” egy szóvá olvad, így nem a Gradia Flow fogy belőle
   newMat.filter(m => m.flow).forEach(m => { t = t.split(m.heard).join(m.heard.replace(' ', '')); m.word = m.heard.replace(' ', '') })
   const matWords = new Set(newMat.filter(m => !m.shade).flatMap(m => [...m.heard.split(' '), ...(m.word ? m.word.split('-') : [])]).filter(w => !o.vocab!.isKnown(w) || w.length < 5))
@@ -222,7 +226,7 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
     if (steps.some(s => s.kind === 'pick')) t = applyBase(t).text
   }
   // a javított szavakkal (fogszám, művelet) újra tagolva
-  if (sound.length || steps.some(s => s.kind === 'pick' || s.kind === 'base')) t = segd(t)
+  t = segd(t, matWords)
   return { raw, text: t.replace(/\s+/g, ' ').trim(), cleaned, steps, flags, filteredOut: h.removed, unknown: [...new Set(unknown)], sound, contentRemoved: cf.removed, complaints: cf.complaints, advice: cf.advice, contentKept: cf.kept, free: cf.free, doubtful: cf.doubtful, commands: cf.commands }
 }
 /** a szabad közlés (panasz, tanács, lefolyás, tájékoztatás, diagnózis) külön mondat marad */

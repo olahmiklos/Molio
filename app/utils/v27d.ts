@@ -45,6 +45,8 @@ export interface AssembleIn {
   loose?: Pair[]
   /** v2.19b (gyűjtő v2.19 3. pont 8.): a diktálásban tagadott műveletek („a tömést ma nem csináltuk meg”) – az előjegyzett tétel „nem végeztük el”, díj nélkül; a terv megmarad */
   negDone?: Pair[]
+  /** v2.25: a diktálásban kimondott fogak – a másik foggal mondott művelet nem terjed át rájuk */
+  said?: number[]
 }
 /** a tervezett tétel állapota: Nem történt meg › elhalasztva › kézzel „Elvégezve” › diktálással megerősítve › tervezett */
 export function planState(p: Pair, x: Pick<AssembleIn, 'dictDone' | 'itemState' | 'notDone' | 'negDone'>, match: (p: Pair, d: Pair) => boolean = matchesPlan): SItemState {
@@ -86,6 +88,7 @@ export function assembleItems(x: AssembleIn): SItem[] {
       x.teeth.forEach(n => {
         if (pairs.some(p => p.tooth === n && p.typeId === tid) || plan.some(p => p.tooth === n && p.typeId === tid)) return
         // v2.25 5. pont 1.: a diktált, fog nélküli művelet nem kerül olyan fogra, amelyen más művelet hangzott el – a program kérdez
+        if (x.said?.includes(n) && x.dictDone.some(d => d.typeId === tid && (d.tooth !== null || (d as { broken?: boolean }).broken))) return
         if (!later(n, tid) && ((!has && !x.dictDone.some(d => d.typeId === tid && d.tooth === null)) || !covered.has(n)) && !x.rmPairs.includes(pairKey(n, tid))) pairs.push({ tooth: n, typeId: tid })
       })
     } else if (!x.rmPairs.includes(pairKey(null, tid)) && !plan.some(p => p.typeId === tid)) pairs.push({ tooth: null, typeId: tid })

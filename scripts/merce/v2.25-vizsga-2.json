@@ -1,0 +1,45 @@
+{
+ "keszlet": "vizsga",
+ "diktalas": 400,
+ "kimondottElem": 1017,
+ "helyes": "743 (73.1%)",
+ "jelzett": "202 (19.9%)",
+ "szotlanVeszteseg": "72 (7.1%)",
+ "szotlanDiktalas": "62 (15.5%)",
+ "tevesTetel": 75,
+ "tevesDiktalas": "60 (15%)",
+ "feleslegesKerdes": 28,
+ "kerdesPerDiktalas": 0.56,
+ "koppintasPerDiktalas": 0.52,
+ "kerdesEloszlas": {
+  "0": 223,
+  "1": 138,
+  "2": 32,
+  "3": 7
+ },
+ "hibatlanDiktalas": "321 (80.3%)",
+ "bontas": {
+  "forma": {
+   "fog + FDI": "szótlan 15/165, téves 12, kérdés 0.57",
+   "FDI szó": "szótlan 8/154, téves 10, kérdés 0.43",
+   "negyed + 7-es": "szótlan 11/175, téves 17, kérdés 0.54",
+   "negyed + hetes": "szótlan 9/160, téves 11, kérdés 0.54",
+   "negyed + hét": "szótlan 11/166, téves 11, kérdés 0.61",
+   "negyed + 7": "szótlan 18/197, téves 14, kérdés 0.67"
+  },
+  "irasjel": {
+   "pont": "szótlan 23/333, téves 18, kérdés 0.6",
+   "vessző": "szótlan 27/346, téves 28, kérdés 0.55",
+   "nincs": "szótlan 22/338, téves 29, kérdés 0.53"
+  },
+  "felrehallas": {
+   "0": "szótlan 38/572, téves 41, kérdés 0.43",
+   "1": "szótlan 19/276, téves 22, kérdés 0.7",
+   "2": "szótlan 15/169, téves 12, kérdés 0.79"
+  },
+  "fog": {
+   "kimondva": "szótlan 70/970, téves 75, kérdés 0.51",
+   "nincs kimondva": "szótlan 2/47, téves 0, kérdés 1.19"
+  }
+ }
+}

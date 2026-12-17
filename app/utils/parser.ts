@@ -822,7 +822,9 @@ export interface ItemPair { tooth: number | null; typeId: string; /** v2.11 2. p
   /** v2.22 3. pont: a két kimondott pillér közötti, ki nem mondott (pótolt) fogak – a `range` része */
   pontic?: number[]
   /** B-050: a mondatban érvénytelen fogszám hangzott el (pl. 29) – a tétel fog nélküli, jelölt, nem kerül másik fogra */
-  invalid?: number }
+  invalid?: number
+  /** v2.25: a mondatrészben félbemaradt fogjelölés („bal … gyökérkezelés”) – nem kerülhet magától másik kimondott fogra */
+  broken?: boolean }
 export interface SuggestPair extends ItemPair { dueDays: number | null; urgent: boolean; /** v2.11 2. pont (c): jövőre utaló kifejezésből (következő teendő) */ next?: boolean; /** v2.24 (B-132): a kész híd rögzítése */ bridgeFix?: boolean }
 export interface SideConflict { n: number; said: string; expected: string; key: string }
 export interface ItemParse {
@@ -1030,7 +1032,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
         const ts: (number | null)[] = bound(id) ? (tg.length ? tg : [null]) : [null]
         const ty = typeOf(id); ts.forEach(t => { if (!t) return; worked.add(t); if (ty?.statusAfter === 'hianyzik') pulled.add(t); else if ((ty?.group === 'KO' && ty.code !== 'KO05') || ty?.statusAfter === 'korona') crowned.add(t) })
         const inv = bound(id) && !target.length && curInvalid !== null ? curInvalid : undefined
-        ts.forEach(t => { if (!done.some(d => d.tooth === t && d.typeId === id && d.invalid === inv)) done.push({ tooth: t, typeId: id, ...(inv !== undefined ? { invalid: inv } : {}) }); if (t) doneTeeth.add(t) })
+        ts.forEach(t => { if (!done.some(d => d.tooth === t && d.typeId === id && d.invalid === inv)) done.push({ tooth: t, typeId: id, ...(inv !== undefined ? { invalid: inv } : {}), ...(t === null && bound(id) && !teeth.length && brokenTooth(c) ? { broken: true } : {}) }); if (t) doneTeeth.add(t) })
       }
     })
     if (group.length) lastSug = group
