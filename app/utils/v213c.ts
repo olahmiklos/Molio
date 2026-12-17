@@ -10,6 +10,7 @@ import { numbersIn } from './v210'
 import type { Patient, Surface } from './types'
 import { approvalUnits, checkSurfaces } from './v214b'
 import { checkLaySurfaces } from './v215'
+import { dropUnsaid, unsaidClaims } from './v225'
 
 /* ---------- 2. pont: jelölések ---------- */
 export const AI_FOOTER = 'AI segítségével készült, orvos által jóváhagyva.'
@@ -184,7 +185,10 @@ export function checkProSummary(text: string, src: ProSrc): ProCheck {
   // v2.18 (B-090): mondatszintű eltérés – a hibás mondat és az ok („érzéstelenítés – a tételekben nincs”); a nem bejelölt érzéstelenítés is jelez
   const sents = proSentenceIssues(text, src)
   const doneFlags = sents.filter(x => x.issues.some(i => i.startsWith('érzéstelenítés'))).map(x => `„${x.text}” – érzéstelenítés: a tételekben / a bejelölt anyagokban nincs`)
-  const all = [...flags, ...doneFlags]
+  // v2.25 (B-134): tájékoztatás, beleegyezés vagy más állítás csak akkor, ha elhangzott vagy rögzített tény
+  const said = factSource(src.facts).concat(src.dictated).join(' ')
+  const unsaid = sents.flatMap(x => unsaidClaims(x.text, said).map(l => `„${x.text}” – ${l}: nem hangzott el, és nincs rögzítve`))
+  const all = [...flags, ...doneFlags, ...unsaid]
   return { ok: !all.length, flags: all, newNumbers, missingTeeth, newTerms, badTerms: sc.bad, layTerms: lay.terms, sentences: sents.filter(x => x.issues.length) }
 }
 
@@ -223,8 +227,10 @@ export function proSentenceIssues(text: string, src: ProSrc): ProSentence[] {
 export function dropFabricated(text: string, src: ProSrc): { text: string; removed: string[] } {
   const ss = proSentenceIssues(text, src)
   const removed = ss.filter(x => x.drop).map(x => x.text)
-  if (!removed.length) return { text, removed }
-  return { text: ss.filter(x => !x.drop).map(x => x.text).join(' '), removed }
+  // v2.25 (B-134): a ki nem mondott tájékoztatás, beleegyezés és minden más, a forráshoz nem köthető állítás is kikerül
+  const u = dropUnsaid(removed.length ? ss.filter(x => !x.drop).map(x => x.text).join(' ') : text, src)
+  if (!removed.length && !u.removed.length) return { text, removed }
+  return { text: u.text, removed: [...removed, ...u.removed] }
 }
 /** forrásjelölés mondatonként (csak a fejlesztői részletekben): diktálás / tétel / csomag */
 export function proSentenceSources(text: string, o: { dictated: string; itemWords: string[]; pkgWords: string[]; teeth: number[] }): { text: string; src: string[] }[] {

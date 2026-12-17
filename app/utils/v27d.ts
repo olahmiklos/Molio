@@ -85,7 +85,8 @@ export function assembleItems(x: AssembleIn): SItem[] {
       if (!has && loose.some(p => p.typeId === tid)) return
       x.teeth.forEach(n => {
         if (pairs.some(p => p.tooth === n && p.typeId === tid) || plan.some(p => p.tooth === n && p.typeId === tid)) return
-        if (!later(n, tid) && (!has || !covered.has(n)) && !x.rmPairs.includes(pairKey(n, tid))) pairs.push({ tooth: n, typeId: tid })
+        // v2.25 5. pont 1.: a diktált, fog nélküli művelet nem kerül olyan fogra, amelyen más művelet hangzott el – a program kérdez
+        if (!later(n, tid) && ((!has && !x.dictDone.some(d => d.typeId === tid && d.tooth === null)) || !covered.has(n)) && !x.rmPairs.includes(pairKey(n, tid))) pairs.push({ tooth: n, typeId: tid })
       })
     } else if (!x.rmPairs.includes(pairKey(null, tid)) && !plan.some(p => p.typeId === tid)) pairs.push({ tooth: null, typeId: tid })
   })

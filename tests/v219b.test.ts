@@ -188,7 +188,7 @@ describe('6. pont: távirati diktálás', () => {
     expect(F('Bal alsó hatos, MOD.')).toMatchObject({ felszín: ['36M', '36O', '36D'], elvégzett: ['36:tomes'] })
     const tx = src('../app/stores/treatment.ts')
     expect(tx).toContain("kind: 'megerosites' as const")
-    expect(src('../app/components/DictReview.vue')).toContain("n.kind === 'megerosites' ? 'Igen, elvégezve'")
+    expect(src('../app/stores/treatment.ts')).toContain("ma történt?`") // v2.25 5. pont 1a.: a megerősítés a kérdésblokkban, előre kijelölt „Igen” válasszal
   })
 })
 
@@ -318,8 +318,8 @@ describe('10. pont: a tesztkészlet megújítása', () => {
 })
 
 describe('verziójelzés', () => {
-  it('Demó v2.24 – a v2.24 módosítási gyűjtő alapján; a Névjegyben új v2.19b sor', () => {
-    expect(VERSION_LINE).toBe('Demó v2.24 – a v2.24 módosítási gyűjtő alapján készült')
+  it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján; a Névjegyben új v2.19b sor', () => {
+    expect(VERSION_LINE).toBe('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült')
     const nv = src('../app/pages/nevjegy.vue')
     expect(nv).toContain('<b>Új a v2.19b részkiadásban (v2.19 módosítási gyűjtő):</b>')
     expect(nv.indexOf('Új a v2.19b')).toBeGreaterThan(nv.indexOf('Új a v2.19a'))

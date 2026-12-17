@@ -202,7 +202,7 @@ export function ensureV211b(db: DB): DB {
   return db
 }
 /** a felismert részletek (fogonként vagy az egész kezelésre) */
-export interface Details { fogszin?: string; erz?: boolean; erzMod?: string; csatorna?: number; munkahossz?: number[]; varrat?: boolean; toltoanyag?: string; utasitas?: boolean }
+export interface Details { fogszin?: string; erz?: boolean; erzMod?: string; csatorna?: number; /** v2.25 (B-144): a kimondott gyökerek / csatornák (MB, ML, D) */ csatornak?: string[]; munkahossz?: number[]; varrat?: boolean; toltoanyag?: string; utasitas?: boolean }
 export interface DetailFacts { byTooth: Record<number, Details>; all: Details }
 /** a mondat fogszámai (a hívó értelmezője adja; a munkahossz „21 mm” száma nem fogszám) */
 export type TeethOf = (sentence: string) => number[]
@@ -211,6 +211,15 @@ const numOf = (w: string): number | null => (/^\d+([.,]\d+)?$/.test(w) ? Number(
 /** szám + mm / milliméter: „21 mm”, „huszonegy milliméter”, „21,5 mm”, „huszonegy egész öt milliméter” */
 const MM_RE = /(\d+(?:[.,]\d+)?|[a-z]+(?:\s+egesz\s+[a-z]+)?)\s*(?:mm|millimeter\w*|milli)(?![a-z])/g
 export const SHADE_RE = /(?<![\p{L}\d])([A-Da-d])\s?-?\s?([1-4](?:[.,]5)?)(?:-?[a-záéíóöőúüű]{1,3})?(?![\d])/u
+const CANAL: [RegExp, string][] = [[/^me[sz]i[a-z]*bu[ck]/, 'MB'], [/^me[sz]i[a-z]*(?:ling|lingv)/, 'ML'], [/^me[sz]i[a-z]*palat/, 'MP'], [/^di[sz]{1,2}t[a-z]*bu[ck]/, 'DB'], [/^di[sz]{1,2}t[a-z]*(?:ling|lingv)/, 'DL'], [/^me[sz]i/, 'M'], [/^di[sz]{1,2}t/, 'D'], [/^palat/, 'P'], [/^bu[ck]/, 'B'], [/^ling/, 'L']]
+/** v2.25 (B-144): a felsorolt gyökér- / csatornanevek („meziobukkális, meziolingvális és disztális gyökér” → MB, ML, D); a tömés felszíne nem */
+export function canalNames(n: string): string[] {
+  const out: string[] = []
+  for (const m of n.matchAll(/((?:(?:me[sz]i|di[sz]{1,2}t|bu[ck]|palat|ling)[a-z-]*(?:\s+(?:bu[ck]|ling|palat)[a-z]*)?(?:\s*(?:,|es|valamint|illetve)\s*|\s+))+)(?:gyoker(?!kez|tom)|csatorn)/g)) {
+    m[1]!.replace(/(me[sz]io?|di[sz]{1,2}to?)[\s-]+(?=bu[ck]|ling|palat)/g, '$1').match(/[a-z]{4,}/g)?.forEach(w => { const c = CANAL.find(([re]) => re.test(w))?.[1]; if (c && !out.includes(c)) out.push(c) })
+  }
+  return out
+}
 /** a mondat részletei (fogszám nélkül) */
 export function sentenceDetails(sentence: string): Details {
   const n = norm(sentence), d: Details = {}
@@ -230,6 +239,7 @@ export function sentenceDetails(sentence: string): Details {
     if (/^csatorna/.test(toks[i + 1] || '') && numOf(w) !== null && numOf(w)! <= 6) d.csatorna = numOf(w)!
     if (/^csatorna/.test(w) && /^szama/.test(toks[i + 1] || '') && numOf(toks[i + 2] || '') !== null) d.csatorna = numOf(toks[i + 2]!)!
   })
+  const cn = canalNames(n); if (cn.length) { d.csatornak = cn; if (d.csatorna === undefined && cn.length > 1) d.csatorna = cn.length }
   // munkahossz (mm): a „munkahossz” szó mellett; mértékegységgel vagy anélkül
   if (/munkahossz/.test(n)) {
     const l: number[] = []

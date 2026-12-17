@@ -140,8 +140,8 @@ describe('4. pont 4–8.: ismeretlen anyag', () => {
     const db = seed(); const it = addHeardMaterial(db, 'Vitrebond', 'vitrebond', () => 'v')
     expect(buildTasks(db).filter(t => t.kind === 'material').map(t => [t.ref, t.status])).toEqual([[it.id, 'adatai hiányosak']])
     expect(orderSuggestions(db).some(s => s.item.id === it.id)).toBe(false)
-    const v = src('../app/components/DictReview.vue')
-    for (const d of ['uj-anyag-nev', 'uj-anyag-felvetel', 'uj-anyag-meglevo', 'uj-anyag-nem']) expect(v).toContain(`data-test="${d}"`)
+    const v = src('../app/components/dict/AskBlock.vue') // v2.25 5. pont 1a.: a kérdésblokkban
+    for (const d of ['kerdes-nev', 'kerdes-valasz', 'kerdes-anyag', 'kerdes-rendben']) expect(v).toContain(`data-test="${d}"`)
     expect(src('../app/components/modals/ItemModal.vue')).toContain('delete i.incomplete')
   })
 })

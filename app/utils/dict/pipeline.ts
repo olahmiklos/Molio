@@ -6,9 +6,12 @@ import { norm } from '../dates'
 import { applyBase, FILLER_FORMS } from './base'
 import { collapseRepeats, DEFAULT_HALLU, filterHallucinations, tooDense } from './filters'
 import { fuseNumbers } from './numbers'
-import { nearest, THRESHOLDS, type ThresholdKey } from './similar'
+import { lev, nearest, THRESHOLDS, type ThresholdKey } from './similar'
 import type { Vocab } from './vocab'
 import { contentFilter } from '../v26'
+import { addBounds, bareName, clinicalWords, softenStops } from './segment'
+import { freeKind } from '../v210'
+import { extraKinds } from '../v211b'
 import { cachedLexicon, soundMatch, type SoundSwap } from './sound'
 import { activeSynonyms } from '../codesets'
 import { generalHit, ruleKey } from '../v211b'
@@ -96,7 +99,7 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   rep.repeats.forEach(r => { steps.push({ kind: 'repeat', from: r, to: '' }); flags.push({ key: 'repeat:' + norm(r), kind: 'repeat', title: `Ismétlődő szöveg: „${r}”`, detail: 'Csak egyszer maradt meg – ellenőrizd, hogy valóban ennyit mondtál-e.', choices: [{ id: 'ok', label: 'Rendben' }], info: true }) })
   // v2.6 4. pont: csak a rendeléshez kapcsolódó szakaszok maradnak (kezelési adat, a páciens panasza, az orvos tanácsa); a többi azonnal kiesik
   const known = o.vocab ? (w: string) => o.vocab!.entries.some(e => e.word.length >= 5 && w.startsWith(e.word.slice(0, 5))) : undefined
-  const cf = o.contentFilter === false ? { text: rep.text, kept: [] as string[], removed: [] as string[], complaints: [] as string[], advice: [] as string[], free: [] as string[], doubtful: [] as string[], commands: [] as string[] } : contentFilter(rep.text, known)
+  const cf = o.contentFilter === false ? { text: rep.text, kept: [] as string[], removed: [] as string[], complaints: [] as string[], advice: [] as string[], free: [] as string[], doubtful: [] as string[], commands: [] as string[] } : contentFilter(rep.text, known, o.vocab ? (s, prev) => { const u = (x: string) => rewriteV220(fuseNumbers(x)); return clinicalWords(u(s), o.vocab!) || (!!prev && bareName(u(s), o.vocab!) && clinicalWords(u(prev), o.vocab!)) } : undefined)
   const cleaned = cf.text
   if (o.seconds && tooDense(cleaned, o.seconds, o.densityWps)) flags.push({ key: 'dense', kind: 'dense', title: 'Valószínűtlenül sűrű átirat', detail: `A felismert szöveg a ${Math.round(o.seconds)} másodperces felvételhez képest túl hosszú – lehet, hogy a felismerő kitalált szöveget is hozzáadott.`, choices: [{ id: 'ok', label: 'Rendben, ellenőriztem' }], info: true })
   // 2) töltelékszavak (SZ-129), normalizálás, tizedes számok
@@ -137,8 +140,20 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   // v2.20 5. pont: gyári szinonimák (felszín-összetételek, kvadráns, rövidítések) – az alapszótár előtt
   const rw: RwHit[] = []
   t = rewriteV220(t, rw); rw.forEach(x => steps.push({ kind: 'base', from: x.from, to: x.to }))
+  // v2.25: a következő alkalomra utaló, zárt szókészletű fordulat egybetűs félrehallása („következúő ülésben”, „két hét mklva”)
+  t = t.replace(/(?<![a-z])([a-z]{7,11})(?=\s+(?:ules|alkal|kezeles|vizit|idopont))/g, w => (w !== 'kovetkezo' && lev(w, 'kovetkezo') <= 1 ? 'kovetkezo' : w))
+    .replace(/(?<![a-z])((?:het|honap|nap)\s+)([a-z]{4,6})(?![a-z])/g, (m, a: string, w: string) => (w !== 'mulva' && lev(w, 'mulva') <= 1 ? a + 'mulva' : m))
+    .replace(/(?<![a-z])(kovetkezo\s+)([a-z]{6,10})(?![a-z])/g, (m, a: string, w: string) => (w !== 'ulesben' && lev(w, 'ulesben') <= 1 ? a + 'ulesben' : m))
+    // „hatos fogovn” – a fogszám utáni „fogon” félrehallása nem fogkő
+    .replace(/(?<=(?:[a-z](?:es|os|as)|\d|\d-(?:es|os|as))\s)f[a-z]{2,6}(?![a-z])/g, w => (!/^fog(?:k|h|s|f|$|on$|at$|ra$|nal$|ba|a$|ak)/.test(w) && lev(w, 'fogon') <= 2 && /^f(?:o|g)/.test(w) ? 'fogon' : w))
+  t = rewriteV220(t)
+  // v2.25 5. pont 3. (B-145): írásjel-független tagolás – a fog nélküli szakmai töredék az előző mondathoz, az új fog + művelet külön mondatrészbe
+  const segd = (x: string) => (o.vocab ? addBounds(softenStops(x, o.vocab, isFree), o.vocab) : x)
+  t = segd(t)
   // v2.20 4. pont 4.: a törzsadatok között nem szereplő anyag – a hangzás / hasonlóság szerinti egyeztetés ehhez nem nyúl
   const newMat = o.vocab ? findNewMaterials(t, cleaned, o.vocab, o.materials, o.types) : []
+  // v2.25 4. pont 3.: az ismeretlen márkájú „flow” egy szóvá olvad, így nem a Gradia Flow fogy belőle
+  newMat.filter(m => m.flow).forEach(m => { t = t.split(m.heard).join(m.heard.replace(' ', '')); m.word = m.heard.replace(' ', '') })
   const matWords = new Set(newMat.filter(m => !m.shade).flatMap(m => [...m.heard.split(' '), ...(m.word ? m.word.split('-') : [])]).filter(w => !o.vocab!.isKnown(w) || w.length < 5))
   if (o.materials) newMat.forEach(m => {
     const key = 'mat:' + m.heard
@@ -206,8 +221,12 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
     // a választással beírt szó még átmegy az alapszótáron (pl. „polirpasta” → polírpaszta)
     if (steps.some(s => s.kind === 'pick')) t = applyBase(t).text
   }
+  // a javított szavakkal (fogszám, művelet) újra tagolva
+  if (sound.length || steps.some(s => s.kind === 'pick' || s.kind === 'base')) t = segd(t)
   return { raw, text: t.replace(/\s+/g, ' ').trim(), cleaned, steps, flags, filteredOut: h.removed, unknown: [...new Set(unknown)], sound, contentRemoved: cf.removed, complaints: cf.complaints, advice: cf.advice, contentKept: cf.kept, free: cf.free, doubtful: cf.doubtful, commands: cf.commands }
 }
+/** a szabad közlés (panasz, tanács, lefolyás, tájékoztatás, diagnózis) külön mondat marad */
+const isFree = (s: string) => { const k = freeKind(s); return (!!k && k !== 'shade') || extraKinds(s).some(x => x !== 'anesth') || /(?<![a-z])(?:faj|erzekeny|duzzad|gyullad|panasz)/.test(s) }
 /** a „|” helyett a mondatjelek közti szövegrész */
 function clauseAround(all: string, off: number): string {
   const a = Math.max(all.lastIndexOf('.', off), all.lastIndexOf(',', off), all.lastIndexOf(';', off)), bIdx = [all.indexOf('.', off), all.indexOf(',', off), all.indexOf(';', off)].filter(i => i >= 0)

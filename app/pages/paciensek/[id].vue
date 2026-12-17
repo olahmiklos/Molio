@@ -14,6 +14,8 @@ import PatientFormModal from '~/components/modals/PatientFormModal.vue'
 import BookingModal from '~/components/modals/BookingModal.vue'
 import AttachmentViewer from '~/components/modals/AttachmentViewer.vue'
 import PatientInfoModal from '~/components/modals/PatientInfoModal.vue'
+import ClarifyModal from '~/components/modals/ClarifyModal.vue'
+import { clarifyOpen } from '~/utils/clarify'
 import EesztModal from '~/components/modals/EesztModal.vue'
 import InvoiceModal from '~/components/modals/InvoiceModal.vue'
 import ConsentModal from '~/components/modals/ConsentModal.vue'
@@ -324,6 +326,11 @@ const statusSummary = (teeth: Record<string, string[]>) => {
               <div v-if="r.planned?.teeth.length" class="small muted">Tervezett: {{ teethStr(r.planned.teeth, r.planned.surfaces) }} · kezelt: {{ teethStr(r.teeth, r.surfaces) }}</div>
               <p v-if="r.summary?.text && r.text" class="small" style="margin:4px 0">{{ r.text }}</p>
             </details>
+            <!-- v2.25 5. pont 1a.: tisztázandó tétel az elhangzott szöveggel – díj és készletlevonás nélkül, pótlásig és orvosi jóváhagyásig -->
+            <template v-for="c in (r.clarify || [])" :key="c.id">
+              <div v-if="clarifyOpen(c)" class="row small clar" data-test="karton-tisztazando"><span class="badge b-yellow">Tisztázandó</span><span><b>{{ c.title }}</b> „{{ c.heard }}”</span><div class="spacer" /><button class="btn sm go" type="button" @click="ui.open(ClarifyModal, { recordId: r.id, id: c.id })">{{ c.filled ? 'Jóváhagyás' : 'Pótlás' }}</button></div>
+              <div v-else-if="c.approved" class="small muted" data-test="karton-tisztazva">✓ Orvos jóváhagyta: {{ c.title }} „{{ c.heard }}” · {{ c.approved.by }}</div>
+            </template>
             <div v-for="(m, k) in (r.reviewMarks || [])" :key="'rv' + k" class="small" style="color:#8a5a00" data-test="atnezendo">⚑ {{ m }}</div>
             <div v-if="r.editLog?.length" class="small muted">Utólag módosítva: {{ r.editLog.map(e => e.at + (e.by ? ' · ' + e.by : '')).join('; ') }}</div>
             <div v-if="attsOf(r.id).length" class="att-list">
@@ -341,6 +348,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
 <style scoped>
 @media (max-width: 1000px) { .cardgrid { grid-template-columns: 1fr !important } }
 .cardgrid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px }
+.clar { gap: 8px; margin: 6px 0; padding: 6px 10px; background: #fffaf0; border-radius: 8px; align-items: center }
 .as-btn { border: 0; cursor: pointer; font-family: inherit; line-height: 1.4 }
 .ic-btn { min-width: 34px; justify-content: center }
 .rec-more > summary { cursor: pointer; list-style: none; display: inline-block; padding: 0 6px; border-radius: 6px }

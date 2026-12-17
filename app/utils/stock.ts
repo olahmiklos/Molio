@@ -135,7 +135,8 @@ export function expiryRows(db: DB, within = 90): ExpiryRow[] {
     if (days > Math.max(within, lim.warn)) return []
     if (!left.has(item.id)) left.set(item.id, lotLeftovers(db, item))
     const rest = left.get(item.id)!.get(l.id) || 0
-    return [{ lot: l, item, days, left: rest, level: (days <= lim.red ? 'red' : days <= lim.warn && rest > 0 ? 'yellow' : 'green') as ExpiryRow['level'] }]
+    return [{ lot: l, item, days, left: rest, // v2.25 3. pont: a piros és a sárga jelzés is csak akkor, ha a tétel a lejáratig várhatóan nem fogy el; a lejárt tétel mindig piros
+      level: (days < 0 || (rest > 0 && days <= lim.red) ? 'red' : days <= lim.warn && rest > 0 ? 'yellow' : 'green') as ExpiryRow['level'] }]
   }).sort((a, b) => a.days - b.days)
 }
 /** v2.24 4. pont 2.: „Artikain, LOT AR24-0915: 25 nap múlva lejár, kb. 12 ampulla megmarad” */

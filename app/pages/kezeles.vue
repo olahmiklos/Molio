@@ -77,14 +77,14 @@ function dictDone(r: DictResult) {
   // B-039: a Whisper-hívás elbukott, a böngésző felismerése ment tovább – rövid jelzés (a hangos fogszám-válasznál is)
   const note = r.serverFail ? ` (${SERVER_FALLBACK_NOTE.replace(/\.$/, '').toLowerCase()})` : ''
   // v2.8 3. pont 6.: hangos válasz a fogszám-kérdésre – a rövid diktálás („huszonöt”, „25-ös”) a kérdésre adott válasz, nem új szöveg
-  const q = tx.pendingToothQs[0]
+  const q = tx.askBlock.questions.find(v => v.pick === 'tooth')
   if (q && r.text.trim()) {
     const n = spokenToothAnswer(r.text, { items: db.value.items, types: db.value.types })
     if (n !== null) {
       const cur = s.value?.text || '', tail = r.text.trim()
       const at = cur.lastIndexOf(tail)
       if (at >= 0) tx.setText((cur.slice(0, at) + cur.slice(at + tail.length)).replace(/\s+$/, ''), 0)
-      tx.answerTooth(q.key, n)
+      tx.answerAsk(q.key, String(n))
       ui.toast(`Fogszám-kérdés megválaszolva hangon: ${n}${note}`)
       return
     }
@@ -107,8 +107,8 @@ function dictDone(r: DictResult) {
   if (rt && !rt.treat) { if (rt.ask.length) open.dict = true; return }
   tx.finishDictation(r)
   open.dict = true; open.type = true
-  if (tx.toReview) { open.mats = true }
-  ui.toast((tx.toReview ? `Az eredmény elkészült – ${tx.toReview} ellenőrizendő sor vár megerősítésre` : 'Az eredmény elkészült – nézd át, majd mentsd') + note)
+  if (tx.rowsWarn) { open.mats = true }
+  ui.toast((tx.toReview ? `Az eredmény elkészült – ${tx.toReview} kérdés` : 'Az eredmény elkészült – nézd át, majd mentsd') + note)
 }
 onBeforeUnmount(() => voice.stop())
 
@@ -160,9 +160,6 @@ const pendingApproval = computed(() => {
 })
 function sumSave(id: string) { if (sumEditing.value === id) { tx.sumAct(id, 'edit', sumDraft.value); sumEditing.value = '' } }
 const confTitle = (h: { drug: string; group: string; warning: string }) => `${h.drug} (${h.group}) ↔ „${h.warning}” – csak jelzés (szemléltető lista), a döntés az orvosé`
-/* v2.11b 9. pont: a hiányzó adat pótlása (beírás vagy diktálás: „Fog 36, fogszín A2”) */
-const reqEditing = ref(''), reqDraft = ref('')
-function reqSubmit(m: { key: string; tooth: number | null; typeId: string; field: string; label: string }) { tx.fillReq(m as never, reqDraft.value); reqEditing.value = ''; reqDraft.value = '' }
 function startSumEdit(l: { id: string; text: string }) { sumEditing.value = l.id; sumDraft.value = l.text }
 const SumDiag = __MOLIO_DEV__ ? defineAsyncComponent(() => import('~/components/dev/DevDiag.vue')) : null
 /** v2.24 1. pont: betöltött hangfelvétel (csak a teszt ágon) */
@@ -301,7 +298,7 @@ const dueIn = computed(() => (d: string | null) => (d ? fmtDate(d) : 'nincs hat�
 const slotOf = (g: Parameters<typeof tx.sugSlot>[0]) => tx.sugSlot(g)
 const focus = computed(() => s.value?.focusTooth ?? null)
 const typeSum = computed(() => (s.value?.types.length ? typeNames(db.value, s.value.types) : 'nincs kiválasztva'))
-const matSum = computed(() => { const n = tx.rows.filter(r => r.checked && r.qty > 0).length; return `${n} anyag${tx.toReview ? `, ${tx.toReview} ellenőrizendő` : ''}` })
+const matSum = computed(() => { const n = tx.rows.filter(r => r.checked && r.qty > 0).length; return `${n} anyag${tx.rowsWarn ? `, ${tx.rowsWarn} ellenőrizendő` : ''}` })
 const present = computed(() => new Set(tx.rows.map(r => r.id)))
 const groups = computed(() => [...new Set(db.value.items.map(i => i.group))])
 
@@ -469,18 +466,6 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <button class="btn sm pri" type="button" data-test="paro-kerdes-igen" @click="askPerio(i, true)">Paro</button>
       <button class="btn sm" type="button" data-test="paro-kerdes-nem" @click="askPerio(i, false)">Kezelés</button>
     </div>
-    <!-- v2.15 3. pont (B-078): a fog nélkül tervezett tétel – több diktált fognál egy koppintásos kérdés, melyik a tervezett -->
-    <div v-for="q in (s.mode === 'treat' ? tx.planAsks : [])" :key="q.key" class="hint row paro-ask" data-test="terv-fog-kerdes">
-      <span>{{ q.text }}</span><div class="spacer" />
-      <button v-for="(n, k) in q.cands" :key="n" class="btn sm" :class="{ pri: k === 0 }" type="button" data-test="terv-fog-valasz" @click="tx.answerPlanAsk(q.key, n)">{{ k === 0 ? `Igen (${n})` : `Nem, a ${n}-${toothSuffix(n)}` }}</button>
-      <button class="btn sm ghost" type="button" data-test="terv-fog-egyik-sem" @click="tx.answerPlanAsk(q.key, 0)">Egyik sem</button>
-    </div>
-    <!-- B-083: a fogszám nélküli fogszín több fogszínt igénylő tételnél – egy koppintásos kérdés, melyik foghoz -->
-    <div v-for="q in (s.mode === 'treat' ? tx.shadeAsks : [])" :key="q.key" class="hint row paro-ask" data-test="fogszin-kerdes">
-      <span>{{ q.shade }} fogszín – melyik foghoz?</span><div class="spacer" />
-      <button v-for="(n, k) in q.cands" :key="n" class="btn sm" :class="{ pri: k === q.cands.length - 1 }" type="button" data-test="fogszin-valasz" @click="tx.answerShadeAsk(q.key, n)">{{ n }}</button>
-      <button class="btn sm ghost" type="button" data-test="fogszin-egyik-sem" @click="tx.answerShadeAsk(q.key, 0)">Egyik sem</button>
-    </div>
     <!-- v2.11c 12. pont 2.: gyógyszer – egészségügyi figyelmeztetés ütközés: piros jelzés (nem blokkol, nem kerül a páciensnek küldött változatba) -->
     <div v-for="h in (s.mode === 'treat' ? tx.conflicts : [])" :key="h.key" class="conf-red" data-test="utkozes">
       <b>⚠ Lehetséges ütközés:</b> {{ h.drug }} <span class="small">({{ h.group }})</span> ↔ egészségügyi figyelmeztetés: <b>„{{ h.warning }}”</b>
@@ -542,8 +527,8 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
 
     <template v-if="s.mode === 'treat'">
       <!-- diktálás és jegyzet; v2.4 13. pont: az ellenőrzés a kártya része, a „Nem ezt mondtam” gomb a fejléc jobb oldalán -->
-      <details class="grp th-dikt" :class="{ flag: tx.pendingFlags.length }" :open="open.dict" @toggle="open.dict = ($event.target as HTMLDetailsElement).open">
-        <summary><span class="gi" style="background:var(--pink)"><AppIcon name="mic" :size="18" /></span><span class="gt">Diktálás és jegyzet</span><span class="gs">{{ words ? `${words} szó` : 'még üres' }}{{ s.teeth.length ? ` · fogak: ${s.teeth.join(', ')}` : '' }}</span><span v-if="tx.pendingFlags.length" class="flagdot">{{ tx.pendingFlags.length }}</span>
+      <details class="grp th-dikt" :class="{ flag: tx.askBlock.questions.length }" :open="open.dict" @toggle="open.dict = ($event.target as HTMLDetailsElement).open">
+        <summary><span class="gi" style="background:var(--pink)"><AppIcon name="mic" :size="18" /></span><span class="gt">Diktálás és jegyzet</span><span class="gs">{{ words ? `${words} szó` : 'még üres' }}{{ s.teeth.length ? ` · fogak: ${s.teeth.join(', ')}` : '' }}</span><span v-if="tx.askBlock.questions.length" class="flagdot">{{ tx.askBlock.questions.length }}</span>
           <button class="btn sm" style="margin-left:auto" type="button" data-test="nem-ezt" :disabled="!s.text.trim()" @click.stop.prevent="ui.open(NoSaidModal)">Nem ezt mondtam</button><span class="chev">▾</span></summary>
         <div class="gb">
           <div class="row" style="margin-bottom:8px">
@@ -556,7 +541,6 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             </select>
           </div>
           <textarea v-model="dtText" class="dt" placeholder="Pl.: 36-os fog, meziális és rágófelszíni kompozit tömés. Érzéstelenítés két ampullával, kérek öt tampont…" />
-          <div v-if="tx.pipe.contentRemoved.length" class="small muted" style="margin-top:6px" title="Nem rendeléshez kapcsolódó szakasz. Ha valami kimaradt, a „Nem ezt mondtam” gombbal vagy kézzel pótolhatod." data-test="kiszurve">{{ tx.pipe.contentRemoved.length }} szakasz kiszűrve</div>
           <div v-if="tx.parsed.orphanSurfaces.length && !s.teeth.length" class="warn" style="margin-top:8px">Felszín hangzott el ({{ tx.parsed.orphanSurfaces.join(', ') }}), de fog nem – jelöld ki a fogat.</div>
           <DictReview />
         </div>
@@ -607,12 +591,6 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         </template>
       </div>
 
-      <!-- oldal és fogszám ellentmondása (4. pont) -->
-      <div v-for="c in tx.sideConflicts" :key="c.key" class="warn" style="margin:8px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-        <span>⚠ „{{ c.said }}” – a(z) {{ toothLabel(c.n) }} {{ c.expected }} található. Melyik fogra gondolt?</span>
-        <button class="btn sm" @click="tx.confirmConflict(c.key)">Maradjon: {{ toothLabel(c.n) }}</button>
-      </div>
-
       <!-- v2.12c 6. pont (b): Kezelési tételek és Felhasznált anyagok két oszlopban (széles képernyőn); keskenyen egymás alatt -->
       <div class="tx-cols" data-test="tetel-anyag-oszlopok">
       <details class="grp th-tetel" :class="{ flag: !tx.items.length }" :open="open.type" @toggle="open.type = ($event.target as HTMLDetailsElement).open">
@@ -649,7 +627,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                   <td>{{ tname(i.typeId) }}<template v-if="tx.itemShade[i.key]"> · {{ tx.itemShade[i.key] }} fogszín</template><div v-if="i.note" class="small muted">{{ i.note }}</div></td>
                   <td class="hide-m"><span class="badge" :class="ORIGIN[i.origin][0]">{{ ORIGIN[i.origin][1] }}</span><span v-if="tx.macroOf(i.tooth, i.typeId)" class="badge b-gray" style="margin-left:4px">rövidítésből: {{ tx.macroOf(i.tooth, i.typeId) }}</span></td>
                   <td><select class="inp auto" :value="i.state" @change="tx.setItemState(i.key, ($event.target as HTMLSelectElement).value as 'done' | 'postponed')"><option value="done">elvégezve</option><option value="postponed">elhalasztva</option></select></td>
-                  <td class="r">{{ i.state === 'done' ? fmtFt(i.fee) : '–' }}</td>
+                  <td class="r"><span v-if="tx.heldKeys.has(i.key)" class="badge b-yellow" title="Díj és készletlevonás a kérdés megválaszolása után" data-test="tetel-tisztazando">tisztázandó</span><template v-else>{{ i.state === 'done' ? fmtFt(i.fee) : '–' }}</template></td>
                   <td><button class="btn sm ghost del" type="button" title="Tétel törlése" data-test="tetel-torol" @click="delItem(i.key)">🗑</button></td>
                 </tr>
               </tbody>
@@ -678,8 +656,8 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       </details>
 
       <!-- felhasznált anyagok (v2.4 14. pont: közvetlenül a kezelési tételek alatt) -->
-      <details class="grp th-anyag" :class="{ flag: tx.toReview }" :open="open.mats" @toggle="open.mats = ($event.target as HTMLDetailsElement).open">
-        <summary><span class="gi" style="background:var(--teal)"><AppIcon name="box" :size="18" /></span><span class="gt">Felhasznált anyagok</span><span class="gs">{{ matSum }}</span><span v-if="tx.toReview" class="flagdot">{{ tx.toReview }}</span><span class="chev">▾</span></summary>
+      <details class="grp th-anyag" :class="{ flag: tx.rowsWarn }" :open="open.mats" @toggle="open.mats = ($event.target as HTMLDetailsElement).open">
+        <summary><span class="gi" style="background:var(--teal)"><AppIcon name="box" :size="18" /></span><span class="gt">Felhasznált anyagok</span><span class="gs">{{ matSum }}</span><span v-if="tx.rowsWarn" class="flagdot">{{ tx.rowsWarn }}</span><span class="chev">▾</span></summary>
         <div class="gb">
           <div v-if="tx.pkgSug.length" class="hint row" style="gap:8px" data-test="csomag-javaslat">
             <span title="A csomagból nem hangzott el – csak javaslat, hozzáadás nélkül nem vonódik le.">Nem hangzott el: <b>{{ tx.pkgSug.map(r => db.items.find(i => i.id === r.id)?.name.split(' (')[0]).join(', ') }}</b></span>
@@ -689,7 +667,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <table class="t ss">
               <thead><tr><th style="width:30px" /><th>Anyag</th><th>Mennyiség</th><th /></tr></thead>
               <tbody>
-                <tr v-for="r in tx.rows" :key="r.id" :class="[tx.rowAsk.has(r.id) ? 'st-diff' : '', { off: !r.checked, 'mat-hl': hlMats.has(r.id) }]" @mouseenter="hlMat = r.id" @mouseleave="hlMat = null">
+                <tr v-for="r in tx.rows" :key="r.id" :class="[r.rmWarn && tx.rowAsk.has(r.id) ? 'st-diff' : '', { off: !r.checked, 'mat-hl': hlMats.has(r.id) }]" @mouseenter="hlMat = r.id" @mouseleave="hlMat = null">
                   <td><input type="checkbox" :checked="r.checked" @change="tx.setChecked(r.id, ($event.target as HTMLInputElement).checked)"></td>
                   <!-- v2.12b 3. pont E6: soronként csak anyag + mennyiség; LOT és lejárat rámutatásra (a lejárt LOT kiemelve) -->
                   <td><b :title="lotTip(r)">{{ db.items.find(i => i.id === r.id)?.name }}</b> <span v-if="db.items.find(i => i.id === r.id)?.incomplete" class="badge b-yellow" title="Készletlevonás csak az adatok pótlása után">adatai hiányosak</span>
@@ -702,7 +680,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
                       <span class="badge b-yellow" title="A törölt tétel csomagjában volt – a diktált / átírt mennyiség nem változott, ellenőrizd" data-test="torles-jelzes">⚠</span>
                       <button class="btn sm" style="margin-left:4px" @click="tx.confirmRow(r.id)">Megerősítem</button>
                     </template>
-                    <template v-else-if="tx.rowAsk.has(r.id)">
+                    <template v-else-if="r.rmWarn && tx.rowAsk.has(r.id)">
                       <span class="badge b-yellow" title="Bizonytalan név vagy szokatlan mennyiség">⚠</span>
                       <button class="btn sm" style="margin-left:4px" @click="tx.confirmRow(r.id)">Megerősítem</button>
                     </template>
@@ -878,20 +856,6 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
             <template v-if="v.g.book"><span class="badge b-green">✓ elfogadva – mentéskor lefoglalódik</span><button class="btn sm ghost" type="button" @click="tx.acceptSlot(v.g.key, false)">Visszavon</button></template>
             <button v-else class="btn sm" type="button" data-test="idopont-elfogad" @click="tx.acceptSlot(v.g.key)">Elfogadom</button>
           </div>
-          <!-- v2.11b 9. pont 3–4.: egyetlen sor az összefoglaló alján; kattintásra / diktálásra pótolható, „nem releváns” egy koppintással; a mentést nem akadályozza -->
-          <div v-if="tx.reqLine" class="sum-line small" style="flex-wrap:wrap;gap:6px" data-test="hianyzik">
-            <b>Hiányzik:</b>
-            <template v-for="m in tx.reqMissing" :key="m.key">
-              <span v-if="reqEditing === m.key" class="row" style="gap:4px">
-                <span class="muted">{{ m.tooth ? `Fog ${m.tooth}, ` : '' }}{{ m.label.replace(/ \(\d+\)$/, '') }}</span>
-                <input v-model="reqDraft" class="inp auto" style="width:110px" :placeholder="m.field === 'fogszin' ? 'pl. A2' : m.field === 'munkahossz' ? 'pl. 21 mm' : ''" data-test="hianyzik-potlas" @keydown.enter="reqSubmit(m)">
-                <button class="btn sm" type="button" @click="reqSubmit(m)">Kész</button>
-              </span>
-              <span v-else class="badge b-yellow" style="cursor:pointer" :title="`Pótlás: kattints, vagy diktáld (pl. „${m.tooth ? `a ${m.tooth}-es ` : ''}${m.label.replace(/ \(\d+\)$/, '')} …”)`" data-test="hianyzik-elem" @click="reqEditing = m.key; reqDraft = ''">{{ m.label }}
-                <button class="btn sm ghost" type="button" style="padding:0 4px" title="Nem releváns – ennél a kezelésnél nem kell (ha rendszeresen elveted, a program nem kéri)" data-test="hianyzik-elvet" @click.stop="tx.dismissReq(m)">✕</button>
-              </span>
-            </template>
-          </div>
           <div v-if="tx.sumUndo" class="row small" style="gap:8px;margin-top:6px" data-test="osszefoglalo-visszavonas">Törölve: <i>{{ tx.sumUndo.text.slice(0, 60) }}</i><button class="btn sm" type="button" @click="tx.sumUndoDel()">Visszavonás</button></div>
           <!-- v2.11c 1. pont 6.: a laikus változat a main ágon csak kiküldéskor (előnézetben) látszik; a teszt ágon marad a részletes felület -->
           <label v-if="!simpleSum" class="switch" style="margin-top:8px" :class="{ on: s.sumLayDev }" @click.prevent="tx.setSumLayDev(!s.sumLayDev)"><i />Az eltérés-mondatok a páciensnek küldött változatba is kerüljenek</label>
@@ -925,7 +889,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
       <div class="card row txbar">
         <button class="btn" @click="cancel">Mégse</button>
         <div class="spacer" />
-        <span v-if="tx.toReview" class="badge b-yellow">⚠ {{ tx.toReview }} sor megerősítésre vár</span>
+        <span v-if="tx.askBlock.questions.length || tx.askBlock.rest.length" class="badge b-yellow" title="A megválaszolatlan kérdés tétele díj és készletlevonás nélkül, tisztázandóként mentődik">{{ tx.askBlock.questions.length + tx.askBlock.rest.length }} tisztázandó</span><span v-if="tx.rowsWarn" class="badge b-yellow">⚠ {{ tx.rowsWarn }} sor megerősítésre vár</span>
         <span class="small muted" :title="'Anyagköltség átlagáron: ' + fmtPrice(tx.cost)">anyag: {{ fmtFt(tx.cost) }}</span>
         <span class="fee">{{ fmtFt(tx.fee) }}</span>
         <button class="btn go" @click="approve()"><AppIcon name="check" :size="16" />Mentés</button>

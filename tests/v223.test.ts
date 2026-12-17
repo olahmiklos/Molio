@@ -109,9 +109,9 @@ describe('B-123: az anyagnév a korona rögzítése előtt', () => {
     const l = await load()
     for (const m of ['cirkónium', 'fémkerámia', 'préskerámia', 'préselt kerámia', 'cirkon kerámia', 'végleges cirkónium', 'kerámia']) for (const v of ['rögzítése', 'átadása', 'ragasztása', 'beragasztása', 'cementezése']) {
       const s = `15-ös foghúzás. Következő ülésben a ${m} korona ${v}.`
-      l.dictate(s); expect(l.sug(), s).toEqual(['15:cementezes']); expect(l.t.sugSlot(l.t.suggestList[0]!)!.date >= addDays(today(), 7), s).toBe(true); expect(l.list().length, s).toBe(1)
+      l.dictate(s); expect(l.sug(), s).toEqual(['null:cementezes']); expect(l.t.sugSlot(l.t.suggestList[0]!)!.date >= addDays(today(), 7), s).toBe(true); expect(l.list().length, s).toBe(1)
     }
-    l.dictate('15-ös foghúzás. Következő ülésben rögzítjük a cirkónium koronát.'); expect(l.sug()).toEqual(['15:cementezes'])
+    l.dictate('15-ös foghúzás. Következő ülésben rögzítjük a cirkónium koronát.'); expect(l.sug()).toEqual(['null:cementezes'])
   })
   it('ma is; az önálló anyagú korona és az ideiglenes korona marad', () => {
     expect(D('15-ös cirkónium korona rögzítése.')).toEqual(['15:cementezes'])
@@ -213,4 +213,4 @@ describe('B-127: új anyag ismert anyag után', () => {
   })
 })
 
-it('Demó v2.24 – a v2.24 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.24.0'); expect(VERSION_LINE).toBe('Demó v2.24 – a v2.24 módosítási gyűjtő alapján készült') })
+it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.25.0'); expect(VERSION_LINE).toBe('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült') })

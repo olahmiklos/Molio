@@ -6,7 +6,7 @@ import { usePatientStore } from './patient'
 import { useSuggestionStore } from './suggestion'
 import { addDays, fmtDate, fromMin, nowMin, today, uid } from '~/utils/dates'
 import type { LotUse, Planned, PlannedItem, Surface, SurfaceMap, TreatmentRecord, VisitItem } from '~/utils/types'
-import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize } from '~/utils/parser'
+import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize, cardinalTooth, cardPos, numVal, ordinalOf } from '~/utils/parser'
 import { insertLines, negItemsExpand } from '~/utils/v219b'
 import { plainAiItems } from '~/utils/v220'
 import { screenAiOps } from '~/utils/v223'
@@ -42,6 +42,7 @@ import { norm } from '~/utils/dates'
 import { freeLine, freeStatements, layCheck, layIncluded, numberCheck, stmtId, tokenUse, type FreeLine, type TokenUse } from '~/utils/v210'
 import { anesthFacts, dropAnesthDone, detailFacts, diagLine, doneShades, withShade, diagnoses, EVENT_RE, eventSentences, extraKinds, fillPrefix, infoFacts, isShadeOnly, missingData, missingLine, noteDismiss, sentenceDetails, shadePlan, wantsShade, type Missing } from '~/utils/v211b'
 import { clauseWithKw, clauseWithTooth, clauseWithWord, matchRules, type InterpRule } from '~/utils/dict/interp'
+import { STOP as STOP_W } from '~/utils/dict/vocab'
 import { useUiStore } from './ui'
 import { useAppointmentStore } from './appointment'
 import { conflictHits, correctedLine, corrections, dedupeStmts, dedupeTexts, DEMO_CONFLICTS, lineConflicts, sumPrefsOf, type ConflictHit, type Correction, type LayCand } from '~/utils/v211c'
@@ -49,6 +50,9 @@ import { closingRows, infoChannels, keptAppt, type ClosingPick, type ClosingRow 
 import { parseDelay, PRO_DELAY_DEFAULT, PRO_WAIT_LIMIT } from '~/utils/v218'
 import { aiErrOf, approvalLog, checkProSummary, dropFabricated, logAiCall, proInput, proSentenceSources, stripIds, withAiFooter } from '~/utils/v213c'
 import { usePerioStore } from './perio'
+import { clinicalWords, matAt, opAt } from '~/utils/dict/segment'
+import { rankAsks, toClarify, type AskQ } from '~/utils/clarify'
+import { resolveForTooth } from '~/utils/v219'
 import { fillPlan, fixLaySurfaces, planAskText, type PlanAsk } from '~/utils/v215'
 import { fixSurfaceTerms, nextPlanType, proSignature, startView, surfaceFacts, typeVisitKind, viewAfter, visitKinds, visitMismatch, visitLine, type VisitKind } from '~/utils/v214b'
 import { mentionLine, perioMentions } from '~/utils/perio'
@@ -129,6 +133,8 @@ interface Session {
   lotOk?: string[]
   /** v2.24 1. pont: betöltött hangfelvételből készül – öntanulás nincs */
   fromFile?: boolean
+  /** v2.25 (B-137): üres kezeléssel indított felvétel – a korábbi piszkozat nem töltődik be, és megmarad */
+  ownDraft?: boolean
   /** v2.7d: az előtöltött tételek megjegyzései (a javasolt tételből) */
   planNotes?: Record<string, string>
   /** v2.6 8. pont: a kezelési összefoglaló sorai (javítva / törölve / elfogadva) és a laikus változat kapcsolója */
@@ -151,6 +157,10 @@ interface Session {
   lifeOk?: Record<string, string>
   /** B-050: az érvénytelen fogszámú tétel választott foga (érvénytelen fogszám → választott fog) */
   looseTooth?: Record<string, number>
+  /** v2.25 5. pont 1a.: a „melyik fog?” kérdések válaszai (típus, illetve „next:típus” → fog); a megválaszolt kérdések száma; a „Rendben” után tisztázandónak hagyott kérdések */
+  askTooth?: Record<string, number>
+  askN?: number
+  askLater?: Record<string, boolean>
   /** B-054: a diktálásból (a szövegből) kijelölt fogak és kezeléstípusok – a szövegből kikerülve a kezelésből is kikerülnek */
   dictTeeth?: number[]
   dictTypes?: string[]
@@ -275,11 +285,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
     restoreDraft()
     initView([g.typeId])
   }
-  function startNew(pid: string) {
+  function startNew(pid: string, o: { fresh?: boolean } = {}) {
     const pdoc = patients.byId(pid)?.doctorId
     s.value = base({ patientId: pid, doctorId: pdoc || db.value.doctors[0]!.id, date: today(), time: nowSlot() })
     resetParse()
-    restoreDraft()
+    if (o.fresh) { s.value.ownDraft = true; restored.value = false } else restoreDraft()
     // időpont nélkül: a kezelési terv következő tétele (ha van), különben kezelési nézet (váratlan / sürgős páciens)
     const nt = nextPlanType(db.value.suggestions, pid)
     initView(nt ? [nt] : [])
@@ -295,7 +305,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /** a nézet kézi váltása (a kicsi, másodlagos gombokkal – csak a kézi rögzítéshez) */
   function setView(v: VisitKind) { const x = s.value; if (x) x.view = v }
   /* ---------- diktálási piszkozat (spec v2.2, 4. pont): 7 napig megmarad, készletet nem von le ---------- */
-  const draftOf = (pid: string, apptId: string | null) => liveDrafts(db.value).find(d => d.patientId === pid && d.appointmentId === apptId)
+  const draftOf = (pid: string, apptId: string | null) => liveDrafts(db.value).filter(d => d.patientId === pid && d.appointmentId === apptId).sort((a, b) => b.savedAt.localeCompare(a.savedAt))[0]
   const restored = ref(false)
   function restoreDraft() {
     const x = s.value; restored.value = false; if (!x || x.recordId) return
@@ -304,8 +314,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
   }
   function saveDraft() {
     const x = s.value; if (!x || x.recordId) return
-    db.value.drafts = liveDrafts(db.value).filter(d => !(d.patientId === x.patientId && d.appointmentId === x.appointmentId))
-    if (x.text.trim()) db.value.drafts.push({ id: uid(), patientId: x.patientId, appointmentId: x.appointmentId, recordId: null, doctorId: x.doctorId, text: keptText(x), ...(x.fromFile ? { fromFile: true } : {}), savedAt: new Date().toISOString(), expires: draftExpiry() })
+    db.value.drafts = liveDrafts(db.value).filter(d => !(d.patientId === x.patientId && d.appointmentId === x.appointmentId && (x.ownDraft ? d.sess === x.key : !d.sess)))
+    if (x.text.trim()) db.value.drafts.push({ id: uid(), patientId: x.patientId, appointmentId: x.appointmentId, recordId: null, doctorId: x.doctorId, text: keptText(x), ...(x.fromFile ? { fromFile: true } : {}), ...(x.ownDraft ? { sess: x.key } : {}), savedAt: new Date().toISOString(), expires: draftExpiry() })
   }
   function dropDraft(pid: string, apptId: string | null) { db.value.drafts = db.value.drafts.filter(d => !(d.patientId === pid && d.appointmentId === apptId)) }
   function editRecord(rid: string) {
@@ -353,6 +363,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const ct = new Set(conf.flatMap(c => [c.whisper, c.browser]))
       if (ct.size) x.teeth = x.teeth.filter(t => !ct.has(t) || !!x.assign[t]?.length || x.planItems.some(p => p.tooth === t))
     }
+    // v2.25 5. pont 1a.: diktálásonként legfeljebb 3 kérdés
+    if (x) { x.askN = 0; x.askLater = {} }
     if (timer) clearTimeout(timer); applyParse(); saveDraft()
     if (x) {
       const key = x.text.trim()
@@ -607,6 +619,17 @@ export const useTreatmentStore = defineStore('treatment', () => {
       itemParse.value = { ...itemParse.value, done: itemParse.value.done.map(p => (p.tooth === null && p.invalid !== undefined && la[p.invalid] ? { tooth: la[p.invalid]!, typeId: p.typeId } : p)) }
       Object.values(la).forEach(n => { if (!parsed.value.teeth.includes(n)) parsed.value.teeth.push(n) })
     }
+    // v2.25 5. pont 1., 1a. (B-133, B-141): a fog nélkül mondott művelet foga: az orvos válasza, különben az egyetlen illő előjegyzett tétel (kérdés nélkül); egyébként kérdés
+    if (!x.recordId) {
+      const at = x.askTooth || {}, fix = <T extends { tooth: number | null; typeId: string; invalid?: number }>(p: T, pre: string): T => {
+        if (p.tooth !== null || p.invalid !== undefined || !isBound(p.typeId) || (!pre && pendingToothTypes.value.has(p.typeId))) return p
+        const pl = plannedTeeth(p.typeId), n = at[pre + p.typeId] ?? (pl.length === 1 ? pl[0]! : null)
+        return n ? { ...p, tooth: n, typeId: resolveForTooth(db.value.types, p.typeId, n) } : p
+      }
+      const d0 = itemParse.value.done, done = d0.map(p => fix(p, '')).filter((p, i, l) => l.findIndex(q => q.tooth === p.tooth && q.typeId === p.typeId && q.invalid === p.invalid) === i)
+      itemParse.value = { ...itemParse.value, done, suggested: itemParse.value.suggested.map(p => fix(p, 'next:')) }
+      done.forEach(p => { if (p.tooth && !parsed.value.teeth.includes(p.tooth)) parsed.value.teeth.push(p.tooth); if (!parsed.value.types.includes(p.typeId)) parsed.value.types.push(p.typeId) })
+    }
     // B-054: a diktálásból (nem kézzel / tervből) kijelölt fogak és kezelések a szöveg aktuális állapotát követik –
     // ami kikerült a szövegből, kikerül a kezelésből is; a kézi (fogtérkép, tétel hozzáadása) és a tervezett fogak / tételek megmaradnak
     const pT = new Set(parsed.value.teeth), pTy = new Set(parsed.value.types)
@@ -623,6 +646,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
     if (parsed.value.teeth.length) x.focusTooth = parsed.value.teeth[parsed.value.teeth.length - 1]!
     else if (x.focusTooth !== null && !x.teeth.includes(x.focusTooth)) x.focusTooth = x.teeth[0] ?? null
     autoRules()
+  }
+  /** az előjegyzett (ehhez a kezeléshez előre beírt) fogak az adott művelethez */
+  const plannedTeeth = (typeId: string) => {
+    const base = (id: string) => { const t = db.value.types.find(v => v.id === id); return t?.variantOf || id }
+    return [...new Set((s.value?.planItems || []).filter(p => p.tooth && base(p.typeId) === base(typeId)).map(p => p.tooth!))]
   }
   /** kézi felülbírálat: a levett fogat vagy kezelést újraértelmezéskor nem jelöli vissza */
   function toggleTooth(n: number) {
@@ -689,10 +717,14 @@ export const useTreatmentStore = defineStore('treatment', () => {
     ]
   })
   /** v2.19b (gyűjtő v2.19 7. pont 2.): a gyökérkezelés kimondott lépései a fog gyökérkezelési tételeinek részleteként */
+  const canals = computed<Record<number, string[]>>(() => { const t = s.value?.text || ''; return /gy[oö]k|csatorn/i.test(t) ? Object.fromEntries(Object.entries(detailFacts(t, teethOfS).byTooth).filter(([, v]) => v.csatornak?.length).map(([n, v]) => [n, v.csatornak!])) : {} })
   const rootNotes = computed<Record<string, string>>(() => {
     const out: Record<string, string> = {}
-    const steps = rootStepLines(parseText.value, db.value); if (!steps.length) return out
-    itemParse.value.done.forEach(p => { const st = steps.find(r => r.tooth === p.tooth); const g = db.value.types.find(t => t.id === p.typeId); if (st && (p.typeId === 'gyoker' || g?.group === 'GY')) out[`${p.tooth ?? 0}:${p.typeId}`] = `lépések: ${st.steps.join(', ')}` })
+    const steps = rootStepLines(parseText.value, db.value)
+    // v2.25 (B-144): a felsorolt gyökerek / csatornák a gyökérkezelés részleteként, nem felszínként
+    itemParse.value.done.forEach(p => { const c = p.tooth ? canals.value[p.tooth] : undefined; if (c?.length && p.typeId === 'gyoker') out[`${p.tooth}:${p.typeId}`] = `csatornák: ${c.join(', ')}` })
+    if (!steps.length) return out
+    itemParse.value.done.forEach(p => { const st = steps.find(r => r.tooth === p.tooth); const g = db.value.types.find(t => t.id === p.typeId); if (st && (p.typeId === 'gyoker' || g?.group === 'GY')) out[`${p.tooth ?? 0}:${p.typeId}`] = [out[`${p.tooth ?? 0}:${p.typeId}`], `lépések: ${st.steps.join(', ')}`].filter(Boolean).join(' · ') })
     return out
   })
   /** v2.22 (B-116): a kompozittól eltérő, kimondott tömőanyag a tömés sorában („anyag: amalgám”) */
@@ -721,7 +753,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
     x.lifeOk = { ...(x.lifeOk || {}), [`life:fog:${n}`]: 'fix' }
     applyParse(); saveDraft()
   }
-  const doneItems = computed(() => items.value.filter(i => i.state === 'done'))
+  /** az elvégzettként felismert tételek; v2.25 5. pont 1a.: a megválaszolatlan kérdésű (tisztázandó) tétel díja és készlete nem számít (doneItems) */
+  const doneAll = computed(() => items.value.filter(i => i.state === 'done'))
+  const heldKeys = computed(() => new Set(pairAsks.value.flatMap(q => q.hold?.pairs || [])))
+  const doneItems = computed(() => doneAll.value.filter(i => !heldKeys.value.has(i.key)))
   const itemTotal = computed(() => doneItems.value.reduce((a, i) => a + i.fee, 0))
   /** v2.7d (5. alpont): a tervezett tétel egy koppintással „Elvégezve” (megerősítés), elhalasztható, vagy visszaállítható tervezettre */
   function setItemState(key: string, st: 'done' | 'postponed' | 'planned') {
@@ -815,14 +850,17 @@ export const useTreatmentStore = defineStore('treatment', () => {
     applyParse()
   }
   /* ---------- v2.11 5. pont: életszerűségi ellenőrzés (nem blokkol; a jelzett mennyiség levonása csak elfogadás után) ---------- */
-  const lifeNotes = computed<LifeNote[]>(() => {
+  const lifeNotes = computed<LifeNote[]>(() => lifeOf(Object.fromEntries(rows.value.filter(r => r.checked && !r.planned).map(r => [r.id, r.qty]))))
+  /** a tételre (fogra, műveletre) vonatkozó jelzések – az anyagsoroktól függetlenül */
+  const lifePairs = computed<LifeNote[]>(() => lifeOf({}))
+  const lifeOf = (qty: Record<string, number>): LifeNote[] => {
     const x = s.value; if (!x || x.recordId) return []
     const p = patient.value
     const chartTeeth = new Set(reviewC.value.filter(f => f.kind === 'chart').map(f => Number(f.data?.tooth)))
     return lifeCheck({
       text: pipe.value.text, items: db.value.items, types: db.value.types,
-      done: doneItems.value.map(i => ({ tooth: i.tooth, typeId: i.typeId })), surfaces: surfaces.value,
-      qty: Object.fromEntries(rows.value.filter(r => r.checked && !r.planned).map(r => [r.id, r.qty])),
+      done: doneAll.value.map(i => ({ tooth: i.tooth, typeId: i.typeId })), surfaces: surfaces.value,
+      qty,
       status: patients.latestStatus(x.patientId)?.teeth || {}, age: p?.birth ? ageOn(p.birth, x.date) : null, ageLimit: db.value.settings.primaryAgeLimit ?? 14,
     }).filter(n => !(n.kind === 'hianyzo' && n.tooth && chartTeeth.has(n.tooth))) // a fogtérkép ⚠ (meglévő jelzés) már kérdez
       // B-050: az érvénytelen fogszámú mondat tétele fog nélkül, jelölve – fogválasztó kérdéssel
@@ -832,13 +870,13 @@ export const useTreatmentStore = defineStore('treatment', () => {
         return ts.length ? { ...n, ask: 'tooth' as const, text: `${n.text} A tétel (${ts.join(', ')}) fog nélkül, jelölve – melyik fog? Elfogadásig anyag nem vonódik le.` } : n
       })
       // v2.19b (gyűjtő v2.19 6. pont 6., 8. pont 2.): a „tömés” szó nélkül (fogszám + felszín) vagy a befejezett alakból („kihúzva”) következtetett tétel – egy kattintásos megerősítés
-      .concat(inferred.value.filter(p => doneItems.value.some(i => i.tooth === p.tooth && i.typeId === p.typeId)).map(p => {
+      .concat(inferred.value.filter(p => doneAll.value.some(i => i.tooth === p.tooth && i.typeId === p.typeId)).map(p => {
         const nm = db.value.types.find(t => t.id === p.typeId)?.name.split(',')[0] || p.typeId
         return { key: `life:megerosit:${p.tooth ?? 0}:${p.typeId}`, kind: 'megerosites' as const, tooth: p.tooth ?? undefined, item: undefined,
           text: p.why === 'felszin' ? `${p.tooth ? p.tooth + ': ' : ''}${nm} – a fogszám és a felszín alapján („tömés” szó nélkül). Valóban tömés történt?`
             : `${p.tooth ? p.tooth + ': ' : ''}${nm} – a befejezett alakból (pl. „kihúzva”) elvégzett tételként; a fogállapot is frissül. Valóban ma történt?` } as LifeNote
       }))
-  })
+  }
   const lifeOpen = computed(() => lifeNotes.value.filter(n => !s.value?.lifeOk?.[n.key]))
   /** elfogadás („Rendben” = felülbírálás, helyben rögzítve a 6. ponthoz) vagy az egyértelmű javítás egy koppintással */
   function acceptLife(key: string, mode: 'ok' | 'fix') {
@@ -911,7 +949,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value; if (!x) return []
     // v2.7d: a várható anyagok a még tervezett tételek csomagjából is (tervezett jelöléssel), a levonás csak az elvégzettekből
     // B-050: az érvénytelen fogszámú, még el nem fogadott tétel csomagja nem kerül a levonandó anyagok közé
-    const pm = planMaterials(db.value, items.value.filter(i => !(i.tooth === null && heldLoose.value.has(i.key))))
+    const pm = planMaterials(db.value, items.value.filter(i => !(i.tooth === null && heldLoose.value.has(i.key)) && !heldKeys.value.has(i.key)))
     // v2.12c 7. pont: a kézzel felvett tétel csomagja azonnal levonandó (diktált kezelésnél sem javaslat)
     const fromManual = pkgForItems(db.value, items.value.filter(i => i.state === 'done' && (x.manualAdded || []).includes(i.key)))
     // v2.11 2. pont (d): a diktált anyagváltozat a csomag alapanyagát felülírja („üvegionomer tömés” → kompozit helyett üvegionomer)
@@ -982,7 +1020,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
     return new Set(rows.value.filter(r => r.checked && !x.confirmedRows.includes(r.id) && (r.rmWarn || ((r.st === 'diff' || r.st === 'dict') && (soundMats.value.has(r.id) || life.has(r.id))))).map(r => r.id))
   })
   const rowsReview = computed(() => rowAsk.value.size)
-  const toReview = computed(() => rowsReview.value + pendingFlags.value.length + pendingToothQs.value.length)
+  /** v2.25: a válaszra váró kérdések és a törölt tétel után megmaradt, megerősítendő anyagsorok */
+  const rowsWarn = computed(() => rows.value.filter(r => r.rmWarn && rowAsk.value.has(r.id)).length)
+  const toReview = computed(() => (s.value?.recordId ? 0 : rowsWarn.value + askBlock.value.questions.length))
 
   /** v2.6 4. pont 3.: a kiszűrt (nem rendeléshez kapcsolódó) szakaszok nem kerülnek mentésre, piszkozatba sem */
   function keptText(x: Session): string {
@@ -1286,7 +1326,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // v2.16 (B-081): a nézetváltó mondatok nélkül (az AI-hívás szövegébe nem kerülnek)
     // v2.18 (B-090): az elvégzett tételek kulcsszavai – a kezelést leíró mondat nem vehető ki egészében (csak jelez)
     const doneKw = [...new Set(doneItems.value.flatMap(i => db.value.types.find(t => t.id === i.typeId)?.kw || []))]
-    return { dictated: dropViewCmds(x.recordId ? x.text : keptText(x)), facts: [...summaryLines.value.map(l => `${l.section}: ${l.text}`), ...surfaceFacts(surf)], teeth: [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b), surfaces: surf, doneKw }
+    return { dictated: dropViewCmds(x.recordId ? x.text : keptText(x)), facts: [...summaryLines.value.map(l => `${l.section}: ${l.text}`), ...(consents.value.length ? [`Aláírt beleegyező nyilatkozat: ${consents.value.map(c => c.title).join(', ')}`] : []), ...surfaceFacts(surf)], teeth: [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b), surfaces: surf, doneKw }
   })
   /** v2.14 7. pont (B-075): a lenyomat csak a diktálásból, a tételekből és az anyagokból – a megfogalmazott mondatok (AI-mondatok) elkészülte nem indít újragenerálást */
   const proSig = computed(() => {
@@ -1445,17 +1485,18 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const d = dictStore()
     const plan = x.planItems
     return reviewFlags({
-      text: pipe.value.text, done: pl(itemParse.value.done.filter(d => !(d.tooth === null && pendingToothTypes.value.has(d.typeId)))), planItems: pl(plan), finalItems: pl(doneItems.value),
+      text: pipe.value.text, done: pl(itemParse.value.done.filter(d => !(d.tooth === null && pendingToothTypes.value.has(d.typeId)))), planItems: pl(plan), finalItems: pl(doneAll.value),
       status: patients.latestStatus(x.patientId)?.teeth || {}, types: db.value.types, catalog: db.value.items, qty: parsed.value.qty,
-      pkg: pkgForItems(db.value, doneItems.value), history: db.value.records.flatMap(r => r.materials.map(m => ({ item: m.item, qty: m.qty }))), compat: d.s.compat,
+      pkg: pkgForItems(db.value, doneAll.value), history: db.value.records.flatMap(r => r.materials.map(m => ({ item: m.item, qty: m.qty }))), compat: d.s.compat,
     })
   })
-  const aiFlags = computed<DictFlag[]>(() => {
+  const aiFlags = computed<DictFlag[]>(() => [...aiItemFlags.value, ...aiMatFlags.value])
+  const aiItemFlags = computed<DictFlag[]>(() => {
     const x = s.value; if (!x || x.ai.state !== 'done' || x.recordId) return []
     const out: DictFlag[] = []
     const k = (t: number | null, id: string) => `${t ?? 0}:${id}`
     const lab = (t: number | null, id: string) => `${t ? toothLabel(t) + ' – ' : ''}${db.value.types.find(v => v.id === id)?.name || id}`
-    const ai = x.ai.items.filter(i => i.status === 'done'), rule = doneItems.value
+    const ai = x.ai.items.filter(i => i.status === 'done'), rule = doneAll.value
     // v2.20 (B-102), v2.21 (B-108): a rokon művelet eltérése egy kérdés két választással; a híd tagjai egy tétel; B-107: a kiesett AI-tétel miatt a szabály tétele nem „hiányzó”
     const nm = (id: string) => db.value.types.find(v => v.id === id)?.name || id
     const df = aiDiff(ai, rule, db.value.types, itemParse.value.done, x.ai.dropped || [], { text: parseText.value, literal: r => itemParse.value.done.some(p => p.tooth === r.tooth && p.typeId === r.typeId) && !inferred.value.some(p => p.why === 'felszin' && p.tooth === r.tooth && p.typeId === r.typeId) })
@@ -1465,6 +1506,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
     })
     df.aiOnly.forEach(i => out.push({ key: 'ai:+' + k(i.tooth, i.typeId), kind: 'ai', title: `AI szerint: ${lab(i.tooth, i.typeId)}`, detail: 'A szabályalapú értelmezés ezt a tételt nem találta.', choices: [{ id: 'rule', label: 'Szabály szerint: nem szerepel' }, { id: 'ai', label: 'AI szerint: ' + lab(i.tooth, i.typeId) }], data: { tooth: i.tooth, typeId: i.typeId, add: true } }))
     df.ruleOnly.forEach(i => out.push({ key: 'ai:-' + k(i.tooth, i.typeId), kind: 'ai', title: `Szabály szerint: ${lab(i.tooth, i.typeId)}`, detail: 'Az AI ezt a tételt nem találta.', choices: [{ id: 'rule', label: 'Szabály szerint: ' + lab(i.tooth, i.typeId) }, { id: 'ai', label: 'AI szerint: nem szerepel' }], data: { key: i.key, add: false } }))
+    return out
+  })
+  const aiMatFlags = computed<DictFlag[]>(() => {
+    const x = s.value; if (!x || x.ai.state !== 'done' || x.recordId) return []
+    const out: DictFlag[] = []
     // v2.4 2. pont: anyagnál csak a jelentős eltérés kockázatos (a két érték aránya legalább 2-szeres, vagy az AI olyan anyagot ad, ami a szabály szerint nincs); a kisebb eltérés halvány jelzés
     x.ai.materials.forEach(m => {
       const r = rows.value.find(v => v.id === m.item); const it = db.value.items.find(v => v.id === m.item); if (!it || x.overrides[m.item] !== undefined) return
@@ -1509,6 +1555,158 @@ export const useTreatmentStore = defineStore('treatment', () => {
     return out
   })
   const lineName = (l: { kind: string; id: string }) => (l.kind === 'type' ? db.value.types.find(t => t.id === l.id)?.name : db.value.items.find(i => i.id === l.id)?.name) || l.id
+  /* =====================================================================
+   * v2.25 5. pont 1., 1a.: a kérdések egy helyen (fog › kezelés › anyag), a többi nem értett rész egy összecsukott sorban
+   * ===================================================================== */
+  /** egy szövegrész felismert tartalma – ugyanazzal a lánccal, mint a kezelésé */
+  const clauseCache = new Map<string, { teeth: number[]; types: string[]; mats: string[]; unknown: string[]; facts: boolean; flags: string[] }>()
+  let clauseVocab: unknown = null
+  function clauseInfo(raw: string) {
+    if (clauseVocab !== vocab.value || clauseCache.size > 400) { clauseCache.clear(); clauseVocab = vocab.value }
+    const hit = clauseCache.get(raw); if (hit) return hit
+    const p = preprocess(raw, { vocab: vocab.value, contentFilter: false, materials: db.value.items, types: db.value.types }), st = { types: db.value.types, items: db.value.items }
+    const a = analyze(p.text, st), it = analyzeItems(p.text, st), mats = [...Object.keys(a.qty), ...Object.keys(a.rel), ...(a.typeMat || []), ...(a.nextMats || [])]
+    const r = { teeth: a.teeth, types: [...new Set([...it.done, ...it.suggested].map(q => q.typeId))], mats, unknown: p.unknown, flags: p.flags.filter(f => f.kind === 'material' || f.kind === 'similar').map(f => String(f.data?.heard || f.data?.word || '')),
+      facts: a.teeth.length > 0 || a.types.length > 0 || mats.length > 0 || it.suggested.length > 0 || a.orphanSurfaces.length > 0 || sentenceHasFacts(raw) }
+    clauseCache.set(raw, r); return r
+  }
+  const rawClauses = computed(() => (pipe.value.cleaned || '').split(/[.!?;,\n]+(?!\d)/).map(c => c.trim()).filter(Boolean))
+  /** az elhangzott szövegrész: hosszú, írásjel nélküli szövegnél csak a szó környezete */
+  const around = (c: string, hit: (w: string, i: number, l: string[]) => boolean) => {
+    const w = c.split(/\s+/); if (w.length <= 9) return c
+    const k = w.findIndex((v, i) => hit(norm(v).replace(/[^a-z0-9]/g, ''), i, w)); if (k < 0) return w.slice(0, 9).join(' ') + '…'
+    return `${k > 4 ? '…' : ''}${w.slice(Math.max(0, k - 4), k + 4).join(' ')}${k + 4 < w.length ? '…' : ''}`
+  }
+  const kwsOf = (id: string) => (db.value.types.find(t => t.id === id)?.kw || []).map(k => norm(k).replace(/\*.*$/, '').split(' ')[0]!).filter(k => k.length >= 3)
+  const heardType = (id: string) => { const k = kwsOf(id), hit = (w: string) => k.some(v => w.startsWith(v.slice(0, 6))); const l = rawClauses.value.filter(c => clauseInfo(c).types.includes(id) || clauseInfo(c).types.some(t => db.value.types.find(v => v.id === id)?.variantOf === t)); const c = l.find(v => !clauseInfo(v).teeth.length) || l[0]; return c ? around(c, hit) : (pipe.value.cleaned || '').slice(0, 80) }
+  const heardWord = (w: string) => { const f = w.split(' ')[0]!, c = rawClauses.value.find(v => norm(v).replace(/[^a-z0-9 ]/g, ' ').includes(f)); return c ? around(c, v => v.startsWith(f)) : w }
+  const tnm = (id: string): string => (db.value.types.find(t => t.id === id)?.name.split(',')[0] || id).replace(/\s*\([^)]*\)/g, '')
+  const inm = (id: string) => db.value.items.find(i => i.id === id)?.name.split(/[,(]/)[0]!.trim() || id
+  type Ask = AskQ & { run: (c: string) => void }
+  const toothCh = (l: number[]) => [...new Set(l)].slice(0, 4).map(n => ({ id: String(n), label: String(n) }))
+  /** a fog nélkül maradt, foghoz kötött elvégzett műveletek (amelyeket a kezelés egyetlen fogához sem lehetett egyértelműen kötni) */
+  const unplaced = computed(() => {
+    const x = s.value; if (!x || x.recordId) return [] as string[]
+    const d = itemParse.value.done
+    return [...new Set(d.filter(p => p.tooth === null && p.invalid === undefined && isBound(p.typeId) && !pendingToothTypes.value.has(p.typeId) && !x.rmPairs.includes(pairKey(null, p.typeId))).map(p => p.typeId))]
+      .filter(id => !items.value.some(i => i.typeId === id && i.tooth !== null && i.state === 'done' && !d.some(p => p.tooth === i.tooth && p.typeId === id)))
+  })
+  /** a mondott pozíció („hatos”) lehetséges fogai a meglévő jelzésekből */
+  const posFlags = computed(() => reviewC.value.filter(f => f.key.startsWith('pre:pos:') && !s.value?.resolved[f.key]))
+  /** a tételre vonatkozó kérdések (fog, kezelés) – a válaszig a tétel tisztázandó, díj és készlet nélkül */
+  const pairAsks = computed<Ask[]>(() => {
+    const x = s.value; if (!x || x.recordId) return []
+    const out: Ask[] = []
+    const surf = (n: number | null) => (n ? parsed.value.surfaces[n] || [] : parsed.value.orphanSurfaces)
+    const pairsOn = (n: number) => doneAll.value.filter(i => i.tooth === n).map(i => i.key)
+    pendingToothQs.value.forEach(q => out.push({ key: q.key, group: 'fog', title: `${q.what || 'Kezelés'} – melyik fog?`, heard: s.value!.dict.whisper || x.text, choices: toothCh([q.whisper, q.browser]), pick: 'tooth',
+      hold: { typeIds: [...pendingToothTypes.value], surfaces: surf(q.heard) }, run: c => answerTooth(q.key, Number(c)) }))
+    const un = unplaced.value, setT = (keys: string[], n: number) => { if (!validTooth(n)) return; x.askTooth = { ...(x.askTooth || {}), ...Object.fromEntries(keys.map(k => [k, n])) }; applyParse(); saveDraft() }
+    if (un.length) {
+      const pos = posFlags.value.flatMap(f => f.choices.map(c => Number(c.id)).filter(n => validTooth(n)))
+      const cand = [...un.flatMap(plannedTeeth), ...pos, ...x.planItems.map(p => p.tooth || 0).filter(Boolean), ...parsed.value.teeth]
+      // az egymás után, fog nélkül mondott műveletek egy kérdés („Gyökérkezelés, gyógyszeres betét – melyik fog?”)
+      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: [...new Set(un.map(heardType))].join(' … '), choices: toothCh(cand), pick: 'tooth', hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
+        run: c => { posFlags.value.forEach(f => { x.resolved[f.key] = c }); setT(un, Number(c)) } })
+    }
+    lifePairs.value.filter(n => !x.lifeOk?.[n.key]).forEach(n => {
+      if (n.kind === 'fogszam' && n.ask === 'tooth' && n.tooth) { const ts = [...new Set(loosePairs.value.filter(p => p.invalid === n.tooth).map(p => p.typeId))]; out.push({ key: n.key, group: 'fog', title: `${ts.map(tnm).join(', ')} – melyik fog? (${n.tooth} nincs)`, heard: ts[0] ? heardType(ts[0]) : String(n.tooth), choices: [], pick: 'tooth', hold: { typeIds: ts, pairs: ts.map(t => pairKey(null, t)) }, run: c => answerLoose(n.tooth!, Number(c)) }) }
+      else if ((n.kind === 'kor' || n.kind === 'hianyzo') && n.tooth) { const l = doneAll.value.filter(i => i.tooth === n.tooth && (n.kind === 'kor' || n.key.endsWith(':' + i.typeId))); out.push({ key: n.key, group: 'fog', title: n.kind === 'kor' ? `${n.text.split(' – ')[0]} – melyik fog?` : `${n.tooth}: a fogtérkép szerint hiányzik – melyik fog?`, heard: l[0] ? heardType(l[0].typeId) : String(n.tooth), choices: [{ id: 'ok', label: `${n.tooth} marad` }], pick: 'tooth', hold: { typeIds: l.map(i => i.typeId), pairs: l.map(i => i.key), surfaces: surf(n.tooth) }, run: c => { if (c === 'ok' || Number(c) === n.tooth) acceptLife(n.key, 'ok'); else swapTooth(n.tooth!, Number(c)) } }) }
+      else if (n.kind === 'megerosites') { const key = n.key.replace('life:megerosit:', ''), ty = key.split(':')[1]!; out.push({ key: n.key, group: 'kezeles', title: `${n.tooth ? n.tooth + ' – ' : ''}${tnm(ty)}: ma történt?`, heard: heardType(ty), choices: [{ id: 'ok', label: 'Igen' }, { id: 'no', label: 'Nem' }], suggested: 'ok', hold: { typeIds: [ty], tooth: n.tooth ?? null, pairs: [key], surfaces: surf(n.tooth ?? null) }, run: c => { if (c === 'ok') acceptLife(n.key, 'ok'); else removeItem(key) } }) }
+    })
+    reviewC.value.filter(f => f.kind === 'chart' && !x.resolved[f.key]).forEach(f => { const n = Number(f.data?.tooth), ty = String(f.data?.typeId); out.push({ key: f.key, group: 'fog', title: `${tnm(ty)} a ${n}-on? A fogtérkép szerint ${/fogtérképen (\S+)/.exec(f.title)?.[1] || 'eltér'}`, heard: heardType(ty), choices: f.choices.map((c, k) => ({ id: c.id, label: k ? c.id : `${c.id} marad` })), pick: 'tooth', hold: { typeIds: [ty], pairs: [pairKey(n, ty)], surfaces: surf(n) }, run: c => resolveFlag(f, c) }) })
+    sideConflicts.value.forEach(c => { const m = /(jobb|bal)/.exec(c.said)?.[1], j = /(felső|alsó)/.exec(c.said)?.[1], ex = c.expected.split(' '), q = (m || ex[0]) === 'jobb' ? ((j || ex[1]) === 'felső' ? 1 : 4) : (j || ex[1]) === 'felső' ? 2 : 3, alt = q * 10 + (c.n % 10), l = doneAll.value.filter(i => i.tooth === c.n)
+      out.push({ key: 'oldal:' + c.key, group: 'fog', title: `„${c.said}” vagy ${c.n} – melyik fog?`, heard: heardWord(norm(c.said)), choices: toothCh([c.n, ...(validTooth(alt) ? [alt] : [])]), pick: 'tooth', hold: { typeIds: l.map(i => i.typeId), pairs: pairsOn(c.n), surfaces: surf(c.n) }, run: v => { confirmConflict(c.key); if (Number(v) !== c.n) swapTooth(c.n, Number(v)) } }) })
+    macroQuestions.value.forEach(f => { const h = macroHits.value.find(v => v.key === f.data?.hit); if (!h) return
+      if (f.data?.ask === 'tooth') out.push({ key: f.key, group: 'fog', title: `${h.name} – melyik fog?`, heard: h.name, choices: toothCh([...x.planItems.map(p => p.tooth || 0).filter(Boolean), ...parsed.value.teeth]), pick: 'tooth', hold: { typeIds: h.lines.filter((l, i) => l.kind === 'type' && !l.missing && !lineOmitted(h, i) && isBound(l.id)).map(l => l.id) }, run: c => setMacroTooth(h.key, Number(c)) })
+      else out.push({ key: f.key, group: 'kezeles', title: f.title, heard: h.name, choices: f.choices.map(c => ({ id: c.id, label: c.label })), run: c => setMacroOmit(h.key, Number(c)) }) })
+    pipe.value.flags.filter(f => f.kind === 'ambig' && !x.resolved[f.key]).forEach(f => out.push({ key: f.key, group: 'kezeles', title: `„${f.data?.word}” – foghúzás?`, heard: heardWord(String(f.data?.word)), choices: f.choices.map(c => ({ id: c.id, label: c.id === 'nincs' ? 'Nem' : c.label })), hold: { typeIds: ['huzas'], tooth: parsed.value.teeth.length === 1 ? parsed.value.teeth[0]! : null }, run: c => resolveFlag(f, c) }))
+    return out
+  })
+  /** a szó-egyeztetés kérdése csak akkor kérdés, ha a kifejezés kezelést, anyagot vagy fogat jelent */
+  function simGroup(f: DictFlag): AskQ['group'] | null {
+    const w = [String(f.choices[0]?.id || '')]
+    if (/^(?:jobb|bal|felso|also|egyes|kettes|harmas|negyes|otos|hatos|hetes|nyolcas)/.test(w[0]!)) return 'fog'
+    const part = (l: string[] | undefined) => (l || []).some(k => k.split(' ').some(p => p.length >= 4 && w[0]!.startsWith(p.replace(/\*$/, ''))))
+    return opAt(w, 0, vocab.value) || part(vocab.value.ops) ? 'kezeles' : matAt(w, 0, vocab.value) || part(vocab.value.mats) ? 'anyag' : null
+  }
+  const asks = computed<Ask[]>(() => {
+    const x = s.value; if (!x || x.recordId || x.mode !== 'treat') return []
+    const out: Ask[] = [...pairAsks.value], setT = (k: string, n: number) => { if (!validTooth(n)) return; x.askTooth = { ...(x.askTooth || {}), [k]: n }; applyParse(); saveDraft() }
+    // B-133: a következő alkalomra fog nélkül mondott, foghoz kötött művelet
+    ;[...new Set(itemParse.value.suggested.filter(p => p.tooth === null && isBound(p.typeId) && !x.rmSug.includes(pairKey(null, p.typeId))).map(p => p.typeId))].forEach(id => out.push({ key: 'kov?:' + id, group: 'fog', title: `Következő: ${tnm(id)} – melyik fog?`, heard: heardType(id), choices: toothCh(plannedTeeth(id)), pick: 'tooth', hold: { typeIds: [id], next: true }, run: c => setT('next:' + id, Number(c)) }))
+    planAsks.value.forEach(a => out.push({ key: 'terv:' + a.key, group: 'fog', title: `A tervezett ${tnm(a.typeId).toLowerCase()} melyik fog?`, heard: heardType(a.typeId), choices: [...toothCh(a.cands), { id: '0', label: 'Egyik sem' }], run: c => answerPlanAsk(a.key, Number(c)) }))
+    const open = (f: DictFlag) => !x.resolved[f.key] && !manuallyFixed(f)
+    // a művelet / fog félrehallott szava: ha a „melyik fog?” kérdés úgyis szól, nem külön kérdés
+    flags.value.filter(f => f.kind === 'similar' && open(f)).forEach(f => { const g = simGroup(f); if (!g || (g === 'fog' && unplaced.value.length)) return
+      // az anyag a mondatrészben úgyis megvan („egy appulla artikain”)
+      if (g === 'anyag') { const c = rawClauses.value.find(v => norm(v).includes(f.key.slice(4))), gr = (id: string) => db.value.items.find(i => i.id === id)?.group, w = f.choices[0]!.id; if (c && clauseInfo(c).mats.some(m => db.value.items.some(i => gr(m) === i.group && (i.kw || []).some(k => norm(k).split(' ').some(p => p.length >= 5 && w.startsWith(p.replace(/\*$/, ''))))))) return }
+      out.push({ key: f.key, group: g, title: `„${f.data?.word || f.key.slice(4)}” = ${f.choices[0]!.label}`, heard: heardWord(f.key.slice(4)), choices: [...f.choices.filter(c => c.id !== '__none').map(c => ({ id: c.id, label: c.label.replace(/\?$/, '') })), { id: '__none', label: 'Egyik sem' }], ...(g === 'fog' ? {} : { suggested: f.choices[0]!.id }), ...(g === 'anyag' ? { hold: { name: f.key.slice(4) } } : { hold: { typeIds: db.value.types.filter(t => !t.off && !t.variantOf && (t.kw || []).some(k => f.choices[0]!.id.startsWith(norm(k).replace(/\*$/, '')))).slice(0, 1).map(t => t.id), tooth: parsed.value.teeth.length === 1 ? parsed.value.teeth[0]! : null } }), run: c => resolveFlag(f, c) }) })
+    aiItemFlags.value.filter(open).forEach(f => out.push({ key: f.key, group: 'kezeles', title: f.data?.swap ? f.title : `${f.title.replace(/^(AI|Szabály) szerint: /, '')}?`, heard: f.data?.typeId ? heardType(String(f.data.typeId)) : '', choices: f.data?.swap ? f.choices.map(c => ({ id: c.id, label: c.label + (c.id === 'ai' ? ' (AI)' : '') })) : f.data?.add ? [{ id: 'rule', label: 'Nem' }, { id: 'ai', label: 'Igen (AI)' }] : [{ id: 'rule', label: 'Igen' }, { id: 'ai', label: 'Nem (AI)' }], suggested: 'rule', run: c => resolveFlag(f, c) }))
+    macroConflicts.value.filter(c => c.ask).forEach(c => out.push({ key: c.key, group: 'kezeles', title: `„${c.phrase}” – rövidítés vagy egy tétel?`, heard: c.phrase, choices: [{ id: 'macro', label: `${c.macroName} (${c.count} tétel)` }, { id: 'item', label: c.itemLabel }], suggested: 'macro', run: v => setMacroSource(c, v as 'macro' | 'item') }))
+    ambOpen.value.forEach(q => out.push({ key: q.key, group: 'anyag', title: `„${q.phrase}” – melyik?`, heard: heardWord(q.words[0] || q.phrase), choices: q.cands.map(c => ({ id: c.id, label: c.label })), suggested: q.winner, hold: { item: q.item, qty: rows.value.find(r => r.id === q.item)?.qty ?? q.n }, run: c => answerAmb(q.key, c as CandId) }))
+    flags.value.filter(f => f.kind === 'material' && open(f)).forEach(f => out.push({ key: f.key, group: 'anyag', title: `Új anyag: ${f.data?.name}`, heard: heardWord(String(f.data?.heard || '')), choices: [...f.choices.map(c => ({ id: c.id, label: c.label }))], suggested: 'new', pick: 'item', name: String(f.data?.name || ''), hold: { name: String(f.data?.name || ''), qty: 1, ...(f.data?.next ? { next: true } : {}) }, run: c => resolveFlag(f, c) }))
+    lifeOpen.value.filter(n => n.kind === 'mennyiseg' && n.item).forEach(n => { const r = rows.value.find(v => v.id === n.item), u = db.value.items.find(i => i.id === n.item)?.unit || ''; out.push({ key: n.key, group: 'anyag', title: `${inm(n.item!)}: ${String(r?.qty ?? '').replace('.', ',')} ${u}? (szokásos: legfeljebb ${n.fix?.qty})`, heard: heardWord(''), choices: [{ id: 'ok', label: `${String(r?.qty ?? '').replace('.', ',')} ${u}` }, { id: 'fix', label: `${n.fix?.qty} ${u}` }], hold: { item: n.item!, qty: r?.qty || 1 }, run: c => { acceptLife(n.key, c as 'ok' | 'fix'); if (c === 'ok') confirmRow(n.item!) } }) })
+    ;[...reviewC.value.filter(f => (f.kind === 'qty' || f.kind === 'life') && !f.info), ...aiMatFlags.value].filter(open).forEach(f => out.push({ key: f.key, group: 'anyag', title: f.title, heard: '', choices: f.choices.map(c => ({ id: c.id, label: c.label })), suggested: f.kind === 'ai' ? 'rule' : f.suggested, ...(f.kind === 'ai' ? {} : { hold: { item: String(f.data?.item || ''), qty: rows.value.find(r => r.id === f.data?.item)?.qty || 1 } }), run: c => resolveFlag(f, c) }))
+    shadeAsks.value.forEach(q => out.push({ key: 'szin:' + q.key, group: 'anyag', title: `${q.shade} fogszín – melyik fog?`, heard: q.shade, choices: [...toothCh(q.cands), { id: '0', label: 'Egyik sem' }], run: c => answerShadeAsk(q.key, Number(c)) }))
+    // hangzás alapján csak valószínűsített anyagnév
+    const life = new Set(lifeOpen.value.map(n => n.item))
+    rows.value.filter(r => rowAsk.value.has(r.id) && !r.rmWarn && !life.has(r.id)).forEach(r => { const w = (pipe.value.sound || []).find(v => (db.value.items.find(i => i.id === r.id)?.kw || []).some(k => norm(v.to).startsWith(norm(k).replace(/\*.*$/, '')))); out.push({ key: 'hang:' + r.id, group: 'anyag', title: `„${w?.from || inm(r.id)}” = ${inm(r.id)}`, heard: w ? heardWord(w.from) : '', choices: [{ id: 'ok', label: 'Igen' }, { id: 'no', label: 'Nem' }], suggested: 'ok', hold: { item: r.id, qty: r.qty }, run: c => { confirmRow(r.id); if (c === 'no') setChecked(r.id, false) } }) })
+    flags.value.filter(f => f.kind === 'learn' && !x.resolved[f.key] && simGroup({ ...f, choices: [{ id: norm(String(f.choices.find(c => c.id === 'to')?.label || '')).replace(/[^a-z ]/g, '').trim(), label: '' }] })).forEach(f => out.push({ key: f.key, group: 'anyag', title: f.title.replace('Korábbi javításod alapján: ', ''), heard: '', choices: f.choices.map(c => ({ id: c.id, label: c.label })), suggested: 'to', run: c => resolveFlag(f, c) }))
+    return out
+  })
+  /** a nem értett részek: a kérdésben már szereplő és a szabad közlésként (összefoglalóban) megőrzött mondatok nélkül */
+  const NOISE = /^(?:kovetkez|kapott|fogszin|gyoker|cser|csatorn|feltagit|kitagit|rendben|keszult|ugyanugy|ugyanez|fole|ala$|reszben|ketten|feltolt|lezar|elokesz|felhasznal|elvegez)/
+  const TOOTHY = /^(?:fog|tejfog|jobb|bal|felso|also|fent|fenn|lent|lenn|fonn|font|felul|alul|oldal|romai|mezi|mesi|diszt|dist|okklu|occlu|inciz|vesz?t|bukk|bucc|labial|lingv|lingu|palat|nyaki|rago|felszin|szin|vegleges|ideiglenes|tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan)/
+  const matWord = (w: string) => db.value.items.some(i => (i.kw || []).some(k => norm(k).split(' ').some(v => { const b = v.replace(/\*$/, ''); return b.length >= 3 && (v.endsWith('*') ? w.startsWith(b) : w === b || w.startsWith(b) && w.length - b.length <= 3) })))
+  const statusWord = (n: string) => db.value.settings.statusDict.some(d => d.kw.some(k => { const b = norm(k).replace(/\*$/, ''); return new RegExp(`(?<![a-z])${b}`).test(n) }))
+  const notUnderstood = computed<string[]>(() => {
+    const x = s.value; if (!x || x.recordId || x.mode !== 'treat' || !x.text.trim()) return []
+    const out: string[] = [], qs = asks.value, free = [...pipe.value.complaints, ...pipe.value.advice, ...freeStmts.value.filter(f => !f.doubtful).map(f => f.text), ...infoLines.value.map(i => i.text), ...(pipe.value.commands || [])].map(norm)
+    const inQ = (w: string) => qs.some(q => norm(`${q.title} ${q.heard}`).replace(/[^a-z0-9 ]/g, '').includes(w))
+    const add = (t: string) => { const k = norm(t); if (k.replace(/[^a-z0-9]/g, '').length > 2 && !out.some(v => norm(v) === k)) out.push(t) }
+    const verb = (w: string) => /(?:tt|tt(?:am|em|om|uk|unk|ak|ek|a|e)|t(?:am|em|om|uk|unk)|juk|jak|ni|va|ve)$/.test(w)
+    rawClauses.value.forEach(c => {
+      const n = norm(c), sh = /(?<![a-z0-9])[a-d][1-4]/.test(n) && !clinicalWords(n, vocab.value)
+      if (!sh && free.some(f => f.includes(n))) return
+      const i = clauseInfo(c), known = new Set((pipe.value.steps || []).filter(v => v.kind === 'pick' || v.kind === 'personal').map(v => norm(v.from)))
+      const unk = i.unknown.filter(w => !known.has(w) && !NOISE.test(w) && !verb(w) && !inQ(w))
+      if (unk.length) { const l = new Set(unk); add(around(c, w => l.has(w) || unk.some(u => w.startsWith(u)))); return }
+      // művelet nélküli szövegrész: a sem fognak, sem felszínnek, sem anyagnak nem megfelelő szó („barázdazácás savazó gél”, „32-es fog zárt kürtt”)
+      const odd = i.types.length ? [] : n.split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/\d/.test(w) && !STOP_W.has(w) && !verb(w) && !NOISE.test(w) && !TOOTHY.test(w) && !matWord(w) && !ordinalOf(w) && !cardPos(w) && !cardinalTooth(w) && numVal(w) === null && !inQ(w) && !i.flags.some(f => f.includes(w)))
+      if (odd.length && !statusWord(n)) { add(around(c, w => odd.includes(w))); return }
+      const words = n.split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !STOP_W.has(w) && !verb(w) && !NOISE.test(w))
+      if (!i.facts && words.length && !i.flags.some(inQ) && !words.every(inQ)) add(around(c, w => words.includes(w)))
+    })
+    // a művelet nélkül maradt pozíció („hatos”)
+    if (!unplaced.value.length) posFlags.value.forEach(f => { const w = f.key.split(':')[2]!; if (!out.some(v => norm(v).includes(w))) add(heardWord(w)) })
+    pipe.value.contentRemoved.forEach(add)
+    return out
+  })
+  /** a kérdésblokk: „N tétel rögzítve”, legfeljebb 3 kérdés, a később tisztázandók, és a nem értett / csak mutatott sorok */
+  const askBlock = computed(() => {
+    const x = s.value, r = rankAsks(asks.value, x?.askN || 0, x?.askLater || {})
+    // csak tájékoztatás: ami a kartont, a díjat és a készletet nem érinti
+    const notes = x && !x.recordId ? [...pendingFlags.value.filter(f => f.info && f.kind !== 'prebooked').map(f => f.title), ...lifeOpen.value.filter(n => n.kind === 'felszin' || (n.kind === 'fogszam' && n.ask !== 'tooth')).map(n => n.text)] : []
+    return { done: doneItems.value.length, questions: r.ask as Ask[], rest: r.rest as Ask[], notUnderstood: [...notUnderstood.value, ...notes] }
+  })
+  function answerAsk(key: string, choice: string) {
+    const x = s.value, q = asks.value.find(v => v.key === key); if (!x || !q || !choice) return
+    x.askN = (x.askN || 0) + 1
+    if (x.askLater?.[key]) { const l = { ...x.askLater }; delete l[key]; x.askLater = l }
+    q.run(choice); saveDraft()
+  }
+  /** „Rendben”: az előre kijelölt válaszok elfogadása egy koppintással; aminél nincs kijelölt válasz, tisztázandó marad */
+  function acceptAsks() {
+    const x = s.value; if (!x) return
+    const l = askBlock.value.questions.slice()
+    l.forEach(q => { if (q.suggested !== undefined) answerAsk(q.key, q.suggested); else x.askLater = { ...(x.askLater || {}), [q.key]: true } })
+  }
+  /** egy tisztázandónak hagyott kérdés újra elő */
+  function askAgain(key: string) { const x = s.value; if (!x) return; const l = { ...(x.askLater || {}) }; delete l[key]; x.askLater = l; x.askN = Math.max(0, Math.min(x.askN || 0, 2)) }
+  /** a mentéskor megmaradó tisztázandó tételek; az érintett anyagok levonása is vár */
+  const clarifyNow = computed(() => asks.value.map(toClarify).filter((c): c is NonNullable<typeof c> => !!c && !!(c.typeIds.length || c.item || c.name)))
+  const heldMats = computed(() => new Set(asks.value.flatMap(q => (q.hold?.item ? [q.hold.item] : []))))
   function flagLog(f: DictFlag, choice: string, auto = false) {
     const x = s.value; if (!x) return
     const d = dictStore(), c = f.choices.find(v => v.id === choice)
@@ -1695,10 +1893,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
     return [...(diff < 0 ? trimLots(old?.lots || [], -diff) : old?.lots || []), ...next]
   }
   /** v2.24 3. pont 7.: az anyagok, amelyekből csak lejárt tétel van (vagy az érvényes nem elég) – a Lezárás előtt megerősítendő */
+  /** v2.25 5. pont 1a.: a tisztázandó anyag nem vonódik le */
+  const heldOff = <T extends { item: string }>(h: { mats: T[]; held: string[] }) => ({ mats: h.mats.filter(m => !heldMats.value.has(m.item)), held: [...new Set([...h.held, ...h.mats.filter(m => heldMats.value.has(m.item)).map(m => m.item)])] })
   const lotAsks = computed<LotAsk[]>(() => {
     const x = s.value; if (!x || x.mode !== 'treat') return []
     const rec = x.recordId ? db.value.records.find(r => r.id === x.recordId) : undefined
-    const mats = holdFlagged(deductible(rows.value), lifeNotes.value, x.lifeOk || {}).mats.filter(m => !x.lotOk?.includes(m.item))
+    const mats = heldOff(holdFlagged(deductible(rows.value), lifeNotes.value, x.lifeOk || {})).mats.filter(m => !x.lotOk?.includes(m.item))
       .flatMap(m => { const o = rec?.materials.find(v => v.item === m.item); return o?.noStock ? [] : [{ item: m.item, qty: m.qty - (o?.qty || 0) }] })
     return expiredOnly(db.value, mats, x.date)
   })
@@ -1744,19 +1944,14 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value; if (!x) return { error: 'Nincs folyamatban lévő kezelés.' }
     // v2.14 8. pont: a rögzített tartalommal egyező tervezett státuszfelvétel / paro-státusz elvégzett (eltérésnél megerősítés kell)
     autoConfirmVisit()
-    // v2.8 3. pont: megválaszolatlan fogszám-kérdés mellett nincs mentés (más bizonytalanság ezt nem érinti)
-    if (pendingToothQs.value.length) return { error: `${pendingToothQs.value.length} fogszám-kérdés megválaszolatlan`, scroll: 'fogszam-kerdes' }
+    // v2.25 5. pont 1a.: a megválaszolatlan kérdés nem akadályozza a mentést – a tétel „Tisztázandó” marad
     // v2.7d (6. alpont): ha maradt megerősítetlen tervezett tétel, a mentés előtt egyszer összesítő kérdés („Egyenként” az alapértelmezett)
     if (pendingPlan.value.length) {
       if (!choice || choice === 'one') return { ask: saveQuestion(pendingPlan.value.length)! }
       applyChoice(items.value, choice, x)
     }
     if (!items.value.length && !x.text.trim()) return { error: 'Válassz kezelést vagy diktálj leírást.' }
-    if (sideConflicts.value.length) return { error: 'Oldal és fogszám ellentmond (' + sideConflicts.value.map(c => c.said).join(', ') + '). Erősítsd meg a fogszámot a mentés előtt.' }
-    if (rowsReview.value) return { error: `${rowsReview.value} ⚠ jelölésű anyagsort meg kell erősíteni (Megerősítem, vagy módosítsd a mennyiséget), mielőtt a kezelés véglegesíthető.` }
-    // v2.11b 6. pont: a tanult javaslat (1×) csak ajánlás – a mentést nem akadályozza
-    const blocking = pendingFlags.value.filter(f => f.kind !== 'learn')
-    if (blocking.length) return { error: `${blocking.length} ⚠ ellenőrzés vár megerősítésre a diktálás ellenőrzésében (válassz, vagy „Rendben”), mielőtt a kezelés véglegesíthető.` }
+    if (rowsWarn.value) return { error: `${rowsWarn.value} ⚠ jelölésű anyagsort meg kell erősíteni (Megerősítem, vagy módosítsd a mennyiséget), mielőtt a kezelés véglegesíthető.` }
     // v2.24 3. pont 7.: a program magától nem von le lejárt tételből
     if (lotAsks.value.length) return { lotAsk: lotAsks.value[0]! }
     return null
@@ -1785,7 +1980,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
    * B-056: previewFor – a tájékoztató előnézete a pipák szerint (a ténylegesen lefoglalt / megtartott időponttal) */
   function closing(): { rows: ClosingRow[]; preview: string; previewFor: (p: ClosingPick) => string } | null {
     const x = s.value; if (!x) return null
-    const lifeHold = holdFlagged(deductible(rows.value), lifeNotes.value, x.lifeOk || {})
+    const lifeHold = heldOff(holdFlagged(deductible(rows.value), lifeNotes.value, x.lifeOk || {}))
     const item = (id: string) => db.value.items.find(i => i.id === id)
     const tname = (id: string) => db.value.types.find(t => t.id === id)?.name || id
     const done = doneItems.value
@@ -1806,7 +2001,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
       recall: typeIds.map(id => db.value.types.find(t => t.id === id)).filter(t => !!t && (t.recallMonths || 0) > 0).map(t => ({ typeId: t!.id, typeName: t!.name, months: t!.recallMonths! })),
       date: x.date,
       infoChannels: infoChannels(pat),
-      editing: !!x.recordId,
+      editing: !!x.recordId, clarify: x.recordId ? 0 : clarifyNow.value.length,
       // v2.12c 11. pont 4.: a felismert státusz és parodontális adat egy-egy sorként
       status: { teeth: statusChanges.value.length, warn: statusChanges.value.filter(c => c.warn).length },
       perio: perioCount(),
@@ -1828,15 +2023,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // v2.12 1. pont: a következő időpont foglalása a záró összesítő pipája szerint
     if (pick) Object.entries(pick.book).forEach(([key, on]) => { const g = suggestList.value.find(v => v.key === key); if (g) setSuggestion(key, { book: on ? (g.book || sugSlot(g)) : null }) })
     // v2.11 5. pont: a jelzett (el nem fogadott) mennyiség nem vonódik le – a kartonon átnézésre jelölve marad
-    const lifeHold = holdFlagged(deductible(rows.value), lifeNotes.value, x.lifeOk || {})
+    const lifeHold = heldOff(holdFlagged(deductible(rows.value), lifeNotes.value, x.lifeOk || {}))
     // v2.12 1. pont: a ki nem pipált készletlevonás nem fut le – a kartonon átnézésre jelölve marad
     const skipped = pick && !pick.stock && !x.recordId ? lifeHold.mats : []
     const mats = skipped.length ? [] : lifeHold.mats
     // v2.11 7. pont 5.: megválaszolatlan kétértelműség – a legvalószínűbb jelölt érvényes, jelölve marad a kartonon
     const reviewMarks = [
-      ...ambOpen.value.map(h => `Átnézendő (kétértelmű): „${h.phrase}” → ${h.cands.find(c => c.id === h.winner)?.label || h.winner} (legvalószínűbb, nem megerősített)`),
-      ...lifeOpen.value.filter(n => n.ask === 'tooth').map(n => `Átnézendő (érvénytelen fogszám): ${n.tooth} – a tétel fog nélkül rögzült, a csomag anyaga nem vonódott le`),
-      ...lifeHold.held.map(id => { const r = rows.value.find(v => v.id === id), it = db.value.items.find(v => v.id === id); return `Készletlevonás függőben: ${it?.name || id} ${r?.qty ?? ''} ${it?.unit || ''} – a szokásos mennyiség fölött, elfogadás után vonható le` }),
       ...skipped.map(m => { const it = db.value.items.find(v => v.id === m.item); return `Készletlevonás kihagyva a lezáráskor: ${it?.name || m.item} ${m.qty} ${it?.unit || ''}` }),
     ]
     const before: Record<string, number> = {}; db.value.items.forEach(i => { before[i.id] = i.stock })
@@ -1852,7 +2044,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const notDone = Object.entries(x.notDone).map(([k, note]) => { const [t, typeId] = k.split(':'); return { tooth: Number(t) || null, typeId: typeId!, note } })
     // v2.19b 3. pont 8.: a diktálásban tagadott előjegyzett tétel „nem végeztük el” – a terv a következő alkalomra megmarad
     items.value.filter(i => i.state === 'notdone' && !(i.key in x.notDone)).forEach(i => notDone.push({ tooth: i.tooth, typeId: i.typeId, note: 'diktálás: nem végeztük el' }))
-    const common = { reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => i.state === 'done' || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee, ...(i.state === 'done' && itemShade.value[i.key] ? { shade: itemShade.value[i.key] } : {}) })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: dropViewCmds(keptText(x)), fee: fee.value, sterBatch: x.sterBatch, visitKinds: [...visitNow.value] }
+    // v2.25 5. pont 1a.: a megválaszolatlan kérdések tételei – díj és készletlevonás nélkül, az elhangzott szöveggel
+    const clarify = x.recordId ? [] : clarifyNow.value
+    const common = { ...(clarify.length ? { clarify } : {}), reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => (i.state === 'done' && !heldKeys.value.has(i.key)) || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee, ...(i.state === 'done' && itemShade.value[i.key] ? { shade: itemShade.value[i.key] } : {}) })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: dropViewCmds(keptText(x)), fee: fee.value, sterBatch: x.sterBatch, visitKinds: [...visitNow.value] }
     const item = (id: string) => db.value.items.find(i => i.id === id)
     let recId: string
     if (x.recordId) {
@@ -1963,7 +2157,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // a kezelés után felajánlott fogállapot (tömés után tömött, húzás után hiányzik…)
     const statusOffer: Record<string, string[]> = {}
     const pontics = new Set(itemParse.value.done.flatMap(p => ((p.range?.length || 0) > 2 ? ponticOf(p) : []))) // v2.22 3. pont: a pótolt fog hídtag, nem korona
-    ;[...new Set([...x.types, ...typeIds])].forEach(id => {
+    ;[...new Set([...x.types.filter(id => !clarify.some(c => c.typeIds.includes(id))), ...typeIds])].forEach(id => {
       const t = db.value.types.find(v => v.id === id)
       if (t?.statusAfter) teeth.filter(n => !pontics.has(n)).forEach(n => { statusOffer[n] = [...new Set([...(statusOffer[n] || []), t.statusAfter!])] })
     })
@@ -1996,7 +2190,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // v2.12c 11. pont 4.: a záró összesítőben kivett „Státusz” sor nem kerül a kartonra
     const chg = pick?.status === false ? [] : statusChanges.value
     if (chg.length) { const m: Record<string, string[]> = {}; chg.forEach(c => { m[c.tooth] = c.to }); patients.addStatus(x.patientId, m, 'Diktálásból rögzítve', 'dictation') }
-    dropDraft(x.patientId, x.appointmentId)
+    if (x.ownDraft) db.value.drafts = db.value.drafts.filter(d => d.sess !== x.key); else dropDraft(x.patientId, x.appointmentId)
     // v2.4 6. pont: a tanult szabályok használata (mérhetőség); v2.4 15. pont: rövidítések használata, frissítési javaslat, ajánlás
     const d = dictStore()
     // v2.5 4. pont 4.: mérés – hányszor futott le egy tanult szabály, és hányszor kellett utána mégis javítani (visszavonás, eltérő kézi mennyiség)
@@ -2108,6 +2302,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     s, parsed, statusParsed, patient, dentition, active,
     startFromAppointment, startFromSuggestion, startNew, editRecord, setText, applyParse, toggleTooth, focus, toggleType,
     items, doneItems, itemTotal, planAsks, answerPlanAsk, setItemState, removeItem, addItem, undoRemove, lastRemoved, routeTail, answerPerioAsk, lastRoute, statusSketch, dropRest, dictRest, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
+    asks, askBlock, answerAsk, acceptAsks, askAgain, heldKeys, notUnderstood, rowsWarn,
     ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, answerLoose, sugSlot, isNextStep,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
     planKinds, recordedKinds, visitNow, visitDiff, setVisitKinds, setView, autoConfirmVisit, pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, proSrc, proCheck, proNeedsAi, runProSum, proPending, flushPro, proDelay, setProDelay, proTimerOn, proSources, setProText, resetProText, setInfoEdit, reqMissing, reqLine, dismissReq, fillReq, shadeAsks, answerShadeAsk, matShade, itemShade, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,

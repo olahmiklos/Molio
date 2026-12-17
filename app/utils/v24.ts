@@ -4,6 +4,7 @@
 // – a „Mai feladat” összefoglaló és az elvégzett tételek jelölése (8. pont);
 // – két kezelés összevonása egy időponttá (9. pont, B-011);
 // – a Teendők jelvénye (7., 10., 21. pont).
+import { clarifyTasks } from './clarify'
 import { withAiFooter } from './v213c'
 import { addDays, fmtDate, today, uid } from './dates'
 import type { Appointment, DB, Patient, PlannedItem, TreatmentRecord } from './types'
@@ -144,8 +145,9 @@ export function todoAlerts(db: DB): { total: number; parts: string[] } {
   const infos = pendingInfos(db).length
   const off = offSchedule(db, isDone).length
   const sig = db.appointments.filter(a => a.cancelSignal && a.date >= today() && !isDone(a)).length
-  const parts = [conf && `${conf} időpont-ütközés`, infos && `${infos} tájékoztató vár jóváhagyásra`, off && `${off} időpont a beosztáson kívül`, sig && `${sig} lemondást jelzett`].filter(Boolean) as string[]
-  return { total: conf + infos + off + sig, parts }
+  const clar = clarifyTasks(db).length
+  const parts = [clar && `${clar} tisztázandó tétel`, conf && `${conf} időpont-ütközés`, infos && `${infos} tájékoztató vár jóváhagyásra`, off && `${off} időpont a beosztáson kívül`, sig && `${sig} lemondást jelzett`].filter(Boolean) as string[]
+  return { total: clar + conf + infos + off + sig, parts }
 }
 export const logAppt = (a: Appointment, by: string, note: string) => { a.log = [...(a.log || []), { at: new Date().toISOString(), by, note }] }
 export const newId = uid

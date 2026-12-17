@@ -32,6 +32,9 @@ export interface Vocab {
   entries: VocabEntry[]
   parts: string[]
   isKnown(tok: string): boolean
+  /** v2.25: a kezeléstípusok és az anyagok teljes (több szavas) kulcsszavai – a tagoláshoz */
+  ops?: string[]
+  mats?: string[]
 }
 let cache: { key: string; v: Vocab } | null = null
 
@@ -62,6 +65,7 @@ export function buildVocab(ctx: VocabCtx): Vocab {
   const list = [...parts]
   const v: Vocab = {
     entries, parts: list,
+    ops: ctx.types.filter(t => !t.off).flatMap(t => (t.kw || []).map(norm)), mats: ctx.items.flatMap(i => (i.kw || []).map(norm)),
     isKnown(tok) {
       if (tok.length < 5 || /\d/.test(tok) || tok.startsWith('qx') || exact.has(tok)) return true
       return list.some(p => (p.endsWith('*') ? tok.startsWith(p.slice(0, -1)) : kwPartMatch(tok, p)))

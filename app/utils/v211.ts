@@ -103,7 +103,7 @@ export function nextStepSlot(free: (fromDate: string) => [string, string][], due
  * Törzsadat-pótlás a böngészőben tárolt (régebbi) adatokhoz – adatvesztés nélkül
  * ===================================================================== */
 /** v2.20 4. pont: a mintakészlet új anyagai – ha a felhasználó már felvette (azonos kezdetű néven), nem duplázódik */
-const V220_NEW = ['komp3', 'kompflow', 'ionoseal']
+const V220_NEW = ['komp3', 'kompflow', 'ionoseal', 'brillflow']
 const sameItem = (a: string, b: string) => { const k = (s: string) => norm(s).replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim(); return k(a) === k(b) }
 export function ensureV211(db: DB): DB {
   const types = defaultTypes(), items = defaultItems()
@@ -111,6 +111,9 @@ export function ensureV211(db: DB): DB {
   const kor = db.types.find(t => t.id === 'korona')
   if (kor && !kor.notBefore) kor.notBefore = [...KORONA_NOT_BEFORE]
   items.forEach(it => { if (!db.items.some(x => x.id === it.id || (V220_NEW.includes(it.id) && sameItem(x.name, it.name)))) db.items.push({ ...it, siteId: db.items[0]?.siteId || it.siteId }) })
+  // v2.25 4. pont: a „Brillance Flow” néven már felvett anyag is megkapja a Brilliant Flow kulcsszavait (nem lesz belőle kettő)
+  const bf = items.find(i => i.id === 'brillflow'), own = db.items.filter(i => i.id !== 'brillflow' && /^brill?i?a/.test(norm(i.name)) && /flow/.test(norm(i.name)))
+  if (bf && own[0]) { db.items = db.items.filter(i => i.id !== 'brillflow' || i.stock !== bf.stock || db.movements?.some(m => m.item === 'brillflow')); if (!db.items.some(i => i.id === 'brillflow')) own[0].kw = [...new Set([...(own[0].kw || []), ...bf.kw])] }
   db.items.forEach(it => { if (it.maxPer === undefined) it.maxPer = MAX_PER[it.id] ?? null; if (it.replaces === undefined) it.replaces = REPLACES[it.id] ?? null })
   const sd = db.settings.statusDict
   DEFAULT_STATUS_DICT.forEach(d => { if (!sd.some(x => x.id === d.id)) sd.push({ ...d, kw: [...d.kw] }) })

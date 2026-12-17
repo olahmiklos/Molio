@@ -60,7 +60,7 @@ describe('4. pont, B-037: a fogszám-legördülők emelkedő sorrendben', () => 
   })
   it('minden fogszám-legördülő a közös listát használja', () => {
     expect(src('../app/pages/kezeles.vue')).toMatch(/teethList = computed\(\(\) => selectTeeth\(/)
-    expect(src('../app/components/DictReview.vue')).toMatch(/selectTeeth\(tx\.patient/)
+    expect(src('../app/components/dict/AskBlock.vue')).toMatch(/selectTeeth\(tx\.patient/)
     expect(src('../app/components/modals/BookingModal.vue')).toMatch(/in selectTeeth\('permanent'\)/)
     for (const f of ['../app/pages/kezeles.vue', '../app/components/DictReview.vue', '../app/components/modals/BookingModal.vue']) expect(src(f)).not.toMatch(/in allTeeth\(|computed\(\(\) => allTeeth\(/)
   })

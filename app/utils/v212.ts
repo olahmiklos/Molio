@@ -7,7 +7,7 @@ import { surfaceStr } from './teeth'
 import { shortType } from './v211c'
 import type { Surface } from './types'
 
-export type ClosingKind = 'chart' | 'visit' | 'status' | 'perio' | 'stock' | 'next' | 'recall' | 'info'
+export type ClosingKind = 'chart' | 'visit' | 'status' | 'perio' | 'stock' | 'next' | 'recall' | 'info' | /** v2.25 5. pont 1a. */ 'clarify'
 export interface ClosingRow {
   /** egyedi azonosító: „chart”, „stock”, „next:<javaslatkulcs>”, „recall:<típus>”, „info” */
   id: string
@@ -49,6 +49,8 @@ export interface ClosingInput {
   status?: { teeth: number; warn: number }
   /** v2.12c 11. pont 4.: a parodontális felvétel (mért fogak száma) – egy sor, a lezárással a kartonra */
   perio?: { teeth: number }
+  /** v2.25 5. pont 1a.: a megválaszolatlan kérdések tételei (díj és készletlevonás nélkül mentődnek) */
+  clarify?: number
   /** a tájékoztató a mentéskor már az orvosi jóváhagyási sorba kerülne / már elküldött – ilyenkor is megjelenik */
   editing?: boolean
   /** v2.14 8. pont: a vizit fajtája egy sorban („Ez a vizit: Státuszfelvétel + Kezelés”), eltérésnél jelzéssel */
@@ -80,6 +82,7 @@ export function closingRows(i: ClosingInput): ClosingRow[] {
   const out: ClosingRow[] = []
   const ct = chartText(i.done)
   out.push({ id: 'chart', kind: 'chart', icon: '🦷', text: ct || (i.summary ? 'kezelési bejegyzés' : 'bejegyzés'), checked: true, locked: true })
+  if (i.clarify) out.push({ id: 'clarify', kind: 'clarify', icon: '❔', text: `${i.clarify} tisztázandó tétel · díj és készlet nélkül`, checked: true, locked: true })
   // v2.14 8. pont: a vizit fajtája (a karton bejegyzésének fajtája) – a sor a lezárással rögzül, a záró összesítőben javítható
   if (i.visit) out.push({ id: 'visit', kind: 'visit', icon: '🩺', text: i.visit.text, checked: true, locked: true, ...(i.visit.warn ? { note: i.visit.warn } : {}) })
   // v2.12c 11. pont 4.: a felismert státusz és parodontális adat egy-egy sorként – külön „Státusz jóváhagyása” lépés nélkül

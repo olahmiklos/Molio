@@ -6,6 +6,7 @@
 // – token-mérés (a Workers AI usage-e, különben becslés karakterszámból).
 import { norm } from './dates'
 import { toSecondPerson } from './v214'
+import { unsaidClaims } from './v225'
 
 /* ---------- 2. alpont: a tartalmi szűrő új kulcsszavai (ékezet nélküli, kisbetűs alakban) ---------- */
 /** gyakori gyógyszer- és hatóanyagnevek, gyógyszerformák (a fogorvosi gyakorlatban) */
@@ -174,11 +175,13 @@ export function freeLine(f: FreeStmt, ai?: { text?: string; lay?: string }): Fre
   let text = f.text, mark: FreeMark = f.doubtful ? 'doubt' : 'raw', check: NumCheck | undefined
   if (ai?.text?.trim()) {
     check = numberCheck(ai.text, f.text)
+    // v2.25 (B-134): a forrásmondatban nem szereplő állítás (tájékoztatás, beleegyezés …) nem kerülhet be
+    if (unsaidClaims(ai.text, f.text).length) check = { ...check, ok: false }
     if (check.ok) { text = ai.text.trim(); if (!f.doubtful) mark = 'ai' }
   }
   let lay: string | null = null, layFlag: string[] = []
   const aiLay = ai?.lay?.trim()
-  if (aiLay && numberCheck(aiLay, f.text).ok) { const c = layCheck(aiLay); lay = c.text; layFlag = c.flagged }
+  if (aiLay && numberCheck(aiLay, f.text).ok && !unsaidClaims(aiLay, f.text).length) { const c = layCheck(aiLay); lay = c.text; layFlag = c.flagged }
   else {
     const c = layCheck(f.text)
     // AI nélkül a szakszót tartalmazó szabad mondat nem kerül automatikusan a laikus változatba (jelölve felajánlódik)

@@ -19,6 +19,7 @@
 // A hangot a Worker nem tárolja, csak továbbítja. Titkot / API-kulcsot nem használ (AI binding).
 // KV-keret (ingyenes csomag: kb. 1000 írás / nap): minden KV-művelet hibatűrő (try/catch) – a keret kimerülése nem állíthatja le a diktálást.
 
+import { dropUnsaid } from '../app/utils/v225'
 import { plainAiItems } from '../app/utils/v220'
 import { allowedTeeth, cleanHints, saidMaterials, screenAiTeeth } from '../app/utils/v221'
 import { parseAiResult, screenAiOps } from '../app/utils/v223'
@@ -297,9 +298,11 @@ export const PRO_NO_NEW = 'Panaszt, a jelentkezés okát, leletet, diagnózist v
 /** v2.18 (B-090): elvégzettként csak a bejelölt tétel / anyag és a diktálás; a „Hiányzik:” tény nem rögzített adat; kitalált panasz / jelentkezési ok nincs */
 export const PRO_DONE_ONLY = 'Elvégzettként (beavatkozás, érzéstelenítés, felhasznált anyag) CSAK azt írd, ami a tényekben elvégzett kezelésként vagy felhasznált anyagként szerepel, vagy a diktálásban elhangzott; ami ott nincs, arról ne írj, és ne következtess rá (pl. érzéstelenítő anyag nélkül ne írj érzéstelenítést). A „Hiányzik:” kezdetű tény azt jelenti, hogy az adat NINCS rögzítve – azt ne írd le elvégzettként. ' +
   'A szöveg első mondata az elvégzett kezelés legyen; ne kezdd a beteg érkezésével, a jelentkezés okával vagy panasszal (pl. NE: „A beteg a 36-os fog … panasz miatt érkezett.”), hacsak a diktálásban kifejezetten el nem hangzott.'
+/** v2.25 (B-134): általános szabály – csak elhangzott vagy rögzített tény */
+export const PRO_ONLY_SAID = 'A beteg tájékoztatásáról, beleegyezéséről, állapotáról, együttműködéséről, a kezelés lefolyásáról, tanácsról, kontrollról vagy a kezelés sikeréről CSAK akkor írj, ha a diktálásban elhangzott vagy a tényekben szerepel; bármely más állításra ugyanez érvényes. Ne zárd a szöveget általános mondattal (pl. NE: „A beteget tájékoztattam a kezelésről.”).'
 export const PRO_SYSTEM = 'Fogorvosi kezelési összefoglalót írsz a beteg kartonjába, magyarul, szakmai nyelven, folyó szövegben, 2–5 mondatban, múlt időben. ' +
   'Forrás: a diktált szöveg és a rögzített tények (fog, felszín, kezelés, anyag, mennyiség, lelet, panasz, érzéstelenítés, tájékoztatás). Sorrend: panasz, lelet, elvégzett kezelés (fog, felszín, anyag), érzéstelenítés, tájékoztatás, következő teendő – ami a bemenetben nincs, azt hagyd ki. ' +
-  'Minden számot (fogszám, mennyiség, adag) pontosan úgy írj, ahogy a bemenetben szerepel. ' + PRO_TERMS + ' ' + PRO_NO_NEW + ' ' + PRO_DONE_ONLY + ' ' + AI_BOUNDARY + ' ' +
+  'Minden számot (fogszám, mennyiség, adag) pontosan úgy írj, ahogy a bemenetben szerepel. ' + PRO_TERMS + ' ' + PRO_NO_NEW + ' ' + PRO_DONE_ONLY + ' ' + PRO_ONLY_SAID + ' ' + AI_BOUNDARY + ' ' +
   'Válasz: JSON objektum: {"text": "az összefoglaló"}.'
 export interface ProBody { dictated: string; facts: string[]; teeth: number[] }
 export function proBody(raw: unknown): ProBody | null {
@@ -332,7 +335,10 @@ async function proSummary(req: Request, env: Env): Promise<Response> {
     const r = typeof out?.response === 'string' ? out.response : JSON.stringify(out?.response ?? out)
     const text = proText(r)
     if (!text) return json({ ok: false, error: 'a modell válasza nem értelmezhető' }, 502)
-    return json({ ok: true, model, text, ms: Date.now() - t0 })
+    // v2.25 (B-134): a ki nem mondott állítás már itt kikerül (a kliens ugyanezt az ellenőrzést újra lefuttatja)
+    const cut = dropUnsaid(text, body)
+    if (!cut.text) return json({ ok: false, error: 'a modell válasza nem a diktálást foglalja össze' }, 502)
+    return json({ ok: true, model, text: cut.text, ...(cut.removed.length ? { removed: cut.removed } : {}), ms: Date.now() - t0 })
   } catch (e) { return json({ ok: false, error: String((e as Error).message || e).slice(0, 120) }, 502) }
 }
 

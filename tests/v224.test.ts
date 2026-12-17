@@ -87,7 +87,7 @@ describe('B-132: a híd rögzítése a kész híd beragasztása', () => {
     expect(D('A 24-es, 26-os cirkónium híd rögzítése.')).toEqual(['24:cementezes', '26:cementezes'])
     expect(J('24-es, 26-os csiszolás. Következő ülésben híd rögzítése.')).toEqual(['24:cementezes', '26:cementezes'])
     expect(D('24-es, 26-os cirkónium híd.')).toEqual(['24+25+26:hid_2']); expect(D('24-es, 26-os ideiglenes híd rögzítése.')).toEqual(['24:ko07', '25:ko07', '26:ko07'])
-    expect(J('15-ös foghúzás. Következő ülésben korona rögzítése.')).toEqual(['15:cementezes'])
+    expect(J('15-ös foghúzás. Következő ülésben korona rögzítése.')).toEqual(['cementezes']) // v2.25 (B-133): a kihúzott fogra nem kerül
   })
 })
 
@@ -149,7 +149,8 @@ describe('4. pont: lejárati előjelzés', () => {
     // heti 16 db fogyás: a lejáratig elfogy
     db.movements.push({ id: 'm', item: 'amp', date: addDays(d, -5), qty: -256, kind: 'use', note: '' })
     expect(row()).toMatchObject({ level: 'green', left: 0 })
-    withLots(db, 'amp', [['S', 20, 20]]); expect(row().level).toBe('red'); withLots(db, 'amp', [['S', -1, 20]]); expect(row().level).toBe('red'); expect(expiryText(row())).toContain('lejárt')
+    // v2.25 3. pont: 30 napon belül is csak akkor piros, ha nem fogy el addig
+    withLots(db, 'amp', [['S', 20, 20]]); expect(row().level).toBe('green'); withLots(db, 'amp', [['S', 20, 500]]); expect(row().level).toBe('red'); withLots(db, 'amp', [['S', -1, 20]]); expect(row().level).toBe('red'); expect(expiryText(row())).toContain('lejárt')
     expect(it.expWarn).toBeUndefined()
   })
   it('menüjelvény igen, Teendők nem; anyagonként egyszer', async () => {

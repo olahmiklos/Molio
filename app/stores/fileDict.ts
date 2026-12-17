@@ -64,7 +64,7 @@ export const useFileDictStore = defineStore('fileDict', () => {
   /** indítás a próbabeteg új kezelésén (kattintásból: a hang lejátszásához kell); a felismerés a Kezelés képernyőn indul */
   function arm(patientId: string) {
     if (phase.value !== 'ready') return false
-    tx.startNew(patientId); if (!tx.s) return false
+    tx.startNew(patientId, { fresh: true }); if (!tx.s) return false // v2.25 (B-137): minden felvétel üres kezeléssel indul
     tx.s.fromFile = true; sessKey.value = tx.s.key
     if (mode.value === 'live') { const AC = (window as any).AudioContext || (window as any).webkitAudioContext; ctx = new AC() as AudioContext; void ctx.resume().catch(() => {}); out = ctx.createMediaStreamDestination() }
     return true
@@ -189,7 +189,7 @@ export const useFileDictStore = defineStore('fileDict', () => {
   /** a javított szöveg újrafuttatása: ugyanannak a próbabetegnek új, üres kezelése */
   function rerun(text: string, onDone: (r: DictResult) => void) {
     const x = tx.s; if (phase.value !== 'done' || !x || x.key !== sessKey.value || !text.trim()) return
-    tx.startNew(x.patientId); tx.s!.fromFile = true; sessKey.value = tx.s!.key; result.value = text.trim()
+    tx.startNew(x.patientId, { fresh: true }); tx.s!.fromFile = true; sessKey.value = tx.s!.key; result.value = text.trim()
     hand(text.trim(), { text: text.trim(), recognizer: 'whisper', live: '', seconds: seconds.value, noSpeech: false, fallback: false, differs: false }, { prompt: () => '', onDone })
   }
 

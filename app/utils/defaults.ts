@@ -49,14 +49,16 @@ export function defaultItems(): Item[] {
     I('caoh', 'Gyökérkezelés', 'Kalcium-hidroxid paszta (gyógyszeres betét)', 'adag', 30, 18, 14, 380, EL, ['kalcium hidroxid*', 'kalciumhidroxid*', 'caoh']),
     // v2.20 (gyűjtő v2.20 4. pont): a diktálásban gyakori tömőanyagok a mintakészletben (kitalált ár); a Fuji Plus, a PRF és a sticky bone szándékosan nincs itt
     I('komp3', 'Tömőanyagok és ragasztók', 'Kompozit tömőanyag A3', 'kapszula', 60, 35, 14, 520, DP, ['kompozit*', 'gradia*']),
-    I('kompflow', 'Tömőanyagok és ragasztók', 'Folyékony kompozit (Gradia Flow)', 'adag', 40, 25, 14, 640, DP, ['gradia flow*', 'folyekony kompozit*', 'kompozit* flow*', 'flow kompozit*', 'flow']),
+    I('kompflow', 'Tömőanyagok és ragasztók', 'Folyékony kompozit (Gradia Flow)', 'adag', 40, 25, 14, 640, DP, ['gradia flow*', 'folyekony kompozit*', 'kompozit* flow*', 'flow kompozit*', 'flow', 'flowt', 'flowval', 'flowwal']),
+    // v2.25 (gyűjtő v2.25 4. pont): külön anyag, saját készlettel – a márkanév nélküli „flow” továbbra is a Gradia Flow
+    I('brillflow', 'Tömőanyagok és ragasztók', 'Brilliant Flow (folyékony kompozit)', 'adag', 40, 20, 14, 690, DP, ['brilliant* flow*', 'briliant* flow*', 'brillianc* flow*', 'brillanc* flow*', 'brilans* flow*', 'brillian* flow*', 'brillianflow*', 'brilliantflow*']),
     I('ionoseal', 'Tömőanyagok és ragasztók', 'Ionoseal (fényre kötő alábélelő)', 'adag', 40, 25, 14, 590, DP, ['ionoseal*', 'ionosil*']),
   ].map(it => ({ ...it, lotTracked: LOT_TRACKED.includes(it.id), implant: it.group === 'Implantátumok' && it.id !== 'gyogy', safety: SAFETY[it.id] || null, maxPer: MAX_PER[it.id] ?? null, replaces: REPLACES[it.id] ?? null }))
 }
 /** v2.11 5. pont: szokásos max. / kezelés (kitalált demó-alapérték; a raktárban szerkeszthető) – e fölött életszerűségi jelzés a készletlevonás előtt */
 export const MAX_PER: Record<string, number> = {
   amp: 4, amp2: 4, lido: 4, mepi: 4, topik: 3, tu: 4, tu2: 3, tu3: 3, tu4: 4, tamp: 20, gez: 10, hemo: 3, varrat: 3, komp: 6, bond: 6, sav: 6, ideig: 4,
-  resz: 12, gutta: 16, obl: 40, leny: 4, polir: 6, nyal: 4, kesz: 6, impl41: 4, impl35: 4, gyogy: 4, gic: 4, fluorlakk: 2, cement: 4, caoh: 3, komp3: 6, kompflow: 6, ionoseal: 4,
+  resz: 12, gutta: 16, obl: 40, leny: 4, polir: 6, nyal: 4, kesz: 6, impl41: 4, impl35: 4, gyogy: 4, gic: 4, fluorlakk: 2, cement: 4, caoh: 3, komp3: 6, kompflow: 6, brillflow: 6, ionoseal: 4,
 }
 /** v2.11 2. pont (d): anyagváltozat → a felülírt csomag-alapanyag */
 export const REPLACES: Record<string, string> = { gic: 'komp', komp3: 'komp' }

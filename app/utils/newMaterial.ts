@@ -10,6 +10,7 @@ import { nearest, similarity } from './dict/similar'
 import { SITE_ID } from './defaults'
 import { FILL_NEW, fillName } from './v222'
 import { foreignWord, matNameAt } from './v224'
+import { bareName, clinicalWords, COMP_TAIL } from './dict/segment'
 
 export interface MatMention {
   /** a javasolt név (eredeti írásmóddal, rag nélkül) */
@@ -24,7 +25,11 @@ export interface MatMention {
   shade?: string
   /** v2.22 (B-116): az alapszótárban ismert tömőanyag, amely a törzsadatban nincs (amalgám) */
   fill?: boolean
+  /** v2.25 4. pont 3.: ismeretlen márkájú folyékony kompozit – a „flow” szó ne a Gradia Flow-t jelentse */
+  flow?: boolean
 }
+/** irányt, helyet, mennyiséget jelentő szó a „flow” előtt */
+const PREP = /^(?:fole|ala|ra|bele|melle|elotte|utana|tetejere|aljara|falara|vegul|kell|kis|keves|nemi|minimal|vekony|vastag|reteg|retegben|fenyre|normal|sima|szines|vilagos|sotet|opak|ujabb|masodik|elso|puszta)/
 const FOR = /^(?:alabelel(?:es|o)|belel(?:es|o)|fedes|lefedes|ragasztas|rogzites|cementezes|lezaras|zaras|feltoltes|impregnalas|pulpasapka)(nek|re|hoz|hez|kent)?$/
 const PLACE = /^(?:seb|uregebe|ureg|alveolus|csatorna|csatornak|kavitas|pulpakamra|csontdefektus|defektus|mutetiterulet)(?:be|ba|re|ra)?$/
 const UNIT = /^(?:darab|db|adag|kapszula|ampulla|csepp|tubus|fiola|lap|csik|ml|gramm|csomag)(?:ot|t|at|nyi)?$/
@@ -45,7 +50,9 @@ const stripHy = (w: string) => w.replace(/-[a-z]{1,4}$/, '')
 export function matStem(w: string, instr: boolean, acc: boolean): string {
   if (/-[a-z]{1,4}$/.test(w)) return stripHy(w)
   if (instr) {
-    let m = /^(.{2,})ssz(?:al|el)$/.exec(w); if (m) return m[1] + 's'
+    // v2.25 (B-146): a hibásan hasonult alak is („pluszsal”)
+    let m = /^(.{2,})(?:ssz|szs)(?:al|el)$/.exec(w); if (m) return m[1] + 's'
+    m = /^(.{2,}(?:cs|gy|ny|ty|ly|zs|[b-df-hj-np-tv-z]))v(?:al|el)$/.exec(w); if (m) return m[1]!
     m = /^(.{2,}?)([b-df-hj-np-tv-z])\2(?:al|el)$/.exec(w); if (m) return m[1]! + m[2]!
     m = /^(.{2,}[aeiou])v(?:al|el)$/.exec(w); if (m) return m[1]!
   }
@@ -92,13 +99,20 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
       /** v2.24 (B-131): a művelet / anyag utáni mondatrész csak nevek felsorolása („…, Guidor és Fuzykon”) */
       const pure = si > 0 && segs[si - 1]!.some(w => isMat(w) || /huzas|tomes|implant|augment|varr|kezeles/.test(w)) && W.join(' ').split(/ (?:es|meg|valamint|plusz) /).every(g => g.split(' ').every(w => isMat(w) || (caps(w) && unk(w)) || !!matNameAt([w], 0)))
       for (let i = 0; i < W.length; i++) {
+        // v2.25 4. pont 3.: ismeretlen márkanév + „flow” külön anyag (nem a Gradia Flow); közönséges szó („fölé flow”, „kevés flow”) nem márkanév
+        if (/^flow/.test(W[i + 1] || '') && unk(W[i]) && !PREP.test(W[i]!) && !W.some(w => OLD_CTX.test(w))) {
+          const b = origOf(W[i]!), heard = `${W[i]} ${W[i + 1]}`
+          if (!out.some(m => m.heard === heard)) out.push({ name: `${b.charAt(0).toUpperCase()}${b.slice(1)} Flow`, heard, next, flow: true })
+          inherit = true; i++; continue
+        }
         // v2.24 (B-131): ismert anyagnév szövegkörnyezet nélkül is („15-ös foghúzás, PRF és sticky bone.”)
         const mn = W.some(w => OLD_CTX.test(w)) ? null : matNameAt(W, i)
         if (mn && !mn.heard.split(' ').every(w => knownWord(w, vocab))) {
           if (!out.some(m => m.heard === mn.heard)) out.push({ name: mn.name, heard: mn.heard, next })
           inherit = true; i = mn.to; continue
         }
-        const pre = compoundMat(W[i]!, vocab)
+        // v2.25 (B-143): különírva is („teflon zárás”)
+        const pre = compoundMat(W[i]!, vocab) || (W[i + 1] && COMP_TAIL.test(W[i + 1]!) ? compoundMat(W[i]! + W[i + 1]!.replace(/^(?:le|be|el)(?=zar|fed)/, ''), vocab) : null)
         if (pre) {
           const name = origOf(W[i]!).slice(0, pre.length)
           if (!W.some(w => OLD_CTX.test(w)) && !out.some(m => matKw(m.name) === matKw(name))) out.push({ name: name.charAt(0).toUpperCase() + name.slice(1), heard: pre, next, word: W[i]! })
@@ -111,7 +125,7 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
         let j = i
         while (j + 1 < W.length && j - i < 2 && (unk(W[j + 1]) || NOUN_NEW.test(W[j + 1]!) || (strong && !BREAK.has(W[j + 1]!) && !GLUE_VERB.test(W[j + 1]!) && STOP.has(W[j + 1]!) && j + 2 === W.length))) j++
         const last = W[j]!, n1 = W[j + 1] || ''
-        const instr = /(?:val|vel|([b-df-hj-np-tv-z])\1(?:al|el)|ssz(?:al|el))$/.test(last)
+        const instr = /(?:val|vel|([b-df-hj-np-tv-z])\1(?:al|el)|(?:ssz|szs)(?:al|el)|[b-df-hj-np-tv-z]v(?:al|el))$/.test(last)
         const glueNear = [W[j + 1], W[j + 2], p1, p2].some(w => !!w && GLUE_VERB.test(w))
         const acc = /t$/.test(last)
         const phraseCaps = W.slice(i, j + 1).some(caps)
@@ -120,7 +134,9 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
         // v2.24 (B-131): a felsorolás önálló tagja idegen írásképű (márkanévszerű) névvel, kezelést mondó mondatban
         const alone = (i === 0 || /^(?:es|meg|valamint|plusz)$/.test(p1)) && (!n1 || /^(?:es|meg|valamint|plusz)$/.test(n1)) && (W.slice(i, j + 1).some(foreignWord) || (phraseCaps && pure)) && !W.slice(i, j + 1).some(w => ACTION.test(stripHy(w)))
           && segs.some(g => g.some(w => /^(?:\d|.*(?:huzas|tomes|implant|augment|varr|korona|kezeles))/.test(w) || isMat(w)))
-        const cue = strong || listed || alone || (inherit && /^(?:es|meg|valamint|plusz)$/.test(p1))
+        // v2.25 (B-145): önálló, csupa ismeretlen névből álló mondatrész szakmai mondatrész után („…, Guidor.”, „Guidor.”)
+        const solo = i === 0 && j === W.length - 1 && bareName(W.join(' '), vocab) && !W.some(w => ACTION.test(stripHy(w))) && si > 0 && segs.slice(0, si).some(g => clinicalWords(g.join(' ').replace(/-/g, ' '), vocab))
+        const cue = strong || solo || listed || alone || (inherit && /^(?:es|meg|valamint|plusz)$/.test(p1))
           || (UNIT.test(p1) && (/^\d+$/.test(p2) || NUMW[p2] !== undefined || p2 === 'kis'))
           || W.slice(i, j + 1).some(w => NOUN_NEW.test(w)) || (phraseCaps && NOUN_KNOWN.test(n1))
           || (instr && glueNear)
@@ -133,7 +149,9 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
         if (cue) {
           const heard = W.slice(i, end + 1).map(stripHy).join(' ')
           const ws = W.slice(i, end + 1).map((w, k, l) => { const o = origOf(w), st = k === l.length - 1 ? matStem(w, instr || noun, acc && !strong) : stripHy(w); const n = o.slice(0, st.length); return st !== w && /v(?:al|el)$/.test(w) ? n.replace(/á$/, 'a').replace(/é$/, 'e') : n })
-          const name = ws.join(' ')
+          // a mondat közben nagybetűs márkanév további ismeretlen szava is nagybetűs („Fuji pluszsal” → „Fuji Plus”)
+          const brand = ws.length > 1 && caps(W[i]!) && !starts.has(W[i]!) && !W.slice(i + 1, end + 1).some(w => NOUN_NEW.test(w) || NOUN_KNOWN.test(w))
+          const name = (brand ? ws.map(w => w.charAt(0).toUpperCase() + w.slice(1)) : ws).join(' ')
           if (!out.some(m => m.heard === heard || matKw(m.name) === matKw(name))) out.push({ name: name.charAt(0).toUpperCase() + name.slice(1), heard, next })
           inherit = true
         } else inherit = false

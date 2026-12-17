@@ -23,9 +23,9 @@ const base = (o: Partial<ClosingInput> = {}): ClosingInput => ({
 })
 
 describe('verziójelzés', () => {
-  it('Demó v2.24 – a v2.24 módosítási gyűjtő alapján készült', () => {
-    expect(RELEASE_SHORT).toBe('v2.24')
-    expect(VERSION_LINE).toBe('Demó v2.24 – a v2.24 módosítási gyűjtő alapján készült')
+  it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült', () => {
+    expect(RELEASE_SHORT).toBe('v2.25')
+    expect(VERSION_LINE).toBe('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült')
   })
 })
 

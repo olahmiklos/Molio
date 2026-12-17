@@ -87,6 +87,8 @@ export interface DictDiag {
   snap?: HeardText
 }
 export interface HeardText { live: string; final: string }
+/** v2.25 (B-138): a csak írásjelekből álló felismerés („. . . . .”) nem szöveg */
+export const spokenText = (t: string) => (/[\p{L}\d]/u.test(t || '') ? t : '')
 
 const isIOS = () => typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)
 const WORKER_TIMEOUT = 15000
@@ -262,7 +264,7 @@ export const useVoiceStore = defineStore('voice', () => {
       await Promise.race([end, sleep(1500)])
     }
     fileTrack = null
-    return { live: live.value, final: finalText }
+    return { live: spokenText(live.value), final: spokenText(finalText) }
   }
   /** egy darab a felismerési láncon: hangelőkészítés → Whisper → választás a két felismerő szövege között; a hang nem őrződik meg */
   async function recognizePart(raw: { samples: Float32Array; rate: number }, snap: HeardText, c: StartCtx): Promise<{ res: DictResult; loud: boolean }> {
@@ -284,7 +286,7 @@ export const useVoiceStore = defineStore('voice', () => {
 
   /** a böngésző felismerőjének eddigi szövege (végső, ha nincs: élő) */
   /** v2.24 1. pont: betöltött felvételnél a darabhoz tartozó szöveg (a következő darab közben már új szöveg érkezik) */
-  const heard = (d?: DictDiag | null) => d?.snap || { live: live.value, final: finalText }
+  const heard = (d?: DictDiag | null) => d?.snap || { live: spokenText(live.value), final: spokenText(finalText) }
   const browserOf = (d?: DictDiag | null) => { const b = heard(d); return (b.final.trim() || b.live || '').trim() }
   function newDiag(): DictDiag {
     return { at: new Date().toISOString(), opts: { ...opts }, prompt: '', whisper: '', browserLive: live.value, browserFinal: finalText.trim(), used: 'none', model: '', attempts: 0, fallbackReason: '', ratio: null, error: '' }

@@ -270,6 +270,8 @@ export interface Draft {
   expires: string
   /** v2.24 1. pont: betöltött hangfelvételből – öntanulás nincs */
   fromFile?: boolean
+  /** v2.25 (B-137): a betöltött felvétel kezelésének saját piszkozata (a munkamenet kulcsa) – a korábbi piszkozatot nem írja felül */
+  sess?: string
 }
 
 /** páciens-tájékoztató (időpont + javasolt kezelések) kiküldésének vagy mellőzésének naplója (spec v2.2, 8. pont) */
@@ -332,6 +334,8 @@ export interface TreatmentRecord {
   visitKinds?: import('./v214b').VisitKind[]
   /** v2.11 7. pont: megválaszolatlan kétértelműség – a legvalószínűbb jelölt került be, átnézésre jelölve */
   reviewMarks?: string[]
+  /** v2.25 5. pont 1a.: tisztázandó tételek – díj és készletlevonás nélkül, pótlásig és orvosi jóváhagyásig */
+  clarify?: import('./clarify').ClarifyItem[]
   /** v2.4 8. pont: a tervezett, de szándékosan el nem végzett tételek („Nem történt meg”) – a következő alkalom „következő lépése” */
   notDone?: { tooth: number | null; typeId: string; note: string }[]
   /** v2.6 8. pont: a véglegesített kezelési összefoglaló (az orvos jóváhagyásával, jelölés nélkül); hány eltérés-mondat került bele; a laikus változatba bekerült-e */

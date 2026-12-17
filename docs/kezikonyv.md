@@ -155,10 +155,10 @@ A program felismeri:
 - **Felismerő:** a diktálás alapból a **pontos felismerést** (Whisper, szerveroldali) használja szakszó-listával; beszéd közben a böngésző **élő előnézetet** ad, és ha a pontos felismerés nem érhető el, az **alap felismerés** a tartalék (erről jelzés látszik). Egy felvétel legfeljebb 30 másodperces.
 - **Felvétel- és hangerőjelző:** a diktálás alatt látszik a felvétel, a hátralévő idő és a hangerő; halk, túl hangos vagy hiányzó hang esetén tanács jelenik meg.
 - **Zajszűrés:** a Beállítások → Diktálás lapon kapcsolható (mélyzaj-szűrés, hangerő-kiegyenlítés).
-- **Szótár és hasonlóság:** a köznyelvi kifejezéseket („harminc hatos”, „polír pasta”) a program a hivatalos elnevezésre alakítja; ha egy szó csak hasonlít egy ismert kifejezésre, **⚠** jelzéssel rákérdez.
-- **Ellenőrzés:** a program összeveti a diktálást az előjegyzett kezeléssel és a fogtérképpel (pl. tömés hiányzó fogon), a kétértelmű mennyiségeknél („három hatos injekció”: 3 db a 6-osból, vagy 3,6) rákérdez; a ⚠ sorokat mentés előtt egyenként meg kell erősíteni.
+- **Szótár és hasonlóság:** a köznyelvi kifejezéseket („harminc hatos”, „polír pasta”) a program a hivatalos elnevezésre alakítja; ha egy szó csak hasonlít egy kezelés vagy anyag nevére, a diktálás után rákérdez.
+- **Ellenőrzés:** a program összeveti a diktálást az előjegyzett kezeléssel és a fogtérképpel (pl. tömés hiányzó fogon), a kétértelmű mennyiségeknél („három hatos injekció”: 3 db a 6-osból, vagy 3,6) rákérdez. **(v2.25)** A kérdések egy helyen, a diktált szöveg alatt jelennek meg (lásd *Kérdések a diktálás után*).
 - **Nem ezt mondtam:** az előnézetben jelezheted, ha a program rosszul hallott vagy rosszul értelmezett; a jelzés a **javítási naplóba** kerül (csak szöveg, betegadat nélkül), és segíti a szabályok tanulását.
-- **AI-értelmezés (kísérleti):** a diktálás sávjában kapcsolóval bekapcsolható; eltérésnél ⚠ jelzi, melyik értelmezést választod.
+- **AI-értelmezés (kísérleti):** a diktálás sávjában kapcsolóval bekapcsolható; lényeges eltérésnél a program megkérdezi, melyik értelmezés jó.
 - **Diktálás betanítása:** a Beállítások → Diktálás betanítása lapon felolvasható szakaszokból (kb. 2 perc) a program megméri a pontosságot ezen az eszközön, és személyes javításokat javasol, amelyeket egyenként jóváhagyhatsz. Az eredmény csak ezen az eszközön érvényes.
 
 ### Egyszerű nézet és automatikus felismerő-váltás (v2.4)
@@ -174,7 +174,9 @@ A fogorvosoknak szóló (main ági) változatban a diktálás rögzített beáll
 
 ## Ellenőrzés
 
-**Az ellenőrzés helye (v2.4):** a ⚠ ellenőrizendő sorok a **Diktálás és jegyzet** részben, közvetlenül a diktált szöveg alatt jelennek meg – csak akkor, ha van ilyen; a rész fejlécében pötty mutatja a számukat. A **Nem ezt mondtam** gomb a rész fejlécének jobb oldalán van. Alatta a fogtérkép és a **Kezelési tételek**, közvetlenül utána a **Felhasznált anyagok** következik.
+**Kérdések a diktálás után (v2.25):** a diktált szöveg alatt egyetlen blokk mutatja, hány tétel rögzült, és legfeljebb három egysoros kérdést tesz fel – csak akkor, ha a válasz megváltoztatja a fogat, a kezelést, a díjat vagy a készletet. A valószínű válasz előre ki van jelölve, a **Rendben** gomb egyszerre elfogadja; bizonytalan fogszámnál nincs kijelölt válasz. Amit a program nem értett, és ami még hiányzik (például fogszín), az alatta egy összecsukott sorban nézhető meg. A megválaszolatlan kérdés nem akadályozza a mentést: a tétel **Tisztázandó** marad, díj és készletlevonás nélkül, az elhangzott szöveggel együtt a kartonon és a **Teendők** között. A **Pótlás** gombbal az asszisztens is kitöltheti; a díjba és a készletbe az **Orvos jóváhagyta** gomb után, egyszer kerül.
+
+**Az ellenőrzés helye (v2.4):** az ellenőrizendő kérdések a **Diktálás és jegyzet** részben, közvetlenül a diktált szöveg alatt jelennek meg – csak akkor, ha van ilyen; a rész fejlécében pötty mutatja a számukat. A **Nem ezt mondtam** gomb a rész fejlécének jobb oldalán van. Alatta a fogtérkép és a **Kezelési tételek**, közvetlenül utána a **Felhasznált anyagok** következik.
 
 **Csak a kockázatos eltérés kérdez (v2.4):** az AI és a szabályok eltérése csak kockázatos esetben kap ⚠ jelzést. Kisebb eltérésnél az anyag mennyisége mellett halvány **AI: …** gomb jelenik meg; rákoppintva átveszed az AI értékét. A kézzel javított érték miatt a program nem kérdez újra.
 
@@ -183,7 +185,7 @@ A fogorvosoknak szóló (main ági) változatban a diktálás rögzített beáll
 - **Felhasznált anyagok:** a program a kezelési csomagból és a diktálásból javasol. Sárga = ellenőrizendő eltérés, halvány = csak a csomagból javasolt. A mennyiség átírható, a tétel kivehető, új anyag hozzáadható.
 - A gyártási számmal nyilvántartott anyagoknál a sor alatt látszik, **melyik tételből (LOT)** fog levonódni – mindig a legkorábban lejáró, még érvényes tételből. **(v2.24)** Lejárt tételből a program magától nem von le: ha csak lejárt van, a Lezárás előtt megkérdezi, azt használtátok-e.
 
-**Több fogszám-hallás (v2.8):** ha a két felismerő más fogszámot hall, a program rákérdez: „Melyik fog: 26 vagy 25?”. Válaszig nincs kijelölt fog, és a kezelés nem menthető; a kérdésre hangon is válaszolhatsz („huszonöt”). **(v2.9)** Ha a pontos felismerő (szerver) nem válaszol, a program magától a böngésző felismerését használja, újradiktálást nem kér. A fogválasztó listák emelkedő számsorrendben vannak.
+**Több fogszám-hallás (v2.8):** ha a két felismerő más fogszámot hall, a program rákérdez: „Melyik fog: 26 vagy 25?”. Válaszig nincs kijelölt fog; **(v2.25)** válasz nélkül a tétel Tisztázandóként mentődik. A kérdésre hangon is válaszolhatsz („huszonöt”). **(v2.9)** Ha a pontos felismerő (szerver) nem válaszol, a program magától a böngésző felismerését használja, újradiktálást nem kér. A fogválasztó listák emelkedő számsorrendben vannak.
 
 **Rövidítés és tétel ütközése (v2.7):** ha egy rövidítés neve egy katalógustétellel is egyezik, egyetlen kérdés az előnézetben megkérdezi, melyiket érted; a választást a program megjegyzi. Rövidítés mentésekor figyelmeztet, ha a név hasonlít egy másikra.
 
@@ -196,7 +198,7 @@ A fogorvosoknak szóló (main ági) változatban a diktálás rögzített beáll
 
 ## Azonnali előnézet és mentés (v2.2)
 
-A diktálás leállításakor a program azonnal feldolgozza a szöveget, és előnézetet ad a fogakról, tételekről és anyagokról. A kimondott anyag megerősítés nélkül kerül a felhasznált anyagok közé. Csak a **⚠ ellenőrizendő** (bizonytalan nevű vagy szokatlan mennyiségű) anyagsorokat kell megerősíteni (**Megerősítem**, vagy a mennyiség átírása); amíg ilyen sor van, a kezelés nem menthető. A **Mentés** gombbal (majd a Lezárással) kerül a kartonba, és csak ekkor vonódik le a készlet. Ha kilépsz mentés nélkül, a diktált szöveg **7 napig piszkozatként megmarad**, a készlet nem változik.
+A diktálás leállításakor a program azonnal feldolgozza a szöveget, és előnézetet ad a fogakról, tételekről és anyagokról. A kimondott anyag megerősítés nélkül kerül a felhasznált anyagok közé. **(v2.25)** A bizonytalan nevű vagy szokatlan mennyiségű anyagra a kérdésblokk kérdez rá; válasz nélkül az anyag nem vonódik le, Tisztázandó marad. A **Mentés** gombbal (majd a Lezárással) kerül a kartonba, és csak ekkor vonódik le a készlet. Ha kilépsz mentés nélkül, a diktált szöveg **7 napig piszkozatként megmarad**, a készlet nem változik.
 
 ## Kezelési tételek és anyagok a képernyőn (v2.12)
 
@@ -210,7 +212,7 @@ A diktálás leállításakor a program azonnal feldolgozza a szöveget, és el�
 Az összefoglaló a **Diktálás és jegyzet** alatt látszik. A tényrész (fog, felszín, kezelés, anyag, lelet) sablonból készül a jóváhagyott tételekből; a szabad közlésekből (gyógyszer vagy tanács, lefolyás, fogszín, szövődmény, tájékoztatás) a program jelölt (**✦**) mondatot fogalmaz. A szakaszok: Panasz, Lelet / státusz, Diagnózis, Elvégzett kezelés, Tanács a páciensnek, Terv / következő teendő, Megjegyzés, Tájékoztatás.
 
 - A jelölt mondatnál két lehetőség van: a mondat szövegére kattintva **helyben átírható**, a **✕ Töröl** pedig megerősítés nélkül törli (visszavonható). Külön „Elfogad” gomb nincs: mentéskor a nem törölt jelölt mondatok elfogadottnak számítanak.
-- A **„Hiányzik:”** sor az összefoglaló alján jelzi, mi maradt ki (például fogszín, munkahossz); diktálással pótolható, a **nem releváns** jelöléssel elvethető. Nem akadályozza a mentést.
+- A **Hiányzó adat** sor **(v2.25: a kérdésblokk alján, összecsukva)** jelzi, mi maradt ki (például fogszín, munkahossz); diktálással pótolható, a **nem releváns** jelöléssel elvethető. Nem akadályozza a mentést.
 - A páciensnek szóló, szakszó nélküli változat csak a kiküldéskor, az előnézetben látszik (lásd Páciens-tájékoztató).
 
 ## Parodontális státusz diktálással (v2.12)
@@ -247,7 +249,7 @@ A rövidítés egy szóval előhívott tételcsoport (műveletek és anyagok men
 - **(v2.4)** A program a kijavított szóból önállóan tanul: a kiejtési javítás csak rád vonatkozik, a szakmai a rendelő minden felhasználójára. A tanult javítások központilag is mentődnek, így eszközcsere után is visszatölthetők; a main ágon tanultak a teszt ágon is érvényesek, fordítva nem.
 
 - Ha kijavítasz egy félreértett szót („Nem ezt mondtam”, vagy a ⚠ sor választása), a program a következő diktálástól magától javítja.
-- Ha a szöveg jó volt, de a program rosszul értelmezte (pl. kézzel átírod a mennyiséget, a ⚠ sorban másik fogat vagy anyagot választasz), a javításból **értelmezési szabály** lesz, pl. „kérek öt tampont” → Vattatampon 5 db. Ez a rendelő minden felhasználójára érvényes.
+- Ha a szöveg jó volt, de a program rosszul értelmezte (pl. kézzel átírod a mennyiséget, a kérdésnél másik fogat vagy anyagot választasz), a javításból **értelmezési szabály** lesz, pl. „kérek öt tampont” → Vattatampon 5 db. Ez a rendelő minden felhasználójára érvényes.
 - A fogszámot, műveletet vagy anyagot módosító tanult szabály első alkalmazásakor a sor **„Korábbi javításod alapján”** jelölést kap, és a **Visszavonás** gombbal egy koppintással visszavonható.
 - A tanult javítások listája: **Beállítások → Diktálás → Tanult javítások / Tanult értelmezések** (megtekinthető, kikapcsolható, törölhető). A demóban a tanult javítások ezen az eszközön érvényesek; a diktálás mentésekor központilag is mentődnek.
 
@@ -397,7 +399,7 @@ Ezt az árat használja a program a készletértékhez és a kezelések anyagkö
 
 Az érzéstelenítőknél, a tömőanyagoknál, a lenyomatanyagnál és az implantátumoknál a gyártási szám és a lejárat megadása kötelező (anyagonként beállítható). A kiadás **lejárat szerint** történik: a kezeléskor a program mindig a legkorábban lejáró tételből von le, és ezt a kartonba is beírja.
 
-A **Lejárat és nyomon követés** lap a 90 napon belül lejáró tételeket mutatja (piros = 30 napon belül). **(v2.24)** Sárga a jelzés 60 nappal a lejárat előtt, ha a tétel várhatóan nem fogy el addig; a napok száma anyagonként állítható, hosszú beszerzési időnél a piros jelzés korábban jön. A közeledő lejárat a Raktár menüpont számjelvényében is megjelenik. A lejárt tétel a **Selejtezés** gombbal vehető le a készletről.
+A **Lejárat és nyomon követés** lap a 90 napon belül lejáró tételeket mutatja. Sárga a jelzés 60, piros 30 nappal a lejárat előtt, **(v2.25)** de mindkettő csak akkor, ha a tétel a várható fogyás alapján addig nem fogy el; a már lejárt tétel mindig piros. A várhatóan elfogyó tétel jelzés nélkül látszik a listában, és a menüpont számjelvényébe sem számít; a napok száma anyagonként állítható, hosszú beszerzési időnél a piros jelzés korábban jön. A közeledő lejárat a Raktár menüpont számjelvényében is megjelenik. A lejárt tétel a **Selejtezés** gombbal vehető le a készletről.
 
 ## Implantátumok és visszahívás
 

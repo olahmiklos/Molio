@@ -213,7 +213,7 @@ describe('B-083: a diktált fogszín a kezelés fogszínt igénylő tételéhez 
   })
   it('felület: a kérdés sora és a tétel fogszíne a Kezelés képernyőn, a kartonon', () => {
     const kz = readFileSync(new URL('../app/pages/kezeles.vue', import.meta.url), 'utf8')
-    expect(kz).toContain('data-test="fogszin-kerdes"')
+    expect(kz).not.toContain('data-test="fogszin-kerdes"') // v2.25 5. pont 1a.: a kérdésblokkban
     expect(kz).toContain('tx.itemShade[i.key]')
     expect(readFileSync(new URL('../app/pages/paciensek/[id].vue', import.meta.url), 'utf8')).toContain('i.shade')
   })
@@ -319,7 +319,7 @@ describe('B-086: a karton-PDF vektoros, beágyazott betűvel', () => {
 describe('verziójelzés: demó v2.17', () => {
   it('a v2.17 Névjegy-sor megmarad (a verziójelzés a v2.18-tól „Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült”)', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.24')
+    expect(m.RELEASE_SHORT).toBe('v2.25')
     const nv = readFileSync(new URL('../app/pages/nevjegy.vue', import.meta.url), 'utf8')
     expect(nv).toContain('<b>Új a v2.17 módosítási gyűjtőben:</b> hibajavítások – a diktált fogszín a kezelt fogra kerül')
     expect(nv).toContain('<b>Új a v2.16 módosítási gyűjtőben:</b> hibajavítások – a „Most a kezelés.”')

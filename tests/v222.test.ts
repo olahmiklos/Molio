@@ -74,7 +74,8 @@ describe('B-115: korona átadása = korona rögzítése', () => {
     const l = await load(), d = today()
     for (const s of ['korona átadása', 'korona átadás', 'a cirkónium korona átadása', 'átadjuk a koronát', 'korona rögzítése']) {
       l.dictate(`15-ös foghúzás. Következő ülésben ${s}.`)
-      expect(l.t.suggestList.map(g => [g.tooth, g.typeId]), s).toEqual([[15, 'cementezes']]); expect(l.t.isNextStep(l.t.suggestList[0]!)).toBe(true)
+      expect(l.t.suggestList.map(g => [g.tooth, g.typeId]), s).toEqual([[null, 'cementezes']]) // v2.25 (B-133): a kihúzott fogra nem kerül – kérdés
+      expect(l.t.askBlock.questions.map(q => [q.group, q.title]), s).toEqual([['fog', 'Következő: Korona rögzítése – melyik fog?']]); expect(l.t.isNextStep(l.t.suggestList[0]!)).toBe(true)
       expect(l.t.sugSlot(l.t.suggestList[0]!)!.date >= addDays(d, 7), s).toBe(true); expect(l.list()).toEqual([`15:huzas:${33000}`])
     }
   })
@@ -138,7 +139,8 @@ describe('B-117: AI-eltérés csak valódi eltérésnél', () => {
     l.dictate('24-es, 26-os cirkon híd.'); expect(await ai(l, [24, 'hid_2'], [24, 'ko07'])).toEqual([])
     l.dictate('15-ös gyökérkezelés.'); expect(await ai(l, [15, 'gy01'])).toEqual(['ai:~15:gy01:gyoker'])
     // nem kimondott, csak a felszínből következtetett tömésnél az AI hiánya is kérdés
-    l.dictate('36-os MO. 15-ös foghúzás.'); expect(l.list().some(x => x.startsWith('36:tomes'))).toBe(true); expect(await ai(l, [15, 'huzas'])).toEqual(['ai:-36:tomes'])
+    l.dictate('36-os MO. 15-ös foghúzás.'); expect(l.t.items.some(i => i.key === '36:tomes')).toBe(true); expect(l.list().some(x => x.startsWith('36:tomes'))).toBe(false) // v2.25 5. pont 1a.: megerősítésig tisztázandó, díj nélkül
+     expect(await ai(l, [15, 'huzas'])).toEqual(['ai:-36:tomes'])
   })
 })
 
@@ -225,4 +227,4 @@ describe('4. pont: a kimondott ideiglenes korona és sebvarrás külön díjtét
   })
 })
 
-it('Demó v2.24 – a v2.24 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.24.0'); expect(VERSION_LINE).toBe('Demó v2.24 – a v2.24 módosítási gyűjtő alapján készült') })
+it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.25.0'); expect(VERSION_LINE).toBe('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült') })

@@ -1,5 +1,6 @@
 // A specifikáció v2.2 üzleti szabályai: a páciens időpontjainak ellenőrzése, javasolt tételek forrása és ütemezése,
 // tájékoztató üzenet, egységes Teendők lista, diktálási piszkozat (tiszta függvények, tesztelhetők)
+import { clarifyTasks } from './clarify'
 import { toothLabel } from './teeth'
 import { emailOk } from './v213b'
 import { addDays, dayDiff, fmtDate, toMin, today } from './dates'
@@ -186,7 +187,7 @@ export function pendingInform(db: DB, pid: string): { appts: Appointment[]; ctx:
 }
 
 /* ---------- 8. pont: egységes Teendők (asszisztens) ---------- */
-export type TaskKind = 'schedule' | 'inform' | 'recall' | 'cancel' | 'reply' | 'late' | 'conflict' | 'offsched' | 'approve' | 'phone' | /** v2.20 4. pont 8. */ 'material'
+export type TaskKind = 'schedule' | 'inform' | 'recall' | 'cancel' | 'reply' | 'late' | 'conflict' | 'offsched' | 'approve' | 'phone' | /** v2.20 4. pont 8. */ 'material' | /** v2.25 5. pont 1a. */ 'clarify'
 export const TASK_KINDS: Record<TaskKind, { label: string; cls: string }> = {
   schedule: { label: 'Időpontot kell egyeztetni', cls: 'b-yellow' },
   inform: { label: 'Tájékoztató küldése', cls: 'b-blue' },
@@ -199,6 +200,7 @@ export const TASK_KINDS: Record<TaskKind, { label: string; cls: string }> = {
   approve: { label: 'Tájékoztató jóváhagyásra vár', cls: 'b-blue' },
   phone: { label: 'Telefonos megkeresés', cls: 'b-yellow' },
   material: { label: 'Új anyag adatai', cls: 'b-yellow' },
+  clarify: { label: 'Tisztázandó tétel', cls: 'b-yellow' },
 }
 export interface Task {
   key: string
@@ -282,6 +284,8 @@ export function buildTasks(db: DB): Task[] {
   ;(db.phoneTasks || []).filter(t => !t.done).forEach(t => out.push({ key: 'p:' + t.id, kind: 'phone', patientId: t.patientId, doctorId: pDoc(t.patientId), title: t.reason, detail: 'A páciens nem kér e-mail-értesítést (vagy nincs e-mail-címe) – SMS-ben csak időpont-emlékeztető megy, ezért telefonon kell értesíteni.', urgency: 'recommended', due: null, overdue: false, status: 'telefonon értesítendő', ref: t.id, refKind: 'appointment' }))
   // 9. v2.20 4. pont 8.: a diktálásból felvett új anyag hiányzó adatai (mértékegység, ár, készlet) – pótlásig nincs készletlevonás
   db.items.filter(i => i.incomplete).forEach(i => out.push({ key: 'n:' + i.id, kind: 'material', patientId: '', doctorId: null, title: `Új anyag: ${i.name}`, detail: 'Mértékegység, ár és készlet pótlása – addig nincs készletlevonás.', urgency: 'recommended', due: null, overdue: false, status: 'adatai hiányosak', ref: i.id, refKind: 'item' }))
+  // 10. v2.25 5. pont 1a.: a diktálásból tisztázandó tétel – pótlás (bárki), majd orvosi jóváhagyás; addig nincs díj és készletlevonás
+  clarifyTasks(db).forEach(({ r, c }) => out.push({ key: 'q:' + c.id, kind: 'clarify', patientId: r.patientId, doctorId: r.doctorId, title: `Tisztázandó: ${c.title}`, detail: `„${c.heard}”`, urgency: 'recommended', due: null, overdue: false, status: c.filled ? 'orvosi jóváhagyásra vár' : 'pótlásra vár', ref: `${r.id}|${c.id}`, refKind: 'record' }))
   // v2.13 10. pont B: az e-mailes üzenetek (egyeztetés, tájékoztató, kontroll) – ha a páciens nem kér e-mailt, telefonos megkeresés
   out.forEach(t => { if (['schedule', 'late', 'inform', 'recall'].includes(t.kind) && !emailOk(db.patients.find(p => p.id === t.patientId))) t.status = `${t.status} · 📞 telefonos megkeresés` })
   return out.sort((a, b) => URGENCY[a.urgency].rank - URGENCY[b.urgency].rank || Number(b.overdue) - Number(a.overdue) || (a.due || '9999').localeCompare(b.due || '9999'))

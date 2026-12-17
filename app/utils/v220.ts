@@ -145,16 +145,24 @@ function rootNames(s: string): string {
   }
   return p.join('')
 }
+/** v2.25 (B-144): a „meziobukkális, meziolingvális és disztális gyökér / csatorna” mindig gyökérnév, a gyökérkezelést követő puszta felsorolás is */
+const ROOT_LIST = /(?:(?:me[sz]i|di[sz]{1,2}t|bukk|bucc|ve[sz]{1,2}t|labial|lingv|lingu|palat)[a-z]*(?:\s*(?:,|es|valamint|illetve|,\s*es)\s*|\s+))+(?=(?:gyoker(?!kez|tom|csatorna[a-z]*(?:feltar|tagit|tom))|csatorn)[a-z]*)/g
+function rootLists(s: string, prevEndo: boolean): string {
+  const mark = (x: string) => x.replace(/[a-z]+/g, w => (SURF_ANY.test(w) ? 'gyokernev' : w))
+  const r = s.replace(ROOT_LIST, mark)
+  return prevEndo && (s.match(/[a-z0-9]+/g) || []).every(w => SURF_ANY.test(w) || GLUE.test(w)) ? mark(r) : r
+}
 /** a tömés / gyökérkezelés / híd mondatának előkészítése – a tokenizáló futtatja, a megjelenő szöveget nem érinti */
 export function rewriteContext(t0: string): string {
-  let prevFill = false
+  let prevFill = false, prevEndo = false
   return t0.split(/(?<=[!?;\n]|\.(?!\d))/).map(s0 => {
     // v2.22 (B-115; 3–4. pont): korona átadása, ideiglenes korona rögzítése, fogelőkészítés
     let s = rewriteV222(s0)
     s = s.replace(SHADE_RW, (m: string, a: string, d: string, h?: string) => ` qszn${a}${SH_D[Number(d) - 1]}${h ? 'f' : ''} `).replace(SHADE_RW2, (m: string, a: string, d: string, h?: string) => `qszn${a}${SH_D[Number(d) - 1]}${h ? 'f' : ''}`)
     SIZE_RULES.forEach(re => { s = s.replace(re, ' tagmeret ') })
     if (TAG_CTX.test(s)) SIZE_CTX.forEach(re => { s = s.replace(re, ' tagmeret ') })
-    s = rootNames(s)
+    s = rootLists(rootNames(s), prevEndo)
+    if (s.trim().length > 2) prevEndo = ENDO.test(s0)
     s = s.replace(TAG_VERB, 'kitagitva')
     // B-094: az „alábélelés” fogsornál a fogsoré; tömés mellett a tömés részlete; „gyógyszeres alábélelés” mindig önálló tétel
     const fill = FILLING.test(s.replace(/gyokertom[a-z]*/g, '')), tooth = /\d{1,2}[\s-]*(?:os|es|as)|fog\s+\d|[a-z](?:egyes|kettes|harmas|negyes|otos|hatos|hetes|nyolcas)/.test(s)

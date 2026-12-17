@@ -193,8 +193,8 @@ describe('3. pont (B-078): fog nélkül tervezett tömés + diktált tömés –
   })
   it('felület: egy koppintásos kérdés a tételek fölött', () => {
     const k = src('../app/pages/kezeles.vue')
-    expect(k).toContain('data-test="terv-fog-kerdes"')
-    expect(k).toContain('tx.answerPlanAsk(q.key, n)')
+    expect(k).not.toContain('data-test="terv-fog-kerdes"') // v2.25 5. pont 1a.: a kérdésblokkban
+    expect(src('../app/stores/treatment.ts')).toContain('run: c => answerPlanAsk(a.key, Number(c))')
   })
 })
 
@@ -289,9 +289,9 @@ afterEach(() => { vi.unstubAllGlobals() })
 describe('verziójelzés (v2.15)', () => {
   it('Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült (v2.18-tól); egy verzióforrás (meta.ts); a v2.15 Névjegy-sor megmarad', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.24')
-    expect(m.VERSION_LINE).toBe('Demó v2.24 – a v2.24 módosítási gyűjtő alapján készült')
-    expect(m.APP_VERSION).toBe('2.24.0')
+    expect(m.RELEASE_SHORT).toBe('v2.25')
+    expect(m.VERSION_LINE).toBe('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült')
+    expect(m.APP_VERSION).toBe('2.25.0')
     const n = src('../app/pages/nevjegy.vue')
     expect(n).toMatch(/<b>Új a v2\.15 módosítási gyűjtőben:<\/b> hibajavítások/)
     expect(n.indexOf('Új a v2.15')).toBeGreaterThan(n.indexOf('Új a v2.14'))

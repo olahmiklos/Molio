@@ -213,7 +213,7 @@ const hasKw = (n: string, kws: string[]) => kws.some(k => k.includes(' ') ? n.in
  */
 const STATUS_SENT = /(tizen|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan)(egy|ket|harom|negy|ot|hat|het|nyolc)[a-z]*(tol|tal|tul|ig)\b/
 const REST_W = /\b(tobbi|maradek)/, STATE_W = /\b(ep|epek|epp|hianyz|szuvas|tomott|koron|gyokerkezelt|implant)/
-export function contentFilter(text: string, extra?: (w: string) => boolean): FilterResult {
+export function contentFilter(text: string, extra?: (w: string) => boolean, /** v2.25 (B-145): a szakmai töredék (ismert kezelés, anyag, anyagnév) nem eshet ki */ clinical?: (s: string, prev: string) => boolean): FilterResult {
   const parts = String(text || '').split(/(?<=[.!?;])\s+|\n+/).map(s => s.trim()).filter(Boolean)
   const kept: string[] = [], removed: string[] = [], complaints: string[] = [], advice: string[] = [], free: string[] = [], doubtful: string[] = [], commands: string[] = []
   parts.forEach(p => {
@@ -231,7 +231,7 @@ export function contentFilter(text: string, extra?: (w: string) => boolean): Fil
     // v2.11b 11. pont 5.: diagnózis, szövődmény / rendkívüli esemény, a páciens tájékoztatása / beleegyezése, érzéstelenítés részletei is megmarad
     const isX = extraKinds(p).length > 0
     const isF = (!!fk && fk !== 'doubt' && fk !== 'med') || isX
-    if (d || isC || isA || isF || fk === 'doubt') {
+    if (d || isC || isA || isF || fk === 'doubt' || clinical?.(n, norm(kept[kept.length - 1] || ''))) {
       kept.push(p)
       if (isC && !d) complaints.push(p)
       if (isA) advice.push(p)

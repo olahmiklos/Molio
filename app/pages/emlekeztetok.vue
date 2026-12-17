@@ -9,6 +9,7 @@ import { doctorName, typeNames } from '~/utils/logic'
 import ItemModal from '~/components/modals/ItemModal.vue'
 import AppointmentModal from '~/components/modals/AppointmentModal.vue'
 import MessageModal from '~/components/modals/MessageModal.vue'
+import ClarifyModal from '~/components/modals/ClarifyModal.vue'
 import BookingModal from '~/components/modals/BookingModal.vue'
 import RecallMessageModal from '~/components/modals/RecallMessageModal.vue'
 import RecallSnoozeModal from '~/components/modals/RecallSnoozeModal.vue'
@@ -48,7 +49,7 @@ const sugList = computed(() => (sugFilter.value === 'open' ? sugs.open : db.valu
 const signals = computed(() => ap.signals)
 /* egységes Teendők (spec v2.2, 8. pont): raktári teendők nélkül */
 /* v2.12b 3. pont F2–F3: típus-ikon a soronként ismétlődő mondat helyett; a szűrők egy gomb mögött */
-const TASK_ICON: Record<TaskKind, string> = { schedule: '📅', inform: '✉', recall: '🔁', cancel: '✖', reply: '💬', late: '⏰', conflict: '‼', offsched: '⛔', approve: '✍', phone: '📞', material: '📦' }
+const TASK_ICON: Record<TaskKind, string> = { schedule: '📅', inform: '✉', recall: '🔁', cancel: '✖', reply: '💬', late: '⏰', conflict: '‼', offsched: '⛔', approve: '✍', phone: '📞', material: '📦', clarify: '❔' }
 const filterOpen = ref(false)
 const fKind = ref<'' | TaskKind>((Object.keys(TASK_KINDS) as string[]).includes(String(route.query.kind)) ? String(route.query.kind) as TaskKind : ''), fDoc = ref(''), fUrg = ref('')
 watch(() => route.query.kind, v => { if ((Object.keys(TASK_KINDS) as string[]).includes(String(v))) { fKind.value = String(v) as TaskKind; tab.value = 'tasks' } })
@@ -69,6 +70,8 @@ function phoneDone(t: Task) { const pt = (db.value.phoneTasks || []).find(x => x
 function act(t: (typeof allTasks.value)[number]) {
   if (t.kind === 'material') { ui.open(ItemModal, { id: t.ref }); return }
   if (t.kind === 'phone') { phoneDone(t); return }
+  // v2.25 5. pont 1a.: tisztázandó tétel – pótlás, majd orvosi jóváhagyás
+  if (t.kind === 'clarify') { const [recordId, id] = t.ref.split('|'); ui.open(ClarifyModal, { recordId, id }); return }
   if (t.kind === 'conflict') { openConflict(t); return }
   if (t.kind === 'approve') { tab.value = 'info'; openRec.value = t.ref; return }
   if (t.refKind === 'suggestion') ui.open(BookingModal, { suggestionIds: [t.ref] })
@@ -77,7 +80,7 @@ function act(t: (typeof allTasks.value)[number]) {
   else ui.open(AppointmentModal, { id: t.ref.split('|')[0]! })
 }
 function detail(t: (typeof allTasks.value)[number]) {
-  if (t.kind === 'material') { act(t); return }
+  if (t.kind === 'material' || t.kind === 'clarify') { act(t); return }
   if (t.kind === 'phone') return
   if (t.kind === 'conflict') { openConflict(t); return }
   if (t.kind === 'approve') { tab.value = 'info'; openRec.value = t.ref; return }
@@ -140,7 +143,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
           <tbody>
             <tr v-for="t in tasks" :key="t.key" class="click" @click="detail(t)">
               <!-- v2.12b 3. pont F2: típus-ikon + egy rövid adat (a részlet rámutatásra); F4: telefonszám rámutatásra / kattintásra (hívás) -->
-              <td :title="TASK_KINDS[t.kind].label + (t.detail ? ' – ' + t.detail : '')"><span class="badge" :class="TASK_KINDS[t.kind].cls" data-test="teendo-ikon">{{ TASK_ICON[t.kind] }}</span> <b>{{ t.title }}</b></td>
+              <td :title="TASK_KINDS[t.kind].label + (t.detail ? ' – ' + t.detail : '')"><span class="badge" :class="TASK_KINDS[t.kind].cls" data-test="teendo-ikon">{{ TASK_ICON[t.kind] }}</span> <b>{{ t.title }}</b><div v-if="t.kind === 'clarify'" class="small muted" data-test="teendo-elhangzott">{{ t.detail }}</div></td>
               <td><b>{{ pat(t.patientId)?.name }}</b><a v-if="pat(t.patientId)?.phone" class="tel" :href="'tel:' + pat(t.patientId)!.phone.replace(/\s/g, '')" :title="pat(t.patientId)!.phone" data-test="telefon" @click.stop>📞</a></td>
               <td class="hide-m small">{{ t.doctorId ? doctorName(db, t.doctorId) : '–' }}</td>
               <td class="hide-m nowrap" :title="URGENCY[t.urgency].label"><span :style="t.overdue ? 'color:var(--red);font-weight:700' : ''">{{ t.due ? fmtDate(t.due) : '–' }}</span></td>
@@ -157,7 +160,7 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
                   <button class="btn sm go" @click="ui.open(BookingModal, { editId: t.ref })">Áthelyezés</button>
                   <button class="btn sm" style="margin-left:4px" @click="ui.open(MessageModal, { id: t.ref })">Emlékeztető</button>
                 </template>
-                <button v-else class="btn sm go" @click="act(t)">{{ t.kind === 'material' ? 'Pótlás' : t.kind === 'phone' ? 'Kész' : t.kind === 'inform' ? 'Tájékoztató' : t.kind === 'approve' ? 'Elolvasás' : t.kind === 'cancel' || t.kind === 'reply' ? 'Megnyitás' : 'Időpont' }}</button>
+                <button v-else class="btn sm go" @click="act(t)">{{ t.kind === 'clarify' ? (t.status.startsWith('orvosi') ? 'Jóváhagyás' : 'Pótlás') : t.kind === 'material' ? 'Pótlás' : t.kind === 'phone' ? 'Kész' : t.kind === 'inform' ? 'Tájékoztató' : t.kind === 'approve' ? 'Elolvasás' : t.kind === 'cancel' || t.kind === 'reply' ? 'Megnyitás' : 'Időpont' }}</button>
                 <button v-if="t.kind === 'schedule' || t.kind === 'late'" class="btn sm" style="margin-left:4px" title="Kézi, udvarias üzenet: egyeztessen időpontot" @click="coord(t.patientId)">Üzenet</button>
               </td>
             </tr>
