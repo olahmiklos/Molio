@@ -58,7 +58,7 @@ export function buildVocab(ctx: VocabCtx): Vocab {
   ctx.statusDict.forEach(d => d.kw.forEach(k => add(k, k.replace(/\*$/, ''), 'fogállapot')))
   SURFACE_WORDS.forEach(w => add(w, w, 'felszín'))
   LATIN_TOOTH.forEach(w => add(w, w, 'fogszám'))
-  baseWords().forEach(b => { parts.add(b.word); entries.push({ word: b.word, label: b.label, cat: b.cat }) })
+  baseWords(ctx.types.filter(t => !t.off).map(t => t.name)).forEach(b => { parts.add(b.word); entries.push({ word: b.word, label: b.label, cat: b.cat }) })
   FILLER_FORMS.forEach(f => f.split(/\s+/).forEach(p => exact.add(p)))
   Object.keys(NUMW).forEach(w => exact.add(w))
   STOP.forEach(w => exact.add(w))

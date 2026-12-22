@@ -48,6 +48,7 @@ import { liveDrafts } from '~/utils/v22'
 import { toothMats } from '~/utils/v217'
 import { resolveForTooth } from '~/utils/v219'
 import TypePicker from '~/components/TypePicker.vue'
+import ReportPanel from '~/components/ReportPanel.vue'
 
 const data = useDataStore()
 const tx = useTreatmentStore()
@@ -122,7 +123,7 @@ const SAMPLES = [
 const STATUS_SAMPLE = '18-as és 28-as hiányzik, 16-os korona, 36-os tömött, 46-os gyökérkezelt és koronás, 13-tól 23-ig ép, a többi ép.'
 const STATUS_SAMPLE_PRIMARY = '55-ös szuvas, 64-es tömött, jobb alsó római négyes tömött, a többi ép.'
 
-const open = reactive({ perio: true, dict: true, type: true, stc: true, sug: true, mats: true, att: false, sum: false, status: true, ster: false, consent: false, ksum: false })
+const open = reactive({ perio: true, dict: true, type: true, stc: true, sug: true, mats: true, att: false, sum: false, status: true, ster: false, consent: false, ksum: false, rep: false })
 /* v2.6 8. pont: az összefoglaló szerkesztése; megnyitáskor az AI megfogalmazza az eltérés-mondatokat (ha az AI-értelmezés be van kapcsolva) */
 const sumEditing = ref(''), sumDraft = ref('')
 // v2.10 3. pont: az eltérések mellett a szabad szövegű közlések is az AI-hoz mennek (ha be van kapcsolva); a még el nem küldött mondatoknál újra
@@ -353,7 +354,7 @@ async function approve(choice?: 'done' | 'notdone') {
     // v2.13 9. pont: ha a szakmai összefoglaló még nem készült el, most indul (a záró összesítőben látszik és szerkeszthető; AI nélkül a tételes kerül a kartonba)
     if (c && tx.proNeedsAi) void tx.runProSum()
     if (c) tx.setInfoEdit(undefined)
-    if (c) { ui.open(ClosingModal, { rows: c.rows, preview: c.preview, previewFor: c.previewFor, onClose: (pick: ClosingPick) => finish(choice, pick) }); return }
+    if (c) { ui.open(ClosingModal, { rows: c.rows, preview: c.preview, previewFor: c.previewFor, onReport: () => { open.rep = true; nextTick(() => document.querySelector('[data-test="jelentes-panel"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }, onClose: (pick: ClosingPick) => finish(choice, pick) }); return }
   }
   finish(choice)
 }
@@ -760,6 +761,7 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         <button class="ic-chip" :class="{ warn: !s.sterBatch || !office.bdToday, on: open.ster }" type="button" :title="(s.sterBatch ? 'Sterilizált műszercsomag: ' + s.sterBatch : 'Sterilizált műszercsomag: nincs kiválasztva') + (office.bdToday ? '' : ' · ma még nincs Bowie–Dick-teszt')" data-test="ikon-ster" @click="open.ster = !open.ster">♨ Sterilizált műszercsomag <span class="ic-st">{{ s.sterBatch && office.bdToday ? '✓' : '⚠' }}</span></button>
         <button class="ic-chip" :class="{ warn: consentDue, on: open.consent }" type="button" :title="tx.consents.length ? `Beleegyező nyilatkozat: ${tx.consents.length} aláírva` : consentDue ? 'Beleegyező nyilatkozat: aláíratásra vár' : 'Beleegyező nyilatkozat'" data-test="ikon-nyilatkozat" @click="open.consent = !open.consent">✍ Nyilatkozat <span v-if="tx.consents.length || consentDue" class="ic-st">{{ tx.consents.length ? '✓' : '⚠' }}</span></button>
         <button class="ic-chip" :class="{ on: open.att }" type="button" :title="`Csatolmányok: ${tx.attachments.length} db`" data-test="ikon-csatolmany" @click="open.att = !open.att">📎 Csatolmány <span v-if="tx.attachments.length" class="ic-st">{{ tx.attachments.length }}</span></button>
+        <button v-if="!s.recordId" class="ic-chip" :class="{ warn: !!tx.report && !tx.report.ok, on: open.rep }" type="button" :title="tx.report ? (tx.report.ok ? 'Jelentés: minden sor teljes' : 'Jelentés: hiányzik kód vagy diagnózis') : 'Jelentés: a Lezárás megnyitásakor készül el'" data-test="ikon-jelentes" @click="open.rep = !open.rep">🧾 Jelentés <span v-if="tx.report" class="ic-st">{{ tx.report.ok ? '✓' : '⚠' }}</span></button>
       </div>
 
       <!-- műszercsomag (sterilizálás) -->
@@ -792,6 +794,11 @@ const stLabel = (st: string[]) => st.map(x => STATUS_STYLE[x]?.label || x).join(
         </div>
       </details>
 
+      <!-- v2.26a 8. pont: Jelentés -->
+      <details v-if="open.rep && !s.recordId" class="grp" open data-test="jelentes-panel" @toggle="open.rep = ($event.target as HTMLDetailsElement).open">
+        <summary><span class="gi" style="background:#475569">🧾</span><span class="gt">Jelentés</span><span class="gs">{{ tx.report ? (tx.report.ok ? '✓ minden sor teljes' : '⚠ hiányzik kód vagy diagnózis') : 'a Lezáráskor' }}</span><span class="chev">▾</span></summary>
+        <div class="gb"><ReportPanel /></div>
+      </details>
       <!-- csatolmányok -->
       <details v-if="open.att" class="grp" :open="open.att" @toggle="open.att = ($event.target as HTMLDetailsElement).open">
         <summary><span class="gi" style="background:var(--orange)"><AppIcon name="image" :size="18" /></span><span class="gt">Csatolmányok</span><span class="gs">{{ tx.attachments.length ? `${tx.attachments.length} db` : 'nincs' }}</span><span class="chev">▾</span></summary>

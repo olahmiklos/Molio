@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ReportDiagModal from '~/components/modals/ReportDiagModal.vue'
+import { DEMO_NOTE, FIN_LABEL, bnoDot } from '~/utils/v226'
 // Ügyfélkarton: alapadatok, egészségügyi figyelmeztetés, belső megjegyzés, fogazat, fogtérkép, kezelési előzmények
 import { shortMatName } from '~/utils/v222'
 import { useDataStore } from '~/stores/data'
@@ -305,9 +307,23 @@ const statusSummary = (teeth: Record<string, string[]>) => {
             <div v-if="sugsOfRecord(db, r.id).length" class="small" style="margin-top:4px;color:var(--orange)" :title="sugsOfRecord(db, r.id).map(x => tname(x.s.typeId) + (x.s.tooth ? ' · ' + x.s.tooth : '') + ' – ' + x.where).join('\n')">↳ <a v-for="x in sugsOfRecord(db, r.id)" :key="x.s.id" style="cursor:pointer;margin-right:8px" @click="ui.open(SuggestionModal, { id: x.s.id })">{{ tname(x.s.typeId) }}{{ x.s.tooth ? ' · ' + x.s.tooth : '' }}</a></div>
             <div v-for="(n, k) in (r.notDone || [])" :key="'nd' + k" class="small" style="color:#a1241a">Nem történt meg: {{ tname(n.typeId) }}{{ n.tooth ? ' (' + n.tooth + ')' : '' }}{{ n.note ? ' – ' + n.note : '' }}</div>
             <!-- v2.13 9. pont: a jóváhagyott szakmai összefoglaló (AI-jelöléssel) felül; alatta a tételes összefoglaló; 2. pont: jóváhagyási napló -->
-            <ProSummaryView v-if="r.summary?.pro || r.summary?.approval" :pro="r.summary.pro" :approval="r.summary.approval" />
+            <!-- B-150: utólag változott tételeknél az elavult AI-szöveg nem látszik (újragenerálódik; hibánál a tételes összefoglaló érvényes) -->
+            <ProSummaryView v-if="r.summary?.pro || r.summary?.approval" :pro="r.summary.proRegen ? undefined : r.summary.pro" :approval="r.summary.approval" />
+            <div v-if="r.summary?.proRegen" class="small muted" data-test="szakmai-osszefoglalo-frissul">{{ r.summary.proRegen === 'run' ? 'Szakmai összefoglaló frissül…' : 'A szakmai összefoglaló nem frissült (AI nem elérhető) – a tételes összefoglaló érvényes.' }}</div>
             <div v-if="r.summary?.text" class="small" style="white-space:pre-line;background:#f6f9fb;border-radius:8px;padding:6px 10px;margin:4px 0" data-test="kezelesi-osszefoglalo-karton">{{ r.summary.text }}</div>
             <p v-else-if="r.text">{{ r.text }}</p>
+            <!-- v2.26a 8. pont 6.: a jóváhagyáskor rögzült Jelentés visszanézhető; a hiányzó diagnózis itt is pótolható -->
+            <details v-if="r.report?.rows.length" class="small rep-saved" data-test="karton-jelentes">
+              <summary>Jelentés ({{ FIN_LABEL[r.report.fin] }}) {{ r.report.rows.some(x => x.missing?.length) ? '⚠' : '✓' }} <span class="muted">· {{ DEMO_NOTE }}</span></summary>
+              <div v-for="(x, k) in r.report.rows" :key="k" class="rep-row" :style="x.none ? 'opacity:.55' : ''">
+                <b>{{ x.tooth || '–' }}</b>{{ x.surfaces.length ? ' ' + x.surfaces.join('') : '' }} · {{ x.typeName }}
+                <template v-if="x.none"> · nem jelentendő kód</template>
+                <template v-else>
+                  <template v-if="r.report.fin === 'neak'"> · {{ x.neak ? x.neak + ' ' + (x.neakName || '') : '⚠ NEAK-kód hiányzik' }}</template>
+                  · <template v-if="x.bno">{{ bnoDot(x.bno) }} {{ x.bnoName }}</template><button v-else class="btn sm" type="button" data-test="karton-jelentes-diag" @click="ui.open(ReportDiagModal, { recordId: r.id, idx: k })">⚠ diagnózis…</button>
+                </template>
+              </div>
+            </details>
             <!-- v2.12b 3. pont D7: állapotok ikonsorban (rámutatásra szöveg); csak a teendőt igénylő kiemelve -->
             <div class="row small rec-ic" style="margin:6px 0 2px;gap:6px" data-test="allapot-ikonsor">
               <button class="badge as-btn" :class="r.eeszt?.status === 'sent' ? 'b-gray' : 'b-yellow'" :title="r.eeszt?.status === 'sent' ? 'EESZT: beküldve' : 'EESZT: beküldésre vár'" @click="ui.open(EesztModal, { recordId: r.id })">EESZT {{ r.eeszt?.status === 'sent' ? '✓' : '⏳' }}</button>
@@ -351,6 +367,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
 .clar { gap: 8px; margin: 6px 0; padding: 6px 10px; background: #fffaf0; border-radius: 8px; align-items: center }
 .as-btn { border: 0; cursor: pointer; font-family: inherit; line-height: 1.4 }
 .ic-btn { min-width: 34px; justify-content: center }
+.rep-saved { margin: 4px 0 } .rep-saved > summary { cursor: pointer; font-weight: 700; color: var(--slate) } .rep-row { padding: 3px 0 3px 10px; overflow-wrap: anywhere }
 .rec-more > summary { cursor: pointer; list-style: none; display: inline-block; padding: 0 6px; border-radius: 6px }
 .rec-more > summary:hover { background: #eef1f4 }
 .sum-info { cursor: help; font-size: 15px }

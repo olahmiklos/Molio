@@ -22,7 +22,7 @@ export interface StatusDef {
 }
 
 export interface Company { id: string; name: string; address: string; phone: string; email: string }
-export interface Site { id: string; companyId: string; name: string; address: string; phone: string; startHour: number; endHour: number }
+export interface Site { id: string; companyId: string; name: string; address: string; phone: string; startHour: number; endHour: number; /** v2.26a 8. pont 4b.: a finanszírozás alapértéke (NEAK / magán); a régi adatoknál hiányzik – betöltéskor „magán” */ fin?: import('./v226').Fin }
 /** v2.5 3. pont: az inaktív rendelő az alaprajzról és a választókból eltűnik, a múltbeli adatokban megmarad */
 export interface Room { id: string; siteId: string; name: string; active?: boolean }
 
@@ -301,6 +301,8 @@ export interface VisitItem {
   note?: string
   /** B-083: a tételhez rendelt (diktált / pótolt) fogszín, pl. „A2” */
   shade?: string
+  /** v2.26a 8. pont: a tétel diagnózisa (BNO, 5 karakteres NEAK-alak) – kimondva, az állapotból vagy az orvos választotta; a régi tételeknél hiányzik */
+  diag?: { code: string; name: string; from: 'said' | 'status' | 'picked' }
 }
 
 export interface MaterialUse { item: string; qty: number; lots?: LotUse[]; cost?: number; /** v2.20 4. pont 8.: hiányos adatú új anyag volt – készletlevonás nem történt */ noStock?: boolean }
@@ -336,10 +338,14 @@ export interface TreatmentRecord {
   reviewMarks?: string[]
   /** v2.25 5. pont 1a.: tisztázandó tételek – díj és készletlevonás nélkül, pótlásig és orvosi jóváhagyásig */
   clarify?: import('./clarify').ClarifyItem[]
+  /** v2.26a 8. pont 6.: a jóváhagyáskor rögzült „Jelentés” lista (demó: nem kerül beküldésre) */
+  report?: import('./v226').ReportSaved
   /** v2.4 8. pont: a tervezett, de szándékosan el nem végzett tételek („Nem történt meg”) – a következő alkalom „következő lépése” */
   notDone?: { tooth: number | null; typeId: string; note: string }[]
   /** v2.6 8. pont: a véglegesített kezelési összefoglaló (az orvos jóváhagyásával, jelölés nélkül); hány eltérés-mondat került bele; a laikus változatba bekerült-e */
-  summary?: { text: string; aiLines: number; layDev: boolean; /** v2.13 9. pont: az AI által írt (orvos által jóváhagyott) szakmai összefoglaló */ pro?: import('./v213c').ProSummarySaved; /** v2.13 2. pont: jóváhagyási napló */ approval?: import('./v213c').ApprovalLog }
+  summary?: { text: string; aiLines: number; layDev: boolean; /** v2.13 9. pont: az AI által írt (orvos által jóváhagyott) szakmai összefoglaló */ pro?: import('./v213c').ProSummarySaved; /** v2.13 2. pont: jóváhagyási napló */ approval?: import('./v213c').ApprovalLog
+    /** B-150: a tételek utólag változtak (Tisztázandó jóváhagyása) – az AI-összefoglaló újragenerálódik; addig (és hibánál) a régi szöveg nem látszik */
+    proRegen?: 'run' | 'err' }
 }
 
 export interface PatientInfo {
@@ -573,4 +579,6 @@ export interface DB {
   v220?: boolean
   /** v2.20 1. pont: a demóadatok állapota („Üres indulás” / „Feltöltés”) – a mintaidőpontok újratöltéskor nem jönnek vissza */
   demoState?: { kind: 'empty' | 'random'; at: string }
+  /** v2.26a: az egyszeri migráció megtörtént (finanszírozás alapértéke a telephelyen) */
+  v226?: boolean
 }

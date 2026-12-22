@@ -7,8 +7,10 @@ import { CATALOG_ROWS } from '../catalog219'
 import { FDI_TEETH, numberWord } from './numbers'
 import { lev, phon, similarity } from './similar'
 import { fixSibilant } from '../v219b'
+import { V06_CODES, V06_NEW } from './baseData06'
 
-export interface BaseRow { id: string; cat: string; forms: string[]; official: string; code: string; note: string }
+/** v2.26a (gyűjtő v2.26 6. pont): + NEAK fogászati kód, BNO-kód, forrás (F-nnn), megfeleltetés megjegyzése (a táblázat K–N oszlopa) */
+export interface BaseRow { id: string; cat: string; forms: string[]; official: string; code: string; note: string; neak?: string; bno?: string; src?: string; map?: string }
 
 /** v2.19a (gyűjtő v2.19 11. pont 6.): a díjlista új tételei „Művelet” sorként (SZ-133-tól), „fogorvosi ellenőrzés: nincs” jelöléssel.
  * A sor kódja a díjlista-kód (a CANON-ban nincs), ezért átírást nem végez: ismert kifejezés és szakszó (a felismerést a kezeléstípus kulcsszavai végzik). */
@@ -40,8 +42,31 @@ function v219bRows(start: number): BaseRow[] {
   return V219B_RAW.map(([cat, forms, official, code, note], k) => ({ id: `SZ-${start + k}`, cat, forms: forms.split(';').map(x => x.trim()), official, code, note: `v2.19 7. pont – ${V219_CHECK_NOTE}; ${note}` }))
 }
 const V219A_ROWS = v219Rows(RAW_ROWS.length + 1)
-export const BASE_ROWS: BaseRow[] = [...RAW_ROWS, ...V219A_ROWS, ...v219bRows(RAW_ROWS.length + V219A_ROWS.length + 1)]
-export const BASE_VERSION = { version: 'v0.4', date: '2026. 12. 14.', rows: BASE_ROWS.length }
+const V04_ROWS: BaseRow[] = [...RAW_ROWS, ...V219A_ROWS, ...v219bRows(RAW_ROWS.length + V219A_ROWS.length + 1)]
+/** v2.26a (6. pont): a v0.6 kódoszlopai a meglévő sorokon; a 90 új NEAK-sor (SZ-237–SZ-326) és a 107 BNO-sor (SZ-327–SZ-433).
+ * Az új sorok kódja (NEAK_…, BNO_…) a CANON-ban nincs: átírást nem végeznek, a meglévő felismerést nem módosítják. */
+const withCodes = (r: BaseRow): BaseRow => { const c = V06_CODES[r.id]; return c ? { ...r, ...(c[0] ? { neak: c[0] } : {}), ...(c[1] ? { bno: c[1] } : {}), ...(c[2] ? { src: c[2] } : {}), ...(c[3] ? { map: c[3] } : {}) } : r }
+const NEW_ROWS: BaseRow[] = V06_NEW.map(([id, cat, forms, official, code, note, neak, bno, src, map]) => ({ id, cat, forms: forms.split(';').map(x => x.trim()).filter(Boolean), official, code, note, ...(neak ? { neak } : {}), ...(bno ? { bno } : {}), ...(src ? { src } : {}), ...(map ? { map } : {}) }))
+export const BASE_ROWS: BaseRow[] = [...V04_ROWS.map(withCodes), ...NEW_ROWS]
+export const BASE_VERSION = { version: 'v0.6', date: '2026. 12. 21.', rows: BASE_ROWS.length }
+export const BNO_CAT = 'Diagnózis (BNO)'
+/** a v0.6-tal érkezett sor (SZ-237-től): a kódtáblában megjelenik; diktálási kulcsszó csak a 3b szerinti NEAK-sor */
+export const isV06New = (r: Pick<BaseRow, 'id'>) => r.id >= 'SZ-237'
+export const isBnoRow = (r: Pick<BaseRow, 'cat'>) => r.cat === BNO_CAT
+/** a kód(ok) listája: „TA 102 / TA 103” → ['TA 102', 'TA 103']; „K0000 / K0810” → ['K0000', 'K0810'] */
+export const codeList = (v?: string) => (v || '').split('/').map(x => x.trim()).filter(Boolean)
+/** BNO-kód kijelzése: K0210 → K02.1 (a NEAK-törzs 5 karakteres alakjából) */
+export const bnoDot = (c: string) => (/^[A-Z]\d{4}$/.test(c) ? `${c.slice(0, 3)}.${c.slice(3, 4)}${c[4] === '0' ? '' : c[4]}` : c)
+const phrase = (s: string) => norm(s).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim()
+const hasPhrase = (a: string, b: string) => !!a && !!b && (' ' + b + ' ').includes(' ' + a + ' ')
+/** 3b. diktálással felismert kör: a 90 új NEAK-sorból az, amelynek hivatalos neve a kezelési díjlista egy tételének nevét tartalmazza (vagy fordítva),
+ * illetve a lefedettségi lista egy mondatában elhangzik. Adatból számolva: a díjlista (a rendelő kezeléstípusai) változásával a kör is változik. */
+export function dictNeakRows(feeNames: string[], coverage: string[] = []): Set<string> {
+  const fees = feeNames.map(phrase).filter(x => x.length >= 6), cov = coverage.map(phrase)
+  return new Set(NEW_ROWS.filter(r => r.neak && !isBnoRow(r)).filter(r => { const n = phrase(r.official); return fees.some(f => hasPhrase(f, n) || hasPhrase(n, f)) || cov.some(c => hasPhrase(n, c)) }).map(r => r.id))
+}
+/** a díjlista alapértéke (ha a hívó nem ad át kezeléstípusokat): a Cooldent minta-díjlista */
+const DEFAULT_FEES = CATALOG_ROWS.map(r => r[1])
 
 /** a szótár sorának kódja → az értelmezőben (kulcsszavak, kódkészletek) már ismert alak; ahol nincs, a sor csak „ismert kifejezés”, tételt nem hoz létre a demó katalógusában */
 const CANON: Record<string, string> = {
@@ -348,9 +373,11 @@ export function applyBase(text: string): { text: string; hits: BaseHit[] } {
 }
 
 /** a szótár összes „elhangzó alakja” (normalizált) – az ismert kifejezések halmazához */
-export function baseWords(): { word: string; label: string; cat: string }[] {
+export function baseWords(feeNames: string[] = DEFAULT_FEES, coverage: string[] = []): { word: string; label: string; cat: string }[] {
   const out: { word: string; label: string; cat: string }[] = []
-  BASE_ROWS.forEach(r => r.forms.forEach(f => {
+  // v2.26a 6. pont 3b: az új sorok közül csak a díjlistán / lefedettségi listán is szereplő NEAK-sor ad diktálási kulcsszót; a BNO-sorok nem (3c: külön felismerő)
+  const kw = dictNeakRows(feeNames, coverage)
+  BASE_ROWS.filter(r => !isV06New(r) || kw.has(r.id)).forEach(r => r.forms.forEach(f => {
     if (/[\[\]]/.test(f)) return
     norm(f).split(/[^a-z0-9]+/).filter(w => w.length >= 5).forEach(w => out.push({ word: w, label: f, cat: r.cat }))
   }))
@@ -363,3 +390,13 @@ export function rowActive(r: BaseRow): boolean {
   const m = new Map(baseRules())
   return r.forms.some(f => m.has(norm(f).replace(/-/g, ' ').replace(/\s+/g, ' ').trim())) || ['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8'].includes(r.code) || r.cat === 'Töltelékszó' || r.cat === 'Mennyiség' || r.cat === 'Javaslat-jelző' || r.id === 'SZ-005' || r.id === 'SZ-132' || /^SZ-00[1-4]$/.test(r.id)
 }
+
+/** v2.26a 6. pont 3c: a fogállapot-sorhoz (SZ-038, -039, -040, -045, -050, -054) rendelt BNO-kód(ok) – az állapot kódja (CANON) szerint */
+export function statusBno(status: string): string[] {
+  // az állapot azonosítója a fogállapot-szótárban eltérhet a szótár kanonikus alakjától (pl. „retinalt” ↔ „retinealt”): a tő egyezik
+  const r = BASE_ROWS.find(x => x.cat === 'Fogállapot' && x.bno && (CANON[x.code] === status || (CANON[x.code] || '').slice(0, 5) === status.slice(0, 5)))
+  return codeList(r?.bno)
+}
+/** BNO-kód → hivatalos név (a BNO-sorokból) */
+export function bnoName(code: string): string { return BASE_ROWS.find(r => isBnoRow(r) && r.bno === code)?.official || '' }
+export const BNO_ROWS = () => BASE_ROWS.filter(isBnoRow)

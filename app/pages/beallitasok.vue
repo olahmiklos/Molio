@@ -117,6 +117,7 @@ async function resetDemo() {
           <div class="field"><label class="f">Előrejelzési ablak</label><input class="inp" value="60 nap (2 hónap)" disabled></div>
           <div class="field"><label class="f">Tejfogazat javaslata ennyi éves kor alatt</label><input v-model.number="st.primaryAgeLimit" class="inp" type="number" min="1" max="18" @change="saved"></div>
           <div class="field"><label class="f">Ráhagyás a megjelölt pácienseknél</label><select v-model.number="st.patientBuffer" class="inp" @change="saved"><option :value="30">30 perc</option><option :value="60">60 perc</option></select></div>
+          <div v-if="db.sites[0]" class="field"><label class="f">Finanszírozás alapértéke (telephely) <InfoTip>A Kezelés képernyő „Jelentés” füle ennek megfelelően mutatja az EESZT-hez (magán) vagy a NEAK-jelentéshez szükséges adatokat; a kezelésnél egy kattintással átváltható.</InfoTip></label><select v-model="db.sites[0].fin" class="inp" data-test="beallitas-finanszirozas" @change="saved"><option value="magan">magán</option><option value="neak">NEAK</option></select></div>
           <div class="field"><label class="f">Szervezet</label><input class="inp" :value="`${db.company.name} · ${db.sites[0]?.name} · ${(db.rooms.find(r => r.active !== false) || db.rooms[0])?.name}`" disabled></div>
         </div>
         <InfoTip>A cím és a telefonszám az értesítő üzenetek sablonjaiban szerepel. A demó egy céget és egy telephelyet kezel; a több telephely a későbbi verzió része (az adatmodell már előkészített).</InfoTip>

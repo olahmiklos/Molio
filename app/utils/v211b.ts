@@ -13,7 +13,7 @@ import { wordNumber } from './v210'
 import { soundKey } from './dict/sound'
 import type { DB, Item, StatusDef, TreatmentType, Synonym } from './types'
 import type { PersonalRule } from './dict/pipeline'
-import type { BaseRow } from './dict/base'
+import { dictNeakRows, isV06New, type BaseRow } from './dict/base'
 import type { SetItem, SetRun } from './labSet'
 
 /* =====================================================================
@@ -127,8 +127,11 @@ export function termList(c: TermCtx): Term[] {
   c.types.forEach(t => { add(t.name.split(/[,(]/)[0]!.trim(), 'művelet', 'kezeléstípus'); t.kw.forEach(k => add(kwTerm(k), 'művelet', 'kezeléstípus')) })
   c.items.forEach(i => { add(i.name.split(/[,(]/)[0]!.trim(), 'anyag', 'anyagtörzs'); (i.kw || []).filter(k => !/^\d/.test(k)).forEach(k => add(kwTerm(k), 'anyag', 'anyagtörzs')) })
   c.statusDict.forEach(d => { add(d.name, 'állapot', 'állapot'); d.kw.forEach(k => add(kwTerm(k), 'állapot', 'állapot')) })
+  // v2.26a 6. pont 3b: a v0.6 új sorai közül csak a díjlistán is szereplő NEAK-sor szakszó (a BNO-sorok a kódtáblában vannak)
+  const kw06 = dictNeakRows(c.types.map(t => t.name))
   c.base.forEach(r => {
     if (/[[\]]/.test(r.official)) return
+    if (isV06New(r) && !kw06.has(r.id)) return
     if (r.cat === 'Hangfelismerési tévesztés') { add(r.official, 'egyéb', 'alapszótár', r.forms); return }
     const cat = BASE_CAT[r.cat]; if (!cat) return
     add(r.official, cat, 'alapszótár', r.forms.filter(f => !/[[\]]/.test(f) && norm(f) !== norm(r.official)))

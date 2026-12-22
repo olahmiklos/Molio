@@ -9,6 +9,9 @@ import { approveClarify, clarifyEffect, clarifyOpen, dropClarify, fillClarify, m
 import { addHeardMaterial } from '~/utils/newMaterial'
 import { fmtDate, fmtFt, uid } from '~/utils/dates'
 import { selectTeeth } from '~/utils/teeth'
+import { useDictStore } from '~/stores/dict'
+import { regenRecordPro } from '~/utils/v226'
+import { proInput } from '~/utils/v213c'
 const props = defineProps<{ recordId: string; id: string }>()
 const db = computed(() => useDataStore().db), ui = useUiStore()
 const r = computed(() => db.value.records.find(x => x.id === props.recordId)), c = computed(() => r.value?.clarify?.find(x => x.id === props.id))
@@ -31,6 +34,9 @@ function approve() {
   if (!res) return
   if (!c.value?.next && c.value?.kind !== 'anyag') useSuggestionStore().completeFor(rec.patientId, rec.appointmentId, done)
   ui.toast(res.fee ? `Orvos jóváhagyta – díj: ${fmtFt(res.fee)}` : 'Orvos jóváhagyta'); ui.close()
+  // B-150: az elavult AI-összefoglaló újragenerálása (a karton addig a frissített tényrészt mutatja, a régi szöveget nem)
+  const dict = useDictStore()
+  void regenRecordPro(db.value, rec.id, { ai: !!dict.s.prefs.ai && (typeof navigator === 'undefined' || navigator.onLine), device: dict.s.deviceId, by: doctor.value, input: src => proInput(src, p.value) })
   if (Object.keys(res.statusOffer).length) ui.open(ApproveResultModal, { warns: [], statusOffer: res.statusOffer, patientId: rec.patientId })
 }
 function drop() { dropClarify(db.value, props.recordId, props.id, doctor.value); ui.toast('Tisztázandó tétel lezárva'); ui.close() }

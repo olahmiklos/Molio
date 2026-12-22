@@ -6,6 +6,7 @@ import { itemFee, pkgForItems } from './logic'
 import { consumeStock } from './stock'
 import { toothLabel } from './teeth'
 import { resolveForTooth } from './v219'
+import { summaryAfterClarify } from './v226'
 import type { DB, Surface, TreatmentRecord } from './types'
 
 export type AskGroup = 'fog' | 'kezeles' | 'anyag'
@@ -99,6 +100,7 @@ export function clarifyEffect(db: DB, r: TreatmentRecord, c: ClarifyItem): { fee
 export function approveClarify(db: DB, rid: string, cid: string, by: string): { fee: number; statusOffer: Record<string, string[]> } | null {
   const { r, c } = find(db, rid, cid); if (!r || !c || !clarifyOpen(c) || !c.filled || missingOf(db, c)) return null
   const eff = clarifyEffect(db, r, c), statusOffer: Record<string, string[]> = {}
+  const n0 = r.items?.length || 0
   c.approved = { by, at: new Date().toISOString(), fee: eff.fee }
   if (c.next) db.suggestions.filter(s => s.recordId === rid && s.tooth === null && c.typeIds.includes(s.typeId) && !['done', 'declined', 'dropped'].includes(s.status)).forEach(s => { s.tooth = c.tooth })
   else if (c.kind !== 'anyag') {
@@ -122,6 +124,8 @@ export function approveClarify(db: DB, rid: string, cid: string, by: string): { 
     if (ex) { ex.qty += m.qty; ex.cost = (ex.cost || 0) + cost; if (lots.length) ex.lots = [...(ex.lots || []), ...lots] } else r.materials.push({ item: m.item, qty: m.qty, cost, ...(lots.length ? { lots } : {}), ...(it.incomplete ? { noStock: true } : {}) })
   })
   log(r, by, `Orvos jóváhagyta (tisztázott tétel): ${c.title}${c.tooth ? ' → ' + toothLabel(c.tooth) : ''}`)
+  // B-150: az összefoglaló tényrésze magától frissül (az új tétellel és a kezelés összes anyagával); a régi AI-összefoglaló elavult – nem látszik, újragenerálódik
+  if (!c.next) summaryAfterClarify(db, r, (r.items || []).slice(n0))
   return { fee: eff.fee, statusOffer }
 }
 /** „Nem kell”: a tétel lezárul, díj és készlet nélkül */

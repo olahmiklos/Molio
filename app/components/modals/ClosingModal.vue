@@ -8,7 +8,7 @@ import { closingPick, type ClosingPick, type ClosingRow } from '~/utils/v212'
 import { useTreatmentStore } from '~/stores/treatment'
 import ProSummaryEdit from '~/components/sum/ProSummaryEdit.vue'
 import { VISIT_KINDS, VISIT_LABEL, visitLine, visitMismatch, type VisitKind } from '~/utils/v214b'
-const props = defineProps<{ rows: ClosingRow[]; preview: string; previewFor?: (p: ClosingPick) => string; onClose: (p: ClosingPick) => void }>()
+const props = defineProps<{ rows: ClosingRow[]; preview: string; previewFor?: (p: ClosingPick) => string; onClose: (p: ClosingPick) => void; /** v2.26a 8. pont 3.: a Jelentés fül egy kattintással */ onReport?: () => void }>()
 const ui = useUiStore()
 const tx = useTreatmentStore()
 // v2.13 9. pont: a záró összesítőben a szakmai összefoglaló látszik és szerkeszthető (a Lezárás egyben jóváhagyás); 10. pont C: a laikus e-mail szövege is
@@ -54,6 +54,11 @@ function close() { if (infoDraft.value !== null) saveInfo(); const p = closingPi
         </label>
         <button v-if="r.kind === 'visit'" class="btn sm ghost" type="button" data-test="zaro-vizit-javit" @click="visitEdit = !visitEdit">{{ visitEdit ? 'Kész' : 'Javít' }}</button>
         <button v-if="r.kind === 'info' && preview" class="btn sm" type="button" data-test="zaro-elonezet" @click="showPrev = !showPrev">{{ showPrev ? 'Elrejtés' : 'Előnézet' }}</button>
+      </li>
+      <!-- v2.26a 8. pont 3.: a Jelentés fül egy kattintással (a lista most frissült) -->
+      <li v-if="tx.report && onReport" class="cl-row" data-test="zaro-jelentes">
+        <span class="cl-lab"><span class="cl-chk" aria-hidden="true" /><span class="cl-ico" aria-hidden="true">🧾</span><span class="cl-txt">Jelentés: {{ tx.report.rows.length }} sor · {{ tx.report.ok ? '✓' : '⚠ hiányzik kód vagy diagnózis' }}</span></span>
+        <button class="btn sm" type="button" data-test="zaro-jelentes-megnyit" @click="ui.close(); onReport()">Megnyitás</button>
       </li>
     </ul>
     <div v-if="visitEdit" class="row cl-kinds" data-test="zaro-vizit-valaszto">

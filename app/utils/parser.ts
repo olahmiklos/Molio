@@ -879,7 +879,11 @@ function dueFrom(toks: string[], from: number, to: number): number | null {
 /** v2.22: a következő alkalomra / javaslatként mondott mondatrész (ebből ma nincs sebvarrás és varróanyag) */
 const suturesLater = (toks: string[], a: number, b: number, sentEnd: Set<number>) => isFuture(toks, a, b) || futureTokens(toks, sentEnd).has(b) || toks.slice(a, b + 1).some(isCue)
 
-export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Dentition; /** v2.22: a tervezett típusok – ezek nem olvadnak be más tételbe */ planned?: string[] } = {}): ItemParse {
+/** B-148: visszautaló szavak – a korábban mondott fogra vonatkoznak, nem „nem értett” szövegrészek */
+const ANAPHOR = /^(ugyan(itt|ott|ezen|azon|erre|arra)|itt|ott|ezen|azon|rajta|erre|arra|szinten|meg|is|mind(ket|harom|egyik)\w*)$/
+/** B-148: félrehallott fogjelölésre utaló nem értett szó: torzult oldalszó (jobb…/bal…) vagy pozíciószóra végződő torzult szám */
+const TOOTHLIKE = /^(?:jobb|bal)[a-z]+$|[a-z]+(?:egyes|kettes|harmas|negyes|otos|hatos|hetes|nyolcas)$/
+export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Dentition; /** v2.22: a tervezett típusok – ezek nem olvadnak be más tételbe */ planned?: string[]; /** B-148: a diktálás nem értett szavai (preprocess.unknown) */ unknown?: string[] } = {}): ItemParse {
   const tx = tokenizeX(text)
   const toks = tx.toks.slice()
   const mentions = findTeeth(toks, { ctx: st, primary: opts.dentition === 'primary' })
@@ -942,6 +946,14 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   }
   // v2.25 5. pont 1. (B-141): a fogszám nélkül mondott művelet foga csak akkor a korábban mondott fog, ha a mondatrészben nincs félbemaradt fogjelölés („jobb … gyökérkezelés”)
   const brokenTooth = (c: { from: number; to: number }) => toks.slice(c.from, c.to + 1).some(t => !!isSide(t) && t !== 'jobbrol')
+  // B-148: ha a műveletet ugyanabban a mondatrészben nem értett szövegrész előzi meg (félrehallott fogszám), a korábban mondott fog
+  // (és vele a felszín) nem öröklődik – a program rákérdez; a visszautaló szó („ugyanitt”) nem ilyen
+  const unk = new Set((opts.unknown || []).filter(w => !ANAPHOR.test(w) && TOOTHLIKE.test(w)))
+  const unknownBefore = (c: { from: number; to: number }) => {
+    if (!unk.size) return false
+    for (let i = c.from; i <= c.to; i++) { if (!toothIdx.has(i) && typeHit(i).length) return false; if (unk.has(toks[i]!)) return true }
+    return false
+  }
   /** a művelet után, külön mondatrészben mondott fog („Extrakció, 36-os.”) – csak ha előtte nem hangzott el fog */
   let postposed = false
   const toothAfter = (ci: number): number[] => {
@@ -993,6 +1005,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     // v2.24 (B-132): a kész híd rögzítése csak a kimondott (vagy a hídhoz előkészített) fogakra kerül, a húzott fogra nem
     const bridgeFix = toks.slice(c.from, c.to + 1).includes(BRIDGE_FIX_TOK)
     if (!teeth.length && brokenTooth(c)) current = []
+    if (!teeth.length && !future && unknownBefore(c)) current = []
     if (!teeth.length && (!current.length || postposed)) { const a = toothAfter(ci); if (a.length) { current = a; postposed = true; curInvalid = null } }
     const target = bridgeFix ? fixTeeth(ci, future, teeth, rng) : teeth.length ? teeth : current
     // v2.20 (B-104): a felsorolt fogakra mondott híd egy tétel; v2.22 3. pont: a kimondott pillérek közötti fog pótolt fogként a hídhoz tartozik

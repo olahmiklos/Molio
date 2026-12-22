@@ -384,13 +384,15 @@ export function lfFacts(text: string, c: LfCtx): LfFacts {
 function lfFactsTreat(text: string, c: LfCtx): LfFacts {
   const st = { items: c.items, types: c.types }
   // v2.11c 13. pont: a későbbi pontosítás érvényes (ugyanaz a lépés, mint a kezelés feldolgozásában)
-  const corr = corrections(preprocess(text, { vocab: c.vocab, contentFilter: false }).text, sentFacts(c))
+  const pp = preprocess(text, { vocab: c.vocab, contentFilter: false })
+  const corr = corrections(pp.text, sentFacts(c))
   // v2.12c 11. pont 3.: a státusz-mondat nem jelöl ki kezelést (a kezelési tételek a többi mondatból)
   const sp = splitStatus(corr.text, { types: c.types, items: c.items, statusDict: c.statusDict })
   const t = sp.treat
   const r = analyze(t, st)
   Object.assign(r.qty, corr.qty)
-  const ip = analyzeItems(t, st)
+  // B-148: a nem értett szövegrész utáni művelet nem örökli az előző fogat (mint a kezelésben)
+  const ip = analyzeItems(t, st, { unknown: pp.unknown })
   const sub = (n: number) => corr.toothSub[n] ?? n
   r.teeth = [...new Set(r.teeth.map(sub))]
   ip.done = ip.done.map(p => ({ ...p, tooth: p.tooth ? sub(p.tooth) : p.tooth }))

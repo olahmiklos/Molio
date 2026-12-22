@@ -57,6 +57,7 @@ import { fillPlan, fixLaySurfaces, planAskText, type PlanAsk } from '~/utils/v21
 import { fixSurfaceTerms, nextPlanType, proSignature, startView, surfaceFacts, typeVisitKind, viewAfter, visitKinds, visitMismatch, visitLine, type VisitKind } from '~/utils/v214b'
 import { mentionLine, perioMentions } from '~/utils/perio'
 import { perioOn } from '~/utils/v212b'
+import { bnoHits, bnoLine, itemDiag, reportOk, reportRows, reportSig, saveReport, siteFin, type BnoHit, type Fin, type RepPick, type ReportIn } from '~/utils/v226'
 import { classifySentence, dropViewCmds, nextStatusCtx, restTeeth, rmWarnIds, routeDictation, splitSentences, splitStatus, statusOfSentences, type RouteResult } from '~/utils/v212c'
 import { acceptPkgUpdate, applyChoice, assembleItems, matchesPlan, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
 export type { SItem, SItemState } from '~/utils/v27d'
@@ -153,6 +154,10 @@ interface Session {
   ambAns?: Record<string, string>
   /** B-083: a fogszín-visszakérdezés válaszai (kulcs → fog; 0 = egyik sem) */
   shadeAns?: Record<string, number>
+  /** v2.26a 8. pont: finanszírozás (a kezelésnél átváltva), a Jelentés választásai (tételkulcs → kód), a Lezárás megnyitásakor frissült lista */
+  fin?: Fin
+  repPick?: Record<string, RepPick>
+  repSnap?: { sig: string; at: string; items: ReportIn['items']; said: BnoHit[] }
   /** v2.11 5. pont: az elfogadott életszerűségi jelzések (kulcs → 'ok' | 'fix') */
   lifeOk?: Record<string, string>
   /** B-050: az érvénytelen fogszámú tétel választott foga (érvénytelen fogszám → választott fog) */
@@ -528,7 +533,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     parsed.value = analyze(ptext, db.value, { dentition: dentition.value })
     hits0.forEach(h => { if (effectiveChoice(h, x.ambAns || {}, d.s.ambChoices || {}) === 'dec') { const c = h.cands.find(v => v.id === 'dec'); if (c?.qty !== undefined) parsed.value.qty[h.item] = c.qty } })
     Object.entries(corr.qty).forEach(([id, q]) => { if (parsed.value.qty[id] !== undefined || db.value.items.some(i => i.id === id)) parsed.value.qty[id] = q })
-    itemParse.value = analyzeItems(ptext, db.value, { dentition: dentition.value, planned: x.planItems.map(p => p.typeId) })
+    itemParse.value = analyzeItems(ptext, db.value, { dentition: dentition.value, planned: x.planItems.map(p => p.typeId), unknown: pipe.value.unknown })
     if (itemParse.value.absorbed) parsed.value.types = parsed.value.types.filter(t => !itemParse.value.absorbed!.includes(t))
     // v2.19b (gyűjtő v2.19 3. pont): a tagadott műveletek / anyagok; 6. pont 6., 8. pont 2.: a „tömés” szó nélkül / befejezett alakból következtetett tételek
     negated.value = negatedFacts(ptext, db.value)
@@ -1070,6 +1075,22 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const teethOfS = (sent: string) => { const sub = keptCorr.value.toothSub; return [...new Set(analyze(preprocess(sent, { vocab: vocab.value, contentFilter: false }).text, { items: db.value.items, types: db.value.types }).teeth.map(n => sub[n] ?? n))] }
   const keptTxt = computed(() => keptCorr.value.text)
   const diagHits = computed(() => diagnoses(keptTxt.value, teethOfS))
+  /* ---------- v2.26a 6. pont 3c.: a kimondott BNO-diagnózis (a fogtérképre nem kerül); 8. pont: a „Jelentés” fül ---------- */
+  const bnoSaid = computed(() => (s.value?.mode === 'status' ? [] : bnoHits(s.value?.text || "", teethOfS)))
+  const finNow = computed<Fin>(() => s.value?.fin || siteFin(db.value))
+  const reportIn = (): ReportIn => ({ items: doneItems.value.map(i => ({ key: i.key, tooth: i.tooth, typeId: i.typeId, surfaces: [...(i.tooth ? surfaces.value[i.tooth] || i.surfaces : i.surfaces)] })), types: db.value.types, said: bnoSaid.value,
+    statusOf: (n: number) => statusChanges.value.filter(c => c.tooth === n).flatMap(c => c.to), picks: s.value?.repPick || {} })
+  const reportLive = computed(() => reportRows(reportIn()))
+  const reportSigNow = computed(() => reportSig(reportIn().items, bnoSaid.value))
+  /** 3.: a lista nem diktálás közben, hanem a Lezárás megnyitásakor frissül; ha a tételek azóta változtak, jelzi, és a jóváhagyás előtt újra frissül. Az orvos választásai azonnal látszanak. */
+  const report = computed(() => {
+    const x = s.value; if (!x?.repSnap || x.recordId) return null
+    const sn = x.repSnap, rows = reportRows({ ...reportIn(), items: sn.items, said: sn.said })
+    return { rows, stale: sn.sig !== reportSigNow.value, at: sn.at, fin: finNow.value, ok: reportOk(rows, finNow.value) }
+  })
+  function refreshReport() { const x = s.value; if (!x || x.recordId) return; const i = reportIn(); x.repSnap = { sig: reportSigNow.value, at: new Date().toISOString(), items: i.items, said: [...i.said] } }
+  function setFin(f: Fin) { if (s.value) s.value.fin = f }
+  function pickReport(key: string, field: keyof RepPick, code: string) { const x = s.value; if (!x) return; const cur = { ...(x.repPick?.[key] || {}) }; if (code) cur[field] = code; else delete cur[field]; x.repPick = { ...(x.repPick || {}), [key]: cur } }
   const anesthLines = computed(() => anesthFacts(keptTxt.value, teethOfS))
   const infoLines = computed(() => infoFacts(keptTxt.value, consents.value.map(c => c.title)))
   const eventExtra = computed(() => {
@@ -1207,7 +1228,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
       mats: rows.value.filter(r => r.checked && r.qty > 0).map(r => { const it = db.value.items.find(i => i.id === r.id); return { name: it?.name || r.id, qty: r.qty, unit: it?.unit || '' } }),
       // a szabad közlésként kezelt tanács a jelölt sorba kerül (nem kétszer)
       advice: dedupeTexts(pipe.value.advice.filter(a => !freeTexts.has(a))),
-      diagnoses: diagHits.value.map(diagLine),
+      diagnoses: [...diagHits.value.map(diagLine), ...[...new Set(bnoSaid.value.map(bnoLine))]],
       anesth: anesthLines.value.map(a => a.text),
       info: infoLines.value.map(i => i.text),
       // v2.11c 10. pont 3.: a következő teendő (dátummal / időtávval) a Terv szakaszban; az elfogadott időpont is
@@ -1987,6 +2008,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
    * B-056: previewFor – a tájékoztató előnézete a pipák szerint (a ténylegesen lefoglalt / megtartott időponttal) */
   function closing(): { rows: ClosingRow[]; preview: string; previewFor: (p: ClosingPick) => string } | null {
     const x = s.value; if (!x) return null
+    // v2.26a 8. pont 3.: a Lezárás megnyitásakor frissül a Jelentés
+    refreshReport()
     const lifeHold = heldOff(holdFlagged(deductible(rows.value), lifeNotes.value, x.lifeOk || {}))
     const item = (id: string) => db.value.items.find(i => i.id === id)
     const tname = (id: string) => db.value.types.find(t => t.id === id)?.name || id
@@ -2135,6 +2158,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const full = { ...rec, patientInfo: { text: lay, status: 'draft' as const, ...(cands.length ? { lay: { cands, gen: lay } } : {}) } }
       db.value.records.push(full)
       const saved = db.value.records[db.value.records.length - 1]!
+      // v2.26a 8. pont 6.: a Jelentés a jóváhagyáskor (a mostani tételekből) rögzül; a tétel diagnózisa a tételen is; hiányzó diagnózis → Teendők (4a.)
+      const rr = reportLive.value
+      saved.report = saveReport(rr, finNow.value, by)
+      saved.report.rows.forEach((row, k) => { const it = saved.items?.find(v => v.tooth === row.tooth && v.typeId === rr[k]!.typeId && v.state === 'done'); if (!it) return; row.itemId = it.id; const d = itemDiag(rr[k]!); if (d) it.diag = d })
       // v2.12b 2. pont: a parodontális státusz a kezeléssel együtt a kartonra kerül (részletes adat, diagram)
       const pe = usePerioStore(); if (pe.patientId === x.patientId && pe.hasData && pick?.perio !== false) pe.commit({ recordId: recId, doctorId: x.doctorId, date: x.date })
       const ch = infoChannels(patient.value)
@@ -2306,7 +2333,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
   }
 
   return {
-    s, parsed, statusParsed, patient, dentition, active,
+    s, parsed, statusParsed, patient, dentition, active, report, reportLive, finNow, refreshReport, setFin, pickReport, bnoSaid,
     startFromAppointment, startFromSuggestion, startNew, editRecord, setText, applyParse, toggleTooth, focus, toggleType,
     items, doneItems, itemTotal, planAsks, answerPlanAsk, setItemState, removeItem, addItem, undoRemove, lastRemoved, routeTail, answerPerioAsk, lastRoute, statusSketch, dropRest, dictRest, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
     asks, askBlock, answerAsk, acceptAsks, askAgain, heldKeys, notUnderstood, rowsWarn,

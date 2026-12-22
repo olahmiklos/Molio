@@ -4,7 +4,8 @@
 import { useDataStore } from '~/stores/data'
 import { useDictStore } from '~/stores/dict'
 import { useUiStore } from '~/stores/ui'
-import { BASE_ROWS, BASE_VERSION, rowActive } from '~/utils/dict/base'
+import { BASE_ROWS, BASE_VERSION, bnoDot, dictNeakRows, isV06New, rowActive } from '~/utils/dict/base'
+import { NEAK_LIST, SOURCES } from '~/utils/dict/baseData06'
 import { HALLU_VERSION, DEFAULT_HALLU } from '~/utils/dict/filters'
 import { codeTables, DEFAULT_SYNONYMS, setSynonyms } from '~/utils/codesets'
 import { parseKw, uid, fmtDT } from '~/utils/dates'
@@ -14,8 +15,8 @@ import FeeList from './FeeList.vue'
 const data = useDataStore(), dict = useDictStore(), ui = useUiStore()
 const db = computed(() => data.db), st = computed(() => db.value.settings)
 onMounted(() => dict.init())
-const sub = ref<'fees' | 'syn' | 'tables' | 'status' | 'base' | 'personal' | 'hallu' | 'unknown' | 'compat' | 'learned' | 'log'>('syn')
-const SUBS: [typeof sub.value, string][] = [['fees', 'Díjlista'], ['syn', 'Szinonimák'], ['tables', 'Kódtáblák'], ['status', 'Fogállapotok – felismerési szótár'], ['base', 'Alapszótár'], ['personal', 'Személyes javítások'], ['hallu', 'Kitaláció-szűrő'], ['unknown', 'Ismeretlen kifejezések'], ['compat', 'Összeférhetőség'], ['learned', 'Tanult szabályok'], ['log', 'Javítási napló']]
+const sub = ref<'fees' | 'syn' | 'tables' | 'status' | 'base' | 'neak' | 'sources' | 'personal' | 'hallu' | 'unknown' | 'compat' | 'learned' | 'log'>('syn')
+const SUBS: [typeof sub.value, string][] = [['fees', 'Díjlista'], ['syn', 'Szinonimák'], ['tables', 'Kódtáblák'], ['status', 'Fogállapotok – felismerési szótár'], ['base', 'Alapszótár'], ['neak', 'NEAK fogászati kódlista'], ['sources', 'Források'], ['personal', 'Személyes javítások'], ['hallu', 'Kitaláció-szűrő'], ['unknown', 'Ismeretlen kifejezések'], ['compat', 'Összeférhetőség'], ['learned', 'Tanult szabályok'], ['log', 'Javítási napló']]
 const saved = () => ui.toast('Mentve')
 
 /* szinonimák */
@@ -32,7 +33,13 @@ const setKw = (obj: { kw: string[] }, v: string) => { obj.kw = parseKw(v); saved
 /* alapszótár */
 const bq = ref(''), bcat = ref('')
 const cats = [...new Set(BASE_ROWS.map(r => r.cat))]
-const baseShown = computed(() => BASE_ROWS.filter(r => (!bcat.value || r.cat === bcat.value) && (!bq.value || (r.forms.join(' ') + r.official + r.id + r.code).toLowerCase().includes(bq.value.toLowerCase()))))
+const baseShown = computed(() => BASE_ROWS.filter(r => (!bcat.value || r.cat === bcat.value) && (!bq.value || (r.forms.join(' ') + r.official + r.id + r.code + (r.neak || '') + (r.bno || '')).toLowerCase().includes(bq.value.toLowerCase()))))
+/* v2.26a 6. pont 3b: a v0.6 új NEAK-sorai közül a díjlistán is szereplők diktálási kulcsszavak (a rendelő díjlistájából számolva) */
+const kw06 = computed(() => dictNeakRows(db.value.types.filter(t => !t.off).map(t => t.name)))
+const effect = (r: (typeof BASE_ROWS)[number]) => (!isV06New(r) ? (rowActive(r) ? 'átírás' : 'ismert') : kw06.value.has(r.id) ? 'kulcsszó' : 'kódtábla')
+const EFFECT_TIP: Record<string, string> = { 'átírás': 'Átírja az elhangzó alakot az értelmezőnek ismert alakra', ismert: 'Ismert kifejezés (nem kerül az ismeretlenek közé); a demó katalógusában nincs hozzá tétel', kulcsszó: 'Diktálási kulcsszó: a díjlistán is szerepel', kódtábla: 'Csak a kódtáblában (a díjlistán nem szerepel; a BNO-diagnózis a Jelentés fülre kerül)' }
+const nq = ref('')
+const neakShown = computed(() => NEAK_LIST.filter(r => !nq.value || r.join(' ').toLowerCase().includes(nq.value.toLowerCase())))
 /* személyes javítások */
 const nf = ref(''), nt = ref('')
 function addP() { if (!dict.addPersonal(nf.value, nt.value)) { ui.toast('Add meg a hibás és a helyes alakot'); return } nf.value = ''; nt.value = ''; saved() }
@@ -103,10 +110,32 @@ const measured = computed(() => [
       <InfoTip>Szleng / köznyelvi kifejezés → hivatalos elnevezés. Forrás: Molio_alapszotar_diktalas (Drive: 03_Adatbazis). A demóban mind a {{ BASE_VERSION.rows }} sor működik, ellenőrzés nélkül; a hiányzó vagy hibás elemeket a tesztelés tapasztalatai alapján a táblázatban javítjuk.</InfoTip>
       <div class="row" style="margin-bottom:8px"><input v-model="bq" class="inp" style="max-width:260px" placeholder="Keresés…"><select v-model="bcat" class="inp auto"><option value="">minden kategória</option><option v-for="c in cats" :key="c" :value="c">{{ c }}</option></select><span class="small muted">{{ baseShown.length }} sor</span></div>
       <div class="scroll-x" style="max-height:520px;overflow:auto"><table class="t ss">
-        <thead><tr><th>Azonosító</th><th>Kategória</th><th>Elhangzó formák</th><th>Hivatalos elnevezés</th><th>Kód</th><th class="hide-m">Megjegyzés</th><th>Hatás</th></tr></thead>
-        <tbody><tr v-for="r in baseShown" :key="r.id"><td><code>{{ r.id }}</code></td><td>{{ r.cat }}</td><td>{{ r.forms.join('; ') }}</td><td>{{ r.official }}</td><td><code>{{ r.code }}</code></td><td class="small muted hide-m">{{ r.note }}</td>
-          <td><span class="badge" :class="rowActive(r) ? 'b-green' : 'b-gray'" :title="rowActive(r) ? 'Átírja az elhangzó alakot az értelmezőnek ismert alakra' : 'Ismert kifejezés (nem kerül az ismeretlenek közé); a demó katalógusában nincs hozzá tétel'">{{ rowActive(r) ? 'átírás' : 'ismert' }}</span></td></tr></tbody>
+        <thead><tr><th>Azonosító</th><th>Kategória</th><th>Elhangzó formák</th><th>Hivatalos elnevezés</th><th>Kód</th><th>NEAK</th><th>BNO</th><th>Forrás</th><th class="hide-m">Megjegyzés</th><th>Hatás</th></tr></thead>
+        <tbody><tr v-for="r in baseShown" :key="r.id"><td><code>{{ r.id }}</code></td><td>{{ r.cat }}</td><td>{{ r.forms.join('; ') }}</td><td>{{ r.official }}</td><td><code>{{ r.code }}</code></td><td class="small" :title="r.map || ''" style="white-space:nowrap">{{ r.neak || '' }}</td><td class="small" :title="r.map || ''" style="white-space:nowrap">{{ r.bno ? r.bno.split(' / ').map(bnoDot).join(' / ') : '' }}</td><td class="small">{{ r.src || '' }}</td><td class="small muted hide-m">{{ r.note }}</td>
+          <td><span class="badge" :class="effect(r) === 'átírás' || effect(r) === 'kulcsszó' ? 'b-green' : 'b-gray'" :title="EFFECT_TIP[effect(r)]" data-test="alapszotar-hatas">{{ effect(r) }}</span></td></tr></tbody>
       </table></div>
+    </div>
+
+    <!-- v2.26a 6. pont: a NEAK fogászati kódlista és a források (F-001–F-003) -->
+    <div v-else-if="sub === 'neak'" class="card" data-test="neak-kodlista">
+      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">NEAK fogászati kódlista</h2><span class="badge b-gray">{{ NEAK_LIST.length }} kód · alapszótár {{ BASE_VERSION.version }}</span></div>
+      <InfoTip>71/2011. (XII. 23.) NEFMI rendelet 1. melléklete (forrás: F-001). A szótársorok a „Kódtáblák és szinonimák” → Alapszótár lapon. A NEAK-kód a Kezelés „Jelentés” fülén jelenik meg; valódi beküldés a demóban nincs.</InfoTip>
+      <div class="row" style="margin-bottom:8px"><input v-model="nq" class="inp" style="max-width:260px" placeholder="Keresés…"><span class="small muted">{{ neakShown.length }} kód</span></div>
+      <div class="scroll-x" style="max-height:520px;overflow:auto"><table class="t ss">
+        <thead><tr><th>NEAK-kód</th><th>Megnevezés</th><th class="hide-m">Fejezet</th><th>Elszámolási egység</th><th>Szótársor(ok)</th><th>Forrás</th></tr></thead>
+        <tbody><tr v-for="r in neakShown" :key="r[0]"><td style="white-space:nowrap"><code>{{ r[0] }}</code></td><td>{{ r[1] }}</td><td class="small hide-m">{{ r[2] }}</td><td class="small">{{ r[3] }}</td><td class="small">{{ r[4] }}</td><td class="small">{{ r[5] }}</td></tr></tbody>
+      </table></div>
+    </div>
+
+    <div v-else-if="sub === 'sources'" class="card" data-test="forrasok">
+      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Források</h2><span class="badge b-gray">{{ SOURCES.length }} forrás</span></div>
+      <div v-for="f in SOURCES" :key="f.id" class="src-c">
+        <div class="row"><b>{{ f.id }}</b><span class="badge" :class="f.state === 'Feldolgozva' ? 'b-green' : 'b-gray'">{{ f.state }}</span></div>
+        <div>{{ f.name }}</div>
+        <div class="small muted">{{ f.publisher }} · {{ f.version }}<template v-if="f.read && f.read !== '–'"> · leolvasva: {{ f.read }}</template></div>
+        <div class="small"><a :href="f.url" target="_blank" rel="noopener noreferrer">{{ f.url }}</a></div>
+        <details class="small"><summary>Részletek</summary><p><b>Jogi alap:</b> {{ f.legal }}</p><p><b>Felhasználás:</b> {{ f.use }}</p><p><b>Érintett sorok:</b> {{ f.rows }}</p><p v-if="f.note"><b>Megjegyzés:</b> {{ f.note }}</p></details>
+      </div>
     </div>
 
     <div v-else-if="sub === 'personal'" class="card">
@@ -176,5 +205,6 @@ const measured = computed(() => [
 </template>
 
 <style scoped>
+.src-c { border-bottom: 1px solid #e6ebef; padding: 8px 0; overflow-wrap: anywhere }
 .flagrow-s { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid #eef1f3 }
 </style>

@@ -220,7 +220,7 @@ describe('7. pont: a gyökérkezelés lépései és a „kontroll röntgen”', 
     expect(rootStepsOf('trepanalas, gepi tagitas, gyogyszeres betet')).toEqual(['trepanálás', 'gépi tágítás', 'gyógyszeres betét'])
   })
   it('5.: az alapszótár új sorai (SZ-230–236) „fogorvosi ellenőrzés: nincs” jelöléssel (átírást a sor kódja nem végez)', () => {
-    const rows = BASE_ROWS.filter(r => r.id >= 'SZ-230')
+    const rows = BASE_ROWS.filter(r => r.id >= 'SZ-230' && r.id <= 'SZ-236') // v2.26a: SZ-237-től a v0.6 sorai
     expect(rows.map(r => r.id)).toEqual(['SZ-230', 'SZ-231', 'SZ-232', 'SZ-233', 'SZ-234', 'SZ-235', 'SZ-236'])
     expect(rows.every(r => r.note.includes('fogorvosi ellenőrzés: nincs'))).toBe(true)
     expect(rows.find(r => r.code === 'GY01')!.forms).toEqual(['trepanálás', 'trepanáció', 'csatornafeltárás'])

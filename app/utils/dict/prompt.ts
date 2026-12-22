@@ -1,5 +1,5 @@
 // A Whisper szakszó-listája (initial_prompt, spec v2.3, 7. pont): automatikusan áll elő, prioritás szerint; ha túl hosszú, az alapszótár ritkább elemei maradnak ki.
-import { BASE_ROWS } from './base'
+import { BASE_ROWS, dictNeakRows, isV06New } from './base'
 import type { Item, TreatmentType } from '../types'
 
 export interface PromptCtx {
@@ -50,7 +50,9 @@ export function buildPrompt(c: PromptCtx): string {
   c.items.forEach(i => add(plain(i.name).split(' ').slice(0, 3).join(' ')))
   c.types.forEach(t => add(t.name.split(',')[0]!))
   ;['MO', 'MOD', 'DO', 'okkluzális', 'meziális', 'disztális', 'vesztibuláris', 'linguális', 'kofferdam', 'guttapercha'].forEach(add)
-  BASE_ROWS.filter(r => ['Művelet', 'Anyag', 'Fogállapot', 'Felszín'].includes(r.cat)).forEach(r => add(r.official.replace(/ – .*$/, '')))
+  // v2.26a 6. pont 3b: a v0.6 új sorai közül csak a díjlistán is szereplő NEAK-sor (a BNO-sorok nem)
+  const kw06 = dictNeakRows(c.types.map(t => t.name))
+  BASE_ROWS.filter(r => !isV06New(r) || kw06.has(r.id)).filter(r => ['Művelet', 'Anyag', 'Fogállapot', 'Felszín'].includes(r.cat)).forEach(r => add(r.official.replace(/ – .*$/, '')))
   const head = 'Fogászati kezelés diktálása. Fogszámok FDI szerint, pl. 36-os, 25-ös. Előforduló kifejezések: '
   let body = ''
   for (const w of out) { if ((head + body + w + '.').length > max) break; body += (body ? ', ' : '') + w }
