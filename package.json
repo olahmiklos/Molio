@@ -1,8 +1,8 @@
 {
   "name": "molio",
   "private": true,
-  "version": "2.25.0",
-  "description": "Molio – fogorvosi rendelőkezelő program (demó v2.25). Készült: a v2.25 módosítási gyűjtő alapján (utolsó kiadott specifikáció: v2.12).",
+  "version": "2.26.0",
+  "description": "Molio – fogorvosi rendelőkezelő program (demó v2.26a). Készült: a v2.26 módosítási gyűjtő alapján (utolsó kiadott specifikáció: v2.12).",
   "type": "module",
   "molio": {
     "spec": "Molio_fogorvosi_szoftver_specifikacio_v2.12",
@@ -12,6 +12,7 @@
     "accuracy": "vite-node scripts/accuracy.ts",
     "hangproba": "vite-node scripts/hangproba.ts",
     "merce": "vite-node --config vitest.config.ts scripts/merce.ts --",
+    "mondatkeszlet": "vite-node --config vitest.config.ts scripts/mondatkeszlet.ts",
     "dev": "nuxt dev",
     "build": "nuxt build",
     "postbuild": "node scripts/check-sw.mjs",

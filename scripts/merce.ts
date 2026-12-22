@@ -1,6 +1,6 @@
 // @ts-nocheck – Node-szkript (vite-node), a típusellenőrzés a felületi kódra vonatkozik
 // Mérce (gyűjtő v2.25, 5. pont 5. alpont): generált diktálások a kezelés teljes láncán (a valódi store-ral, AI nélkül).
-// Futtatás: npx vite-node --config vitest.config.ts scripts/merce.ts -- fejl|vizsga [--ment=fájl.json] [--hibak]   (a --hibak csak a fejlesztői készletre engedett)
+// Futtatás: npx vite-node --config vitest.config.ts scripts/merce.ts -- fejl|vizsga [--uj-vizsga] [--ment=fájl.json] [--hibak]   (a --hibak csak a fejlesztői készletre engedett)
 // Ugyanaz a meghatározás a régi és az új kódra; a régi kódnál a ⚠ sorok és kérdések, az újnál a kérdésblokk és a „Nem értettem” sor a jelzés.
 //   szótlan veszteség: a kimondott elem (művelet a fogán / anyag) nincs az eredményben, és egyetlen látható jelzés sem említi
 //   jelzett hiány: nincs az eredményben, de kérdés vagy „Nem értettem” sor mutatja (a fog nélkül mondott műveletnél és az új anyagnál ez a helyes viselkedés)
@@ -11,13 +11,16 @@ import { writeFileSync } from 'node:fs'
 import * as vue from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { build } from './merce/gen'
+import { examCases } from './merce/uj-vizsga'
 
 Object.assign(globalThis, { ref: vue.ref, computed: vue.computed, watch: vue.watch, reactive: vue.reactive, shallowRef: vue.shallowRef, useRuntimeConfig: () => ({ public: { dataSource: 'browser' } }), nextTick: vue.nextTick })
 setActivePinia(createPinia())
 const { useDataStore } = await import('../app/stores/data')
 const { useTreatmentStore } = await import('../app/stores/treatment')
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-const set = process.argv.includes('vizsga') ? 'vizsga' : 'fejl'
+// v2.26 7. pont: az új, elkülönített vizsgakészlet (generált mondatok) csak a külön --uj-vizsga kapcsolóval fut
+const uj = process.argv.includes('--uj-vizsga')
+const set = uj ? 'uj-vizsga' : process.argv.includes('vizsga') ? 'vizsga' : 'fejl'
 const data = useDataStore(); await data.load()
 const db = data.db
 // külön próbapáciens, rögzített fogállapot nélkül – a fogtérkép jelzései ne keveredjenek a méréshez
@@ -42,7 +45,7 @@ function signals() {
   tx.shadeAsks.forEach(a => add('fogszin'))
   return { qs, shown: [] }
 }
-const cases = build(set)
+const cases = uj ? examCases() : build(set)
 const R = { elem: 0, jo: 0, jelzett: 0, szotlan: 0, teves: 0, kerdes: 0, felesleges: 0, koppintas: 0, n: cases.length, hibatlan: 0, szotlanDiktalas: 0, tevesDiktalas: 0 }
 const by = {}, worst = [], distQ = {}
 const tag = (k, v, f) => { const g = (by[k] ||= {}), o = (g[v] ||= { elem: 0, szotlan: 0, teves: 0, kerdes: 0, n: 0 }); Object.entries(f).forEach(([a, b]) => { o[a] += b }) }

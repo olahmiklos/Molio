@@ -4,7 +4,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 import { charAccuracy } from './dict/quality'
 import { clientFailReason, fetchFailKind, workerFailReason } from './v29b'
-import type { LfMeta } from './lfSet'
+import type { LfFacts, LfMeta } from './lfSet'
 import type { SumExpect, SumVerdict } from './v211c'
 
 /** az elvárt / kinyert fogászati adat kategóriái (a 2. pont 1. alpontja szerint: fog, felszín, művelet, anyag, mennyiség, állapot) */
@@ -31,6 +31,8 @@ export interface SetItem {
   device: string; version: string
   /** v2.10 2. pont: a diktálási lefedettségi lista adatai (LF-azonosító, kategória, elvárt eredmény, fejlesztési kör) */
   lf?: LfMeta
+  /** v2.26 7. pont: generált mondat jelölése (forrás, dátum, modell) és teljes elvárt adata */
+  gen?: { lf: string; source: 'sablon' | 'AI'; date: string; model?: string; facts: LfFacts }
   /** v2.11c 14. pont: elvárt összefoglaló-sor (szakasz + tartalom + kulcsadatok) – a szimulátor összeveti az összefoglalóval */
   sumExp?: SumExpect
 }

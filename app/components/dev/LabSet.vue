@@ -21,6 +21,7 @@ import type { LabTrial } from '~/utils/labExport'
 import { candidatesCsv, learnCandidates, providerBundle, termList, termsCsv, termsJson, type LearnBatch } from '~/utils/v211b'
 import { BASE_ROWS } from '~/utils/dict/base'
 import { activeSynonyms } from '~/utils/codesets'
+import { genItems } from '~/utils/gen/set'
 import { coverage, coverageHeadline, coverageTsv, lfFacts, lfItems, lfMetaOf, lfSummary, lfVerdict, LF_ROWS, LF_VERDICTS, mergeLf, pctOf, type Counts, type LfVerdict } from '~/utils/lfSet'
 import { SUM_VERDICTS, SUMMARY_SECTIONS_C, sumCoverage, sumExpectText, sumHeadline, sumVerdict, type SumExpect, type SumVerdict } from '~/utils/v211c'
 
@@ -209,6 +210,14 @@ async function loadLf() {
   items.value = m.list; await saveItems(items.value)
   ui.toast(m.added ? `Betöltve: ${m.added} lefedettségi mondat (hang nélkül)${m.skipped ? ` – ${m.skipped} már bent volt` : ''}${upd}` : `Nincs új lefedettségi mondat${upd}`)
 }
+/* ---------- v2.26 7. pont: a generált mondatkészlet fejlesztési része (a vizsgakészlet nem tölthető be) ---------- */
+async function loadGen() {
+  const have = new Set(items.value.map(i => i.id))
+  const add = genItems(EXPORT_VERSION).filter(i => !have.has(i.id))
+  if (!add.length) { ui.toast('A generált mondatok már a készletben vannak'); return }
+  items.value = [...items.value, ...add]; await saveItems(items.value)
+  ui.toast(`Betöltve: ${add.length} generált mondat (hang nélkül, címke: generált)`)
+}
 const lfInSet = computed(() => items.value.filter(i => i.lf))
 /** v2.11c 14. pont: a tétel elvárt összefoglaló-sora (a korábban betöltött LF-tételnél a lista aktuális sorából) */
 const sumExpOf = (it: SetItem): SumExpect | undefined => (it.lf ? lfMetaOf(it)?.sum : undefined) || it.sumExp
@@ -242,6 +251,7 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
   <div class="card" data-test="tesztkeszlet">
     <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Tesztkészlet <span class="small muted">– {{ items.length }} tétel (javasolt: 30–50)</span></h2><div class="spacer" />
       <button class="btn sm" data-test="lf-betoltes" title="A diktálási lefedettségi lista példamondatai szöveges tételként (hang nélkül); a már betöltött tétel nem duplikálódik" @click="loadLf">Lefedettségi mondatok betöltése</button>
+      <button class="btn sm" data-test="gen-betoltes" title="A lefedettségi sorokhoz generált fejlesztési mondatok (sablon és AI, hang nélkül), külön halmazként, „generált” címkével" @click="loadGen">Generált mondatok betöltése</button>
       <button class="btn sm" data-test="keszlet-export" @click="exportZip">Export (ZIP)</button>
       <button class="btn sm" data-test="szolgaltato-csomag" title="A tesztkészlet hanggal és elvárt szöveggel / adatokkal, szakszólistával – szolgáltatók összeméréséhez" @click="exportProvider">Szolgáltató-összevető csomag</button>
       <button class="btn sm" data-test="szakszolista-csv" title="Felismerőtől független szakszólista: kifejezés, kategória, súly, ismert félrehallott alakok" @click="exportTerms('csv')">Szakszólista letöltése (CSV)</button>
@@ -268,7 +278,7 @@ const secTitle = (n: number | null) => (n ? TRAIN_SECTIONS[n - 1]?.title || `${n
 
     <div v-if="items.length" class="scroll-x" style="max-height:280px;overflow-y:auto"><table class="t ss" data-test="keszlet-tetelek"><thead><tr><th>Helyes szöveg</th><th>Címkék</th><th>Hang</th><th class="hide-m">Minőség</th><th /></tr></thead>
       <tbody><tr v-for="it in items" :key="it.id">
-        <td class="small" :title="factsTxt(it.expected) + (it.lf ? ` · elvárt: ${it.lf.expect} · hová kerül: ${it.lf.target}` : '')">{{ it.ref.length > 90 ? it.ref.slice(0, 90) + '…' : it.ref }} <span class="muted">({{ it.lf ? `${it.lf.id} · ${it.lf.cat}` : secTitle(it.secNo) }})</span></td>
+        <td class="small" :title="factsTxt(it.expected) + (it.lf ? ` · elvárt: ${it.lf.expect} · hová kerül: ${it.lf.target}` : '')">{{ it.ref.length > 90 ? it.ref.slice(0, 90) + '…' : it.ref }} <span class="muted">({{ it.lf ? `${it.lf.id} · ${it.lf.cat}` : it.gen ? `${it.gen.lf} · ${it.gen.source === 'AI' ? `AI (${it.gen.model})` : 'sablon'} · ${it.gen.date}` : secTitle(it.secNo) }})</span></td>
         <td class="small">{{ it.tags.join(', ') }}</td>
         <td><button v-if="it.hasAudio" class="btn sm ghost" @click="play(it)">▶</button><span v-else class="small muted">nincs</span>
           <audio v-if="playId === it.id && playUrl" :src="playUrl" controls autoplay style="height:28px;max-width:180px;display:block" /></td>

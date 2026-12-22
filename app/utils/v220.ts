@@ -171,6 +171,8 @@ export function rewriteContext(t0: string): string {
       else if (fill || (prevFill && !tooth) || /alabeleles(?:nek|re|kent|hez)(?![a-z])/.test(s)) s = s.replace(/(?<!gyogyszeres )alabelel[a-z]*/g, 'beleles')
     }
     // B-105: a puszta „ragasztás” nem Bond; korona / híd / pótlás átadásánál a rögzítés (cementezés); a „ragasztó” főnév a Bond (pótlásnál ragasztócement)
+    // B-149: a „korona ragasztása” ugyanaz, mint a „korona rögzítése” (a „ragasztó” főnév nem ide tartozik)
+    s = s.replace(/(?<![a-z])(koron(?:a|at|ajat))\s+(?:vissza)?ragaszt(?:as|asa|asat|ottam|ottuk|juk|om|va|ani)(?![a-z])/g, '$1 rogzites')
     // v2.25: az eltávolított korona nem rögzítendő pótlás („korona eltávolítása, ragasztás …-val” nem cementezés)
     const sp = s.replace(/(?<![a-z])koron[a-z]*\s+(?:eltavolit|levet|leved|levesz|leszed|leszered)[a-z]*/g, ' ')
     const prosth = /koron|atad|potlas/.test(sp) || new RegExp(HID).test(sp)

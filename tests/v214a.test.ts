@@ -111,8 +111,8 @@ describe('5. pont (B-073): a páciensnek küldött változat a pácienst szólí
 describe('verziójelzés (v2.14)', () => {
   it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült; egy verzióforrás (meta.ts)', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.25')
-    expect(m.VERSION_LINE).toBe('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült')
-    expect(m.APP_VERSION).toBe('2.25.0')
+    expect(m.RELEASE_SHORT).toBe('v2.26a')
+    expect(m.VERSION_LINE).toBe('Demó v2.26a – a v2.26 módosítási gyűjtő alapján készült')
+    expect(m.APP_VERSION).toBe('2.26.0')
   })
 })

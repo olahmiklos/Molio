@@ -68,7 +68,7 @@ export function toClarify(q: AskQ): ClarifyItem | null {
     ...(q.pick === 'tooth' ? { teeth: q.choices.map(c => Number(c.id)).filter(n => n > 10 && n < 90) } : {}) }
 }
 const find = (db: DB, rid: string, cid: string) => { const r = db.records.find(x => x.id === rid); return { r, c: r?.clarify?.find(x => x.id === cid) } }
-const log = (r: TreatmentRecord, by: string, note: string) => { r.editLog = [...(r.editLog || []), { at: new Date().toISOString().slice(0, 16).replace('T', ' '), by, note }] }
+const log = (r: TreatmentRecord, by: string, note: string) => { r.editLog = [...(r.editLog || []), { at: new Date().toISOString(), by, note }] }
 /** mi hiányzik még a jóváhagyáshoz */
 export function missingOf(db: Pick<DB, 'types'>, c: ClarifyItem): 'fog' | 'kezelés' | 'anyag' | null {
   if (c.kind === 'anyag') return c.item && (c.qty || 0) > 0 ? null : 'anyag'

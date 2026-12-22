@@ -5,7 +5,7 @@ import { useDataStore } from '~/stores/data'
 import { usePatientStore } from '~/stores/patient'
 import { useTreatmentStore } from '~/stores/treatment'
 import { useUiStore } from '~/stores/ui'
-import { esc, fmtBirth, fmtDate, fmtFt, fmtLong, today } from '~/utils/dates'
+import { esc, fmtBirth, fmtDate, fmtFt, fmtLong, today, fmtEditAt } from '~/utils/dates'
 import type { Dentition } from '~/utils/types'
 import { doctorName, suggestBufferFlag, typeNames } from '~/utils/logic'
 import { teethStr, toothLabel } from '~/utils/teeth'
@@ -332,7 +332,7 @@ const statusSummary = (teeth: Record<string, string[]>) => {
               <div v-else-if="c.approved" class="small muted" data-test="karton-tisztazva">✓ Orvos jóváhagyta: {{ c.title }} „{{ c.heard }}” · {{ c.approved.by }}</div>
             </template>
             <div v-for="(m, k) in (r.reviewMarks || [])" :key="'rv' + k" class="small" style="color:#8a5a00" data-test="atnezendo">⚑ {{ m }}</div>
-            <div v-if="r.editLog?.length" class="small muted">Utólag módosítva: {{ r.editLog.map(e => e.at + (e.by ? ' · ' + e.by : '')).join('; ') }}</div>
+            <div v-if="r.editLog?.length" class="small muted">Utólag módosítva: {{ r.editLog.map(e => fmtEditAt(e) + (e.by ? ' · ' + e.by : '')).join('; ') }}</div>
             <div v-if="attsOf(r.id).length" class="att-list">
               <AttachmentCard v-for="a in attsOf(r.id)" :key="a.id" :a="a" @open="ui.open(AttachmentViewer, { id: a.id })" />
             </div>

@@ -22,6 +22,12 @@ export const fmtDate = (s: string) => { const d = fromYmd(s); return `${d.getFul
 export const fmtShort = (s: string) => { const d = fromYmd(s); return `${MON_S[d.getMonth()]} ${d.getDate()}.` }
 export const fmtBirth = (s: string) => (s ? s.replace(/-/g, '. ') + '.' : '')
 export const fmtDT = (d: Date) => `${fmtShort(ymd(d))} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+/** B-151: a módosítási napló időpontja helyi idő szerint. Az új bejegyzés teljes ISO-időbélyeg; a régi „ÉÉÉÉ-HH-NN ÓÓ:PP” alak
+ * a Tisztázandó tételnél UTC szerint, az utólagos szerkesztésnél (`Utólagos módosítás`) helyi idő szerint íródott. */
+export const fmtEditAt = (e: { at: string; note: string }) => {
+  const d = new Date(e.at.includes('T') ? e.at : e.at.replace(' ', 'T') + (e.note === 'Utólagos módosítás' ? '' : 'Z'))
+  return Number.isNaN(d.getTime()) ? e.at : `${fmtDate(ymd(d))} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 export const ageOn = (birth: string, at: string) => (birth ? Math.floor(dayDiff(birth, at) / 365.25) : null)
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)

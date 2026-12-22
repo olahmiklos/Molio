@@ -1,0 +1,977 @@
+﻿azonosító;LF;kategória;készlet;forrás;dátum;modell;mondat;fogszám;felszín;elvégzett;javaslat;anyag;mennyiség;állapot;diagnózis;összefoglaló;nem várt (téves)
+gen-lf-001-s1;LF-001;Művelet (kezeléstípussal);fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, extrakció.;46;;46:huzas;;;;;;;
+gen-lf-001-s2;LF-001;Művelet (kezeléstípussal);fejlesztési;sablon;2026-12-22;;16-os fog, foghúzás.;16;;16:huzas;;;;;;;
+gen-lf-001-s3;LF-001;Művelet (kezeléstípussal);fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, kihúzás.;26;;26:huzas;;;;;;;
+gen-lf-001-ai1;LF-001;Művelet (kezeléstípussal);fejlesztési;AI;2026-12-22;claude-sonnet;Na, a harminchatost kihúztam.;36;;36:huzas;;;;;;;
+gen-lf-001-ai2;LF-001;Művelet (kezeléstípussal);fejlesztési;AI;2026-12-22;claude-sonnet;Akkor a 36-os extrakció megvolt. Kérek két tampont.;36;;36:huzas;;tamp;tamp=2;;;;
+gen-lf-001-ai3;LF-001;Művelet (kezeléstípussal);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchetes... nem, bocs, harminchatos, foghúzás.;36;;36:huzas;;;;;;;
+gen-lf-001-ai4;LF-001;Művelet (kezeléstípussal);vizsga;AI;2026-12-22;claude-sonnet;A harminchatos fogat eltávolítottam, extrakció.;36;;36:huzas;;;;;;;
+gen-lf-001-ai5;LF-001;Művelet (kezeléstípussal);vizsga;AI;2026-12-22;claude-sonnet;Hát ez a 36-os nem volt megmenthető, kihúztuk.;36;;36:huzas;;;;;;;
+gen-lf-002-s1;LF-002;Fogszám (kvadránssal);fejlesztési;sablon;2026-12-22;;Tizenhatos, gyökérkezelés.;16;;16:gyoker;;;;;;;
+gen-lf-002-s2;LF-002;Fogszám (kvadránssal);fejlesztési;sablon;2026-12-22;;26-os, gyökérkezelést végeztünk.;26;;26:gyoker;;;;;;;
+gen-lf-002-s3;LF-002;Fogszám (kvadránssal);fejlesztési;sablon;2026-12-22;;Bal alsó hatos, gyk..;36;;36:gyoker;;;;;;;
+gen-lf-002-ai1;LF-002;Fogszám (kvadránssal);fejlesztési;AI;2026-12-22;claude-sonnet;Ööö, jobb alsó hatoson gyökérkezelés.;46;;46:gyoker;;;;;;;
+gen-lf-002-ai2;LF-002;Fogszám (kvadránssal);fejlesztési;AI;2026-12-22;claude-sonnet;Jobb alsó hatos, na az gyökérkezelést kapott. Kérek két tampont.;46;;46:gyoker;;tamp;tamp=2;;;;
+gen-lf-002-ai3;LF-002;Fogszám (kvadránssal);fejlesztési;AI;2026-12-22;claude-sonnet;A negyvenhatoson ma gyökérkezeltünk.;46;;46:gyoker;;;;;;;
+gen-lf-002-ai4;LF-002;Fogszám (kvadránssal);vizsga;AI;2026-12-22;claude-sonnet;Gyökérkezelést kapott a jobb alsó hatos.;46;;46:gyoker;;;;;;;
+gen-lf-002-ai5;LF-002;Fogszám (kvadránssal);vizsga;AI;2026-12-22;claude-sonnet;Jobb alul, ööö, jobb alsó hatos: gyökérkezelés.;46;;46:gyoker;;;;;;;
+gen-lf-003-s1;LF-003;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;Tejfog nyolcvanötös, szuvas, tömés.;85;;85:tomes;;;;85:szuvas;;;
+gen-lf-003-s2;LF-003;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;Tejfog 55-ös, karieszes, tömés készült.;55;;55:tomes;;;;55:szuvas;;;
+gen-lf-003-s3;LF-003;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;Tejfog hatvanötös, szuvas fog, betömtük.;65;;65:tomes;;;;65:szuvas;;;
+gen-lf-003-ai1;LF-003;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;A hetvenötös tejfog szuvas volt, betömtük.;75;;75:tomes;;;;75:szuvas;;;
+gen-lf-003-ai2;LF-003;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Szóval hetvenötös tejfog, szuvas, kapott egy tömést.;75;;75:tomes;;;;75:szuvas;;;
+gen-lf-003-ai3;LF-003;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Hetvenötös, az egy szuvas tejfog, tömés ment bele. Kérek két tampont.;75;;75:tomes;;tamp;tamp=2;75:szuvas;;;
+gen-lf-003-ai4;LF-003;Állapot kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;Van egy szuvas tejfog, a hetvenötös, tömést csináltam rá.;75;;75:tomes;;;;75:szuvas;;;
+gen-lf-003-ai5;LF-003;Állapot kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;Tejfog, 75-ös: szuvas. Tömés megvolt.;75;;75:tomes;;;;75:szuvas;;;
+gen-lf-004-s1;LF-004;Felszín, anyag, mennyiség;fejlesztési;sablon;2026-12-22;;Harminchatos, okkluzális kompozit tömés, két kompozit.;36;36O;36:tomes;;komp;komp=2;;;;
+gen-lf-004-s2;LF-004;Felszín, anyag, mennyiség;fejlesztési;sablon;2026-12-22;;46-os, meziális okkluzális kompozit töméssel ellátva, három kompozit.;46;46M 46O;46:tomes;;komp;komp=3;;;;
+gen-lf-004-s3;LF-004;Felszín, anyag, mennyiség;fejlesztési;sablon;2026-12-22;;Jobb felső hatos, MOD kompozitos tömés, egy kompozit.;16;16M 16O 16D;16:tomes;;komp;komp=1;;;;
+gen-lf-004-ai1;LF-004;Felszín, anyag, mennyiség;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhatoson okkluzális tömés, elment két kompozit.;26;26O;26:tomes;;komp;komp=2;;;;
+gen-lf-004-ai2;LF-004;Felszín, anyag, mennyiség;fejlesztési;AI;2026-12-22;claude-sonnet;A 26-os rágófelszíne, kompozit tömés, izé, két kompozit.;26;26O;26:tomes;;komp;komp=2;;;;
+gen-lf-004-ai3;LF-004;Felszín, anyag, mennyiség;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhatos okkluzális kompozit, egy kompozit, nem, kettő.;26;26O;26:tomes;;komp;komp=2;;;;
+gen-lf-004-ai4;LF-004;Felszín, anyag, mennyiség;vizsga;AI;2026-12-22;claude-sonnet;Megvan a huszonhatos okkluzális kompozit tömése, két kompozitot használtam.;26;26O;26:tomes;;komp;komp=2;;;;
+gen-lf-004-ai5;LF-004;Felszín, anyag, mennyiség;vizsga;AI;2026-12-22;claude-sonnet;Két kompozit ment a 26-os okkluzális tömésébe.;26;26O;26:tomes;;komp;komp=2;;;;
+gen-lf-005-s1;LF-005;Anyagváltozat;fejlesztési;sablon;2026-12-22;;Huszonegyes fog, üvegionomer tömés.;21;;21:tomes;;gic;;;;;
+gen-lf-005-s2;LF-005;Anyagváltozat;fejlesztési;sablon;2026-12-22;;31-es fog, üvegionomeres tömés.;31;;31:tomes;;gic;;;;;
+gen-lf-005-s3;LF-005;Anyagváltozat;fejlesztési;sablon;2026-12-22;;Jobb alsó egyes fog, üvegionomert tettem be, tömés.;41;;41:tomes;;gic;;;;;
+gen-lf-005-ai1;LF-005;Anyagváltozat;fejlesztési;AI;2026-12-22;claude-sonnet;Tizenegyesre üvegionomer tömés került.;11;;11:tomes;;gic;;;;;
+gen-lf-005-ai2;LF-005;Anyagváltozat;fejlesztési;AI;2026-12-22;claude-sonnet;Na a 11-esen tömés, üvegionomerből. Kérek két tampont.;11;;11:tomes;;gic tamp;tamp=2;;;;
+gen-lf-005-ai3;LF-005;Anyagváltozat;fejlesztési;AI;2026-12-22;claude-sonnet;Tizenkettes, bocsánat, tizenegyes, üvegionomer tömés.;11;;11:tomes;;gic;;;;;
+gen-lf-005-ai4;LF-005;Anyagváltozat;vizsga;AI;2026-12-22;claude-sonnet;Üvegionomeres tömést tettem a tizenegyesbe.;11;;11:tomes;;gic;;;;;
+gen-lf-005-ai5;LF-005;Anyagváltozat;vizsga;AI;2026-12-22;claude-sonnet;A tizenegyes fogon, izé, üvegionomer tömés.;11;;11:tomes;;gic;;;;;
+gen-lf-006-s1;LF-006;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, ideiglenes tömés.;46;;46:ideigtomes;;;;;;;
+gen-lf-006-s2;LF-006;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;16-os fog, ideiglenes tömést kapott.;16;;16:ideigtomes;;;;;;;
+gen-lf-006-s3;LF-006;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, provizórikus tömés.;26;;26:ideigtomes;;;;;;;
+gen-lf-006-ai1;LF-006;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatosra egyelőre ideiglenes tömés ment.;36;;36:ideigtomes;;;;;;;
+gen-lf-006-ai2;LF-006;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;A 36-osat ideiglenes töméssel zártam le.;36;;36:ideigtomes;;;;;;;
+gen-lf-006-ai3;LF-006;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Hát, harminchat, csak ideiglenes tömés ma. Kérek két tampont.;36;;36:ideigtomes;;tamp;tamp=2;;;;
+gen-lf-006-ai4;LF-006;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;A harminchatosba most csak egy ideiglenes tömést raktam.;36;;36:ideigtomes;;;;;;;
+gen-lf-006-ai5;LF-006;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;Ideiglenes tömés, 36.;36;;36:ideigtomes;;;;;;;
+gen-lf-007-s1;LF-007;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Két ampulla érzéstelenítő, vezetéses érzéstelenítés.;;;vezeteses;;amp;amp=2;;;;
+gen-lf-007-s2;LF-007;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Három ampulla érzéstelenítő, vezetéses.;;;vezeteses;;amp;amp=3;;;;
+gen-lf-007-s3;LF-007;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Egy ampulla érzéstelenítő, vezetéses anesztézia.;;;vezeteses;;amp;amp=1;;;;
+gen-lf-007-ai1;LF-007;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Vezetéses érzéstelenítést adtam, két ampulla ment el.;;;vezeteses;;amp;amp=2;;;;
+gen-lf-007-ai2;LF-007;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Kapott vezetéses érzéstelenítést, két ampulla érzéstelenítő.;;;vezeteses;;amp;amp=2;;;;
+gen-lf-007-ai3;LF-007;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Vezetéses, ööö, egy ampulla, nem, két ampulla érzéstelenítő.;;;vezeteses;;amp;amp=2;;;;
+gen-lf-007-ai4;LF-007;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;Két ampulla érzéstelenítő ment el a vezetéses érzéstelenítéshez.;;;vezeteses;;amp;amp=2;;;;
+gen-lf-007-ai5;LF-007;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;Na, vezetéses érzéstelenítés volt, érzéstelenítő két ampulla.;;;vezeteses;;amp;amp=2;;;;
+gen-lf-008-s1;LF-008;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, intraorális röntgen.;46;;46:rtg;;;;;;;
+gen-lf-008-s2;LF-008;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;16-os fog, kisröntgen.;16;;16:rtg;;;;;;;
+gen-lf-008-s3;LF-008;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, periapikális röntgenfelvétel.;26;;26:rtg;;;;;;;
+gen-lf-008-ai1;LF-008;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;A harminchatosról csináltunk egy kisröntgent.;36;;36:rtg;;;;;;;
+gen-lf-008-ai2;LF-008;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Intraorális röntgen készült a 36-osról. Kérek két tampont.;36;;36:rtg;;tamp;tamp=2;;;;
+gen-lf-008-ai3;LF-008;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos, na, röntgen, intraorális.;36;;36:rtg;;;;;;;
+gen-lf-008-ai4;LF-008;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;Kértem egy intraorális röntgent a harminchatosra.;36;;36:rtg;;;;;;;
+gen-lf-008-ai5;LF-008;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;A 36-os fogról intraorális felvétel, röntgen.;36;;36:rtg;;;;;;;
+gen-lf-009-s1;LF-009;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Panorámaröntgen készült.;;;opg;;;;;;;
+gen-lf-009-s2;LF-009;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Panoráma röntgen megvolt.;;;opg;;;;;;;
+gen-lf-009-s3;LF-009;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;OP felvétel elkészült.;;;opg;;;;;;;
+gen-lf-009-ai1;LF-009;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Csináltunk egy panorámaröntgent is.;;;opg;;;;;;;
+gen-lf-009-ai2;LF-009;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Na megvan a panorámaröntgen.;;;opg;;;;;;;
+gen-lf-009-ai3;LF-009;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Panoráma felvétel lement. Kérek két tampont.;;;opg;;tamp;tamp=2;;;;
+gen-lf-009-ai4;LF-009;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;A páciensnek panorámaröntgen készült.;;;opg;;;;;;;
+gen-lf-009-ai5;LF-009;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;Ööö, panorámaröntgent is csináltattunk.;;;opg;;;;;;;
+gen-lf-010-s1;LF-010;Művelet + anyag;fejlesztési;sablon;2026-12-22;;Fogkő-eltávolítás, polírozás, fluoridlakk.;;;fogko fluoridalas;;fluorlakk;;;;;
+gen-lf-010-s2;LF-010;Művelet + anyag;fejlesztési;sablon;2026-12-22;;Depurálás, fogkő-eltávolítás, polírozás, fluoridos lakk.;;;fogko fluoridalas;;fluorlakk;;;;;
+gen-lf-010-s3;LF-010;Művelet + anyag;fejlesztési;sablon;2026-12-22;;Ultrahangos fogkő-eltávolítás, polírozás, fluorid lakk.;;;fogko fluoridalas;;fluorlakk;;;;;
+gen-lf-010-ai1;LF-010;Művelet + anyag;fejlesztési;AI;2026-12-22;claude-sonnet;Leszedtük a fogkövet, políroztunk, és ment rá fluoridlakk.;;;fogko fluoridalas;;fluorlakk;;;;;
+gen-lf-010-ai2;LF-010;Művelet + anyag;fejlesztési;AI;2026-12-22;claude-sonnet;Fogkő-eltávolítás megvolt, polír, aztán fluoridlakk.;;;fogko fluoridalas;;fluorlakk;;;;;
+gen-lf-010-ai3;LF-010;Művelet + anyag;fejlesztési;AI;2026-12-22;claude-sonnet;Na szóval fogkő-eltávolítás, polírozás, végül fluoridlakkozás.;;;fogko fluoridalas;;fluorlakk;;;;;
+gen-lf-010-ai4;LF-010;Művelet + anyag;vizsga;AI;2026-12-22;claude-sonnet;Megcsináltuk a fogkő-eltávolítást, utána polírozás és fluoridlakk.;;;fogko fluoridalas;;fluorlakk;;;;;
+gen-lf-010-ai5;LF-010;Művelet + anyag;vizsga;AI;2026-12-22;claude-sonnet;Ma fogkő-eltávolítás volt polírozással, a végén fluoridlakk.;;;fogko fluoridalas;;fluorlakk;;;;;
+gen-lf-011-s1;LF-011;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Huszonnégyes fog, lenyomatvétel.;24;;24:lenyomat;;;;;;;
+gen-lf-011-s2;LF-011;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;34-es fog, lenyomatot vettünk.;34;;34:lenyomat;;;;;;;
+gen-lf-011-s3;LF-011;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Jobb alsó négyes fog, lenyomat.;44;;44:lenyomat;;;;;;;
+gen-lf-011-ai1;LF-011;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;A tizennégyesről lenyomatot vettünk.;14;;14:lenyomat;;;;;;;
+gen-lf-011-ai2;LF-011;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Tizennégyes, lenyomatvétel megtörtént. Kérek két tampont.;14;;14:lenyomat;;tamp;tamp=2;;;;
+gen-lf-011-ai3;LF-011;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Tizenötös, nem, tizennégyes, lenyomatvétel.;14;;14:lenyomat;;;;;;;
+gen-lf-011-ai4;LF-011;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;Lenyomatvétel történt a tizennégyes fogról.;14;;14:lenyomat;;;;;;;
+gen-lf-011-ai5;LF-011;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;Na, a 14-esről lenyomat ment a labornak.;14;;14:lenyomat;;;;;;;
+gen-lf-012-s1;LF-012;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Tizenhatos fog, varratszedés.;16;;16:varratszedes;;;;;;;
+gen-lf-012-s2;LF-012;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;26-os fog, varratokat kiszedtük.;26;;26:varratszedes;;;;;;;
+gen-lf-012-s3;LF-012;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Bal alsó hatos fog, varrateltávolítás.;36;;36:varratszedes;;;;;;;
+gen-lf-012-ai1;LF-012;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;A negyvenhatosnál kiszedtük a varratot.;46;;46:varratszedes;;;;;;;
+gen-lf-012-ai2;LF-012;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Negyvenhatos, varratszedés volt ma. Kérek két tampont.;46;;46:varratszedes;;tamp;tamp=2;;;;
+gen-lf-012-ai3;LF-012;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Na, a 46-osról lejött a varrat, varratszedés.;46;;46:varratszedes;;;;;;;
+gen-lf-012-ai4;LF-012;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;Varratszedés a negyvenhatos területén.;46;;46:varratszedes;;;;;;;
+gen-lf-012-ai5;LF-012;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;A 46-osnál ma szedtük ki a varratokat, varratszedés.;46;;46:varratszedes;;;;;;;
+gen-lf-013-s1;LF-013;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, sebvarrás.;46;;46:varras;;;;;;;
+gen-lf-013-s2;LF-013;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;16-os fog, összevarrtuk.;16;;16:varras;;;;;;;
+gen-lf-013-s3;LF-013;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, varrás.;26;;26:varras;;;;;;;
+gen-lf-013-ai1;LF-013;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;A harminchatosnál a sebet összevarrtam.;36;;36:varras;;;;;;;
+gen-lf-013-ai2;LF-013;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos, sebvarrás történt. Kérek két tampont.;36;;36:varras;;tamp;tamp=2;;;;
+gen-lf-013-ai3;LF-013;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Ööö, 36-os, varrtam, sebvarrás.;36;;36:varras;;;;;;;
+gen-lf-013-ai4;LF-013;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;Sebvarrást végeztem a harminchatos helyén.;36;;36:varras;;;;;;;
+gen-lf-013-ai5;LF-013;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;A 36-osnál össze kellett varrni, sebvarrás.;36;;36:varras;;;;;;;
+gen-lf-014-s1;LF-014;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Konzultáció.;;;konzultacio;;;;;;;
+gen-lf-014-s2;LF-014;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Konzultáció történt.;;;konzultacio;;;;;;;
+gen-lf-014-s3;LF-014;Művelet (kezeléstípus nélkül);fejlesztési;sablon;2026-12-22;;Szakmai konzultáció.;;;konzultacio;;;;;;;
+gen-lf-014-ai1;LF-014;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Ma csak konzultáció volt.;;;konzultacio;;;;;;;
+gen-lf-014-ai2;LF-014;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Na, konzultáltunk a pácienssel, konzultáció.;;;konzultacio;;;;;;;
+gen-lf-014-ai3;LF-014;Művelet (kezeléstípus nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Egy konzultáció, ennyi volt.;;;konzultacio;;;;;;;
+gen-lf-014-ai4;LF-014;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;A mai alkalom konzultáció volt.;;;konzultacio;;;;;;;
+gen-lf-014-ai5;LF-014;Művelet (kezeléstípus nélkül);vizsga;AI;2026-12-22;claude-sonnet;Ööö, konzultáció.;;;konzultacio;;;;;;;
+gen-lf-015-s1;LF-015;Korona / híd;fejlesztési;sablon;2026-12-22;;Huszonhatos fog, korona rögzítése.;26;;26:cementezes;;;;;;;
+gen-lf-015-s2;LF-015;Korona / híd;fejlesztési;sablon;2026-12-22;;36-os fog, korona cementezése.;36;;36:cementezes;;;;;;;
+gen-lf-015-s3;LF-015;Korona / híd;fejlesztési;sablon;2026-12-22;;Jobb alsó hatos fog, koronát rögzítettünk.;46;;46:cementezes;;;;;;;
+gen-lf-015-ai1;LF-015;Korona / híd;fejlesztési;AI;2026-12-22;claude-sonnet;A tizenhatosra rögzítettük a koronát.;16;;16:cementezes;;;;;;;
+gen-lf-015-ai2;LF-015;Korona / híd;fejlesztési;AI;2026-12-22;claude-sonnet;Tizenhatos, a korona felragasztva, korona rögzítése. Kérek két tampont.;16;;16:cementezes;;tamp;tamp=2;;;;
+gen-lf-015-ai3;LF-015;Korona / híd;fejlesztési;AI;2026-12-22;claude-sonnet;Na a 16-oson korona cementezés.;16;;16:cementezes;;;;;;;
+gen-lf-015-ai4;LF-015;Korona / híd;vizsga;AI;2026-12-22;claude-sonnet;Korona rögzítése megtörtént a tizenhatos fogon.;16;;16:cementezes;;;;;;;
+gen-lf-015-ai5;LF-015;Korona / híd;vizsga;AI;2026-12-22;claude-sonnet;A tizenhatos koronáját rögzítettük.;16;;16:cementezes;;;;;;;
+gen-lf-016-s1;LF-016;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;Harmincegyes fog, törött.;31;;;;;;31:torott;;;
+gen-lf-016-s2;LF-016;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;41-es fog, letört.;41;;;;;;41:torott;;;
+gen-lf-016-s3;LF-016;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;Jobb felső egyes fog, fraktúrás.;11;;;;;;11:torott;;;
+gen-lf-016-ai1;LF-016;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;A huszonegyes fog el van törve, törött.;21;;;;;;21:torott;;;
+gen-lf-016-ai2;LF-016;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonegyes, hát, törött.;21;;;;;;21:torott;;;
+gen-lf-016-ai3;LF-016;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Azt látom, hogy a 21-es törött.;21;;;;;;21:torott;;;
+gen-lf-016-ai4;LF-016;Állapot kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;Látom, a huszonegyes törött.;21;;;;;;21:torott;;;
+gen-lf-016-ai5;LF-016;Állapot kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;A 21-es fog, izé, törött.;21;;;;;;21:torott;;;
+gen-lf-017-s1;LF-017;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;Negyvenegyes fog, mozgatható.;41;;;;;;41:mozgathato;;;
+gen-lf-017-s2;LF-017;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;11-es fog, mozog.;11;;;;;;11:mozgathato;;;
+gen-lf-017-s3;LF-017;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;Bal felső egyes fog, mozgatható fog.;21;;;;;;21:mozgathato;;;
+gen-lf-017-ai1;LF-017;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;A harmincegyes mozgatható.;31;;;;;;31:mozgathato;;;
+gen-lf-017-ai2;LF-017;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Harmincegyes, izé, mozog, mozgatható.;31;;;;;;31:mozgathato;;;
+gen-lf-017-ai3;LF-017;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Rögzítsd, a 31-es fog mozgatható.;31;;;;;;31:mozgathato;;;
+gen-lf-017-ai4;LF-017;Állapot kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;Mozgatható a harmincegyes fog.;31;;;;;;31:mozgathato;;;
+gen-lf-017-ai5;LF-017;Állapot kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;Megnéztem, a harmincegyes mozgatható.;31;;;;;;31:mozgathato;;;
+gen-lf-018-s1;LF-018;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;Negyvennyolcas fog, retineált.;48;;;;;;48:retinalt;;;
+gen-lf-018-s2;LF-018;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;18-as fog, impaktált.;18;;;;;;18:retinalt;;;
+gen-lf-018-s3;LF-018;Állapot kezelés közben;fejlesztési;sablon;2026-12-22;;Bal felső nyolcas fog, retineált fog.;28;;;;;;28:retinalt;;;
+gen-lf-018-ai1;LF-018;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;A harmincnyolcas retineált.;38;;;;;;38:retinalt;;;
+gen-lf-018-ai2;LF-018;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Harmincnyolcas, az még bent ül a csontban, retineált.;38;;;;;;38:retinalt;;;
+gen-lf-018-ai3;LF-018;Állapot kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Nézem, 38-as, retineált.;38;;;;;;38:retinalt;;;
+gen-lf-018-ai4;LF-018;Állapot kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;Retineált a harmincnyolcas fog.;38;;;;;;38:retinalt;;;
+gen-lf-018-ai5;LF-018;Állapot kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;A 38-as, ööö, retineált bölcsességfog.;38;;;;;;38:retinalt;;;
+gen-lf-019-s1;LF-019;Diagnózis;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, pulpitisz.;46;;;;;;;46:pulpitis;;
+gen-lf-019-s2;LF-019;Diagnózis;fejlesztési;sablon;2026-12-22;;16-os fog, pulpitis.;16;;;;;;;16:pulpitis;;
+gen-lf-019-s3;LF-019;Diagnózis;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, fogbélgyulladás.;26;;;;;;;26:pulpitis;;
+gen-lf-019-ai1;LF-019;Diagnózis;fejlesztési;AI;2026-12-22;claude-sonnet;A harminchatoson pulpitisz van.;36;;;;;;;36:pulpitis;;
+gen-lf-019-ai2;LF-019;Diagnózis;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos, diagnózis pulpitisz.;36;;;;;;;36:pulpitis;;
+gen-lf-019-ai3;LF-019;Diagnózis;fejlesztési;AI;2026-12-22;claude-sonnet;Szerintem a 36-os, ööö, pulpitisz.;36;;;;;;;36:pulpitis;;
+gen-lf-019-ai4;LF-019;Diagnózis;vizsga;AI;2026-12-22;claude-sonnet;Pulpitisz a harminchatos fogon.;36;;;;;;;36:pulpitis;;
+gen-lf-019-ai5;LF-019;Diagnózis;vizsga;AI;2026-12-22;claude-sonnet;A diagnózis a 36-osra pulpitisz.;36;;;;;;;36:pulpitis;;
+gen-lf-020-s1;LF-020;Diagnózis;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, periapikális elváltozás.;46;;;;;;;46:periapikalis-elvaltozas;;
+gen-lf-020-s2;LF-020;Diagnózis;fejlesztési;sablon;2026-12-22;;16-os fog, periapikális léziót látok.;16;;;;;;;16:periapikalis-elvaltozas;;
+gen-lf-020-s3;LF-020;Diagnózis;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, periapikális elváltozás látszik.;26;;;;;;;26:periapikalis-elvaltozas;;
+gen-lf-020-ai1;LF-020;Diagnózis;fejlesztési;AI;2026-12-22;claude-sonnet;A harminchatosnál periapikális elváltozás látható.;36;;;;;;;36:periapikalis-elvaltozas;;
+gen-lf-020-ai2;LF-020;Diagnózis;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos, diagnózis: periapikális elváltozás.;36;;;;;;;36:periapikalis-elvaltozas;;
+gen-lf-020-ai3;LF-020;Diagnózis;fejlesztési;AI;2026-12-22;claude-sonnet;A röntgenen a 36-osnál periapikális elváltozás.;36;;;;;;;36:periapikalis-elvaltozas;;
+gen-lf-020-ai4;LF-020;Diagnózis;vizsga;AI;2026-12-22;claude-sonnet;Periapikális elváltozást látok a harminchatoson.;36;;;;;;;36:periapikalis-elvaltozas;;
+gen-lf-020-ai5;LF-020;Diagnózis;vizsga;AI;2026-12-22;claude-sonnet;A 36-os gyökércsúcsánál periapikális elváltozás.;36;;;;;;;36:periapikalis-elvaltozas;;
+gen-lf-021-s1;LF-021;Parodontológia;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, tasakmélység öt milliméter, vérzés.;46;;;;;;46:tasakmelyseg-5mm 46:verzes;;;
+gen-lf-021-s2;LF-021;Parodontológia;fejlesztési;sablon;2026-12-22;;16-os fog, tasakmélység 5 milliméter, vérzik.;16;;;;;;16:tasakmelyseg-5mm 16:verzes;;;
+gen-lf-021-s3;LF-021;Parodontológia;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, tasakmélység öt milliméter, szondázásra vérzés.;26;;;;;;26:tasakmelyseg-5mm 26:verzes;;;
+gen-lf-021-ai1;LF-021;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;A harminchatosnál öt milliméter a tasakmélység és vérzik.;36;;;;;;36:tasakmelyseg-5mm 36:verzes;;;
+gen-lf-021-ai2;LF-021;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat, tasak öt milliméter, vérzés is van.;36;;;;;;36:tasakmelyseg-5mm 36:verzes;;;
+gen-lf-021-ai3;LF-021;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Négy, nem, öt milliméteres tasak a 36-oson, vérzés.;36;;;;;;36:tasakmelyseg-5mm 36:verzes;;;
+gen-lf-021-ai4;LF-021;Parodontológia;vizsga;AI;2026-12-22;claude-sonnet;A harminchatos körül öt milliméteres a tasakmélység, vérzés van.;36;;;;;;36:tasakmelyseg-5mm 36:verzes;;;
+gen-lf-021-ai5;LF-021;Parodontológia;vizsga;AI;2026-12-22;claude-sonnet;Tasakmélység a 36-oson öt milliméter, és vérzik.;36;;;;;;36:tasakmelyseg-5mm 36:verzes;;;
+gen-lf-022-s1;LF-022;Fogszín;fejlesztési;sablon;2026-12-22;;Fogszín A2.;;;;;;;;;egyéb;
+gen-lf-022-s2;LF-022;Fogszín;fejlesztési;sablon;2026-12-22;;Fogszín: A2.;;;;;;;;;egyéb;
+gen-lf-022-s3;LF-022;Fogszín;fejlesztési;sablon;2026-12-22;;A fogszín A2.;;;;;;;;;egyéb;
+gen-lf-022-ai1;LF-022;Fogszín;fejlesztési;AI;2026-12-22;claude-sonnet;A fogszín az A2 lesz.;;;;;;;;;egyéb;
+gen-lf-022-ai2;LF-022;Fogszín;fejlesztési;AI;2026-12-22;claude-sonnet;Színt néztünk, A2.;;;;;;;;;egyéb;
+gen-lf-022-ai3;LF-022;Fogszín;fejlesztési;AI;2026-12-22;claude-sonnet;Na, A3, nem, A2 a fogszín.;;;;;;;;;egyéb;
+gen-lf-022-ai4;LF-022;Fogszín;vizsga;AI;2026-12-22;claude-sonnet;A kiválasztott fogszín A2.;;;;;;;;;egyéb;
+gen-lf-022-ai5;LF-022;Fogszín;vizsga;AI;2026-12-22;claude-sonnet;Ööö, fogszín A2.;;;;;;;;;egyéb;
+gen-lf-023-s1;LF-023;Panasz;fejlesztési;sablon;2026-12-22;;A páciens hideg-meleg érzékenységre panaszkodik.;;;;;;;;;panasz;
+gen-lf-023-s2;LF-023;Panasz;fejlesztési;sablon;2026-12-22;;A beteg hideg-meleg érzékenységre panaszkodik.;;;;;;;;;panasz;
+gen-lf-023-s3;LF-023;Panasz;fejlesztési;sablon;2026-12-22;;Páciens hideg-meleg érzékenységre panaszkodik.;;;;;;;;;panasz;
+gen-lf-023-ai1;LF-023;Panasz;fejlesztési;AI;2026-12-22;claude-sonnet;Azt mondja, érzékeny hidegre-melegre, erre panaszkodik.;;;;;;;;;panasz;
+gen-lf-023-ai2;LF-023;Panasz;fejlesztési;AI;2026-12-22;claude-sonnet;Panasz: hideg-meleg érzékenység.;;;;;;;;;panasz;
+gen-lf-023-ai3;LF-023;Panasz;fejlesztési;AI;2026-12-22;claude-sonnet;Hát a páciens panaszolja, hogy hidegre és melegre érzékeny.;;;;;;;;;panasz;
+gen-lf-023-ai4;LF-023;Panasz;vizsga;AI;2026-12-22;claude-sonnet;A betegnek hidegre-melegre érzékeny a foga, erre panaszkodik.;;;;;;;;;panasz;
+gen-lf-023-ai5;LF-023;Panasz;vizsga;AI;2026-12-22;claude-sonnet;Hideg-meleg érzékenységre panaszkodik a páciens.;;;;;;;;;panasz;
+gen-lf-024-s1;LF-024;Gyógyszer / utasítás;fejlesztési;sablon;2026-12-22;;Ibuprofent javasoltam, napi háromszor.;;;;;;;;;tanács;
+gen-lf-024-s2;LF-024;Gyógyszer / utasítás;fejlesztési;sablon;2026-12-22;;Ibuprofent ajánlottam, napi 3-szor.;;;;;;;;;tanács;
+gen-lf-024-s3;LF-024;Gyógyszer / utasítás;fejlesztési;sablon;2026-12-22;;Ibuprofent javaslok, napi háromszor egyet.;;;;;;;;;tanács;
+gen-lf-024-ai1;LF-024;Gyógyszer / utasítás;fejlesztési;AI;2026-12-22;claude-sonnet;Javasoltam neki ibuprofent, naponta háromszor.;;;;;;;;;tanács;
+gen-lf-024-ai2;LF-024;Gyógyszer / utasítás;fejlesztési;AI;2026-12-22;claude-sonnet;Vegyen be ibuprofent napi háromszor, ezt javasoltam.;;;;;;;;;tanács;
+gen-lf-024-ai3;LF-024;Gyógyszer / utasítás;fejlesztési;AI;2026-12-22;claude-sonnet;Ibuprofen napi kétszer, nem, háromszor, ezt javasoltam.;;;;;;;;;tanács;
+gen-lf-024-ai4;LF-024;Gyógyszer / utasítás;vizsga;AI;2026-12-22;claude-sonnet;Fájdalomra ibuprofent javasoltam napi háromszor.;;;;;;;;;tanács;
+gen-lf-024-ai5;LF-024;Gyógyszer / utasítás;vizsga;AI;2026-12-22;claude-sonnet;Azt mondtam neki, ibuprofent javaslok, naponta háromszor.;;;;;;;;;tanács;
+gen-lf-025-s1;LF-025;Következő teendő;fejlesztési;sablon;2026-12-22;;Két hét múlva kontroll.;;;;kontroll;;;;;;
+gen-lf-025-s2;LF-025;Következő teendő;fejlesztési;sablon;2026-12-22;;14 nap múlva kontroll.;;;;kontroll;;;;;;
+gen-lf-025-s3;LF-025;Következő teendő;fejlesztési;sablon;2026-12-22;;Két héten belül kontroll.;;;;kontroll;;;;;;
+gen-lf-025-ai1;LF-025;Következő teendő;fejlesztési;AI;2026-12-22;claude-sonnet;Jöjjön vissza kontrollra két hét múlva.;;;;kontroll;;;;;;
+gen-lf-025-ai2;LF-025;Következő teendő;fejlesztési;AI;2026-12-22;claude-sonnet;Akkor két hét múlva kontrollra várjuk.;;;;kontroll;;;;;;
+gen-lf-025-ai3;LF-025;Következő teendő;fejlesztési;AI;2026-12-22;claude-sonnet;Kontroll, ööö, két hét múlva.;;;;kontroll;;;;;;
+gen-lf-025-ai4;LF-025;Következő teendő;vizsga;AI;2026-12-22;claude-sonnet;Kontroll két hét múlva.;;;;kontroll;;;;;;
+gen-lf-025-ai5;LF-025;Következő teendő;vizsga;AI;2026-12-22;claude-sonnet;Két hét múlva nézzük meg, kontroll.;;;;kontroll;;;;;;
+gen-lf-026-s1;LF-026;Javasolt kezelés határidővel;fejlesztési;sablon;2026-12-22;;A harminchatos fog gyökérkezelése szükséges két héten belül.;36;;;36:gyoker;;;;;;
+gen-lf-026-s2;LF-026;Javasolt kezelés határidővel;fejlesztési;sablon;2026-12-22;;A 46-os fog gyökérkezelése szükséges 14 napon belül.;46;;;46:gyoker;;;;;;
+gen-lf-026-s3;LF-026;Javasolt kezelés határidővel;fejlesztési;sablon;2026-12-22;;A jobb felső hatos fog gyökérkezelése szükséges 2 héten belül.;16;;;16:gyoker;;;;;;
+gen-lf-026-ai1;LF-026;Javasolt kezelés határidővel;fejlesztési;AI;2026-12-22;claude-sonnet;A huszonhatost két héten belül gyökérkezelni kell.;26;;;26:gyoker;;;;;;
+gen-lf-026-ai2;LF-026;Javasolt kezelés határidővel;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhatos, javaslom a gyökérkezelést két héten belül.;26;;;26:gyoker;;;;;;
+gen-lf-026-ai3;LF-026;Javasolt kezelés határidővel;fejlesztési;AI;2026-12-22;claude-sonnet;Szükséges lenne a 26-os gyökérkezelése, két héten belül.;26;;;26:gyoker;;;;;;
+gen-lf-026-ai4;LF-026;Javasolt kezelés határidővel;vizsga;AI;2026-12-22;claude-sonnet;Két héten belül szükséges a huszonhatos gyökérkezelése.;26;;;26:gyoker;;;;;;
+gen-lf-026-ai5;LF-026;Javasolt kezelés határidővel;vizsga;AI;2026-12-22;claude-sonnet;A 26-os fog gyökérkezelésre szorul, két héten belül.;26;;;26:gyoker;;;;;;
+gen-lf-027-s1;LF-027;Korona / híd, fogtartomány;fejlesztési;sablon;2026-12-22;;Híd huszonnégyes-től huszonhatos-ig.;24 25 26;;24-26:hid;;;;25:hidtag;;;
+gen-lf-027-s2;LF-027;Korona / híd, fogtartomány;fejlesztési;sablon;2026-12-22;;Egy híd: 34-es-től 36-os-ig.;34 35 36;;34-36:hid;;;;35:hidtag;;;
+gen-lf-027-s3;LF-027;Korona / híd, fogtartomány;fejlesztési;sablon;2026-12-22;;Készült egy híd: jobb alsó négyes-től jobb alsó hatos-ig.;44 45 46;;44-46:hid;;;;45:hidtag;;;
+gen-lf-027-ai1;LF-027;Korona / híd, fogtartomány;fejlesztési;AI;2026-12-22;claude-sonnet;Híd készült tizennégytől tizenhatig.;14 15 16;;14-16:hid;;;;15:hidtag;;;
+gen-lf-027-ai2;LF-027;Korona / híd, fogtartomány;fejlesztési;AI;2026-12-22;claude-sonnet;Tizennégy-tizenhat híd.;14 15 16;;14-16:hid;;;;15:hidtag;;;
+gen-lf-027-ai3;LF-027;Korona / híd, fogtartomány;fejlesztési;AI;2026-12-22;claude-sonnet;Akkor egy híd, tizennégytől tizenhatig.;14 15 16;;14-16:hid;;;;15:hidtag;;;
+gen-lf-027-ai4;LF-027;Korona / híd, fogtartomány;vizsga;AI;2026-12-22;claude-sonnet;Tizennégytől tizenhatig híd.;14 15 16;;14-16:hid;;;;15:hidtag;;;
+gen-lf-027-ai5;LF-027;Korona / híd, fogtartomány;vizsga;AI;2026-12-22;claude-sonnet;Egy hidat csináltunk tizennégytől tizenhatig.;14 15 16;;14-16:hid;;;;15:hidtag;;;
+gen-lf-028-s1;LF-028;Lefolyás / megjegyzés;fejlesztési;sablon;2026-12-22;;A páciens jól tűrte a beavatkozást.;;;;;;;;;lefolyás;
+gen-lf-028-s2;LF-028;Lefolyás / megjegyzés;fejlesztési;sablon;2026-12-22;;A beteg jól tűrte a kezelést.;;;;;;;;;lefolyás;
+gen-lf-028-s3;LF-028;Lefolyás / megjegyzés;fejlesztési;sablon;2026-12-22;;Páciens jól tűrte a beavatkozást.;;;;;;;;;lefolyás;
+gen-lf-028-ai1;LF-028;Lefolyás / megjegyzés;fejlesztési;AI;2026-12-22;claude-sonnet;Jól bírta a beavatkozást a páciens.;;;;;;;;;lefolyás;
+gen-lf-028-ai2;LF-028;Lefolyás / megjegyzés;fejlesztési;AI;2026-12-22;claude-sonnet;A beavatkozást jól tűrte.;;;;;;;;;lefolyás;
+gen-lf-028-ai3;LF-028;Lefolyás / megjegyzés;fejlesztési;AI;2026-12-22;claude-sonnet;Na, a beteg jól viselte az egészet.;;;;;;;;;lefolyás;
+gen-lf-028-ai4;LF-028;Lefolyás / megjegyzés;vizsga;AI;2026-12-22;claude-sonnet;A páciens a beavatkozást jól tűrte.;;;;;;;;;lefolyás;
+gen-lf-028-ai5;LF-028;Lefolyás / megjegyzés;vizsga;AI;2026-12-22;claude-sonnet;Szépen, jól tűrte a kezelést.;;;;;;;;;lefolyás;
+gen-lf-029-s1;LF-029;Érzéstelenítés;fejlesztési;sablon;2026-12-22;;Vezetéses érzéstelenítés a tizenhatos fognál, két ampulla artikain.;16;;vezeteses;;amp;amp=2;;;érzéstelenítés;
+gen-lf-029-s2;LF-029;Érzéstelenítés;fejlesztési;sablon;2026-12-22;;Vezetéses a 26-os fognál, három ampulla artikain.;26;;vezeteses;;amp;amp=3;;;érzéstelenítés;
+gen-lf-029-s3;LF-029;Érzéstelenítés;fejlesztési;sablon;2026-12-22;;Vezetéses anesztézia a bal alsó hatos fognál, egy ampulla artikain.;36;;vezeteses;;amp;amp=1;;;érzéstelenítés;
+gen-lf-029-ai1;LF-029;Érzéstelenítés;fejlesztési;AI;2026-12-22;claude-sonnet;A negyvenhatoshoz vezetéses, két ampulla artikain.;46;;vezeteses;;amp;amp=2;;;érzéstelenítés;
+gen-lf-029-ai2;LF-029;Érzéstelenítés;fejlesztési;AI;2026-12-22;claude-sonnet;Adtam vezetéses érzéstelenítést a 46-oshoz, artikain két ampulla.;46;;vezeteses;;amp;amp=2;;;érzéstelenítés;
+gen-lf-029-ai3;LF-029;Érzéstelenítés;fejlesztési;AI;2026-12-22;claude-sonnet;Negyvenhatos, vezetéses érzéstelenítés, egy, nem, két ampulla artikain.;46;;vezeteses;;amp;amp=2;;;érzéstelenítés;
+gen-lf-029-ai4;LF-029;Érzéstelenítés;vizsga;AI;2026-12-22;claude-sonnet;A negyvenhatos vezetéses érzéstelenítéséhez két ampulla artikaint adtam.;46;;vezeteses;;amp;amp=2;;;érzéstelenítés;
+gen-lf-029-ai5;LF-029;Érzéstelenítés;vizsga;AI;2026-12-22;claude-sonnet;Két ampulla artikain, vezetéses érzéstelenítés, negyvenhatos.;46;;vezeteses;;amp;amp=2;;;érzéstelenítés;
+gen-lf-030-s1;LF-030;Érzéstelenítés;fejlesztési;sablon;2026-12-22;;Infiltrációs érzéstelenítés a harmincegyes fognál, egy ampulla artikain.;31;;;;amp;amp=1;;;érzéstelenítés;
+gen-lf-030-s2;LF-030;Érzéstelenítés;fejlesztési;sablon;2026-12-22;;Infiltrációs érzéstelenítés a 41-es fognál, két ampulla artikaint.;41;;;;amp;amp=2;;;érzéstelenítés;
+gen-lf-030-s3;LF-030;Érzéstelenítés;fejlesztési;sablon;2026-12-22;;Infiltrációs érzéstelenítés a jobb felső egyes fognál, egy ampulla Ultracain.;11;;;;amp;amp=1;;;érzéstelenítés;
+gen-lf-030-ai1;LF-030;Érzéstelenítés;fejlesztési;AI;2026-12-22;claude-sonnet;A huszonegyeshez infiltrációs, egy ampulla artikain.;21;;;;amp;amp=1;;;érzéstelenítés;
+gen-lf-030-ai2;LF-030;Érzéstelenítés;fejlesztési;AI;2026-12-22;claude-sonnet;Infiltrációsan érzéstelenítettem a 21-est, egy ampulla artikain.;21;;;;amp;amp=1;;;érzéstelenítés;
+gen-lf-030-ai3;LF-030;Érzéstelenítés;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonegyes, infiltrációs érzéstelenítés, egy ampulla artikain ment el.;21;;;;amp;amp=1;;;érzéstelenítés;
+gen-lf-030-ai4;LF-030;Érzéstelenítés;vizsga;AI;2026-12-22;claude-sonnet;Egy ampulla artikain infiltrációs érzéstelenítésként a huszonegyesnél.;21;;;;amp;amp=1;;;érzéstelenítés;
+gen-lf-030-ai5;LF-030;Érzéstelenítés;vizsga;AI;2026-12-22;claude-sonnet;A 21-es fogra infiltrációs érzéstelenítés, artikain egy ampulla.;21;;;;amp;amp=1;;;érzéstelenítés;
+gen-lf-031-s1;LF-031;Diagnózis;fejlesztési;sablon;2026-12-22;;Negyvenhetes fog, mély szuvasodás.;47;;;;;;47:szuvas;47:szuvasodas-mely;;
+gen-lf-031-s2;LF-031;Diagnózis;fejlesztési;sablon;2026-12-22;;17-es fog, mély karies.;17;;;;;;17:szuvas;17:szuvasodas-mely;;
+gen-lf-031-s3;LF-031;Diagnózis;fejlesztési;sablon;2026-12-22;;Bal felső hetes fog, mély caries.;27;;;;;;27:szuvas;27:szuvasodas-mely;;
+gen-lf-031-ai1;LF-031;Diagnózis;fejlesztési;AI;2026-12-22;claude-sonnet;A harminchetesen mély szuvasodás van.;37;;;;;;37:szuvas;37:szuvasodas-mely;;
+gen-lf-031-ai2;LF-031;Diagnózis;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchetes, mély szuvasodás, szuvas rendesen.;37;;;;;;37:szuvas;37:szuvasodas-mely;;
+gen-lf-031-ai3;LF-031;Diagnózis;fejlesztési;AI;2026-12-22;claude-sonnet;Hát a 37-esben mély a szuvasodás.;37;;;;;;37:szuvas;37:szuvasodas-mely;;
+gen-lf-031-ai4;LF-031;Diagnózis;vizsga;AI;2026-12-22;claude-sonnet;Mély szuvasodást találtam a harminchetes fogon.;37;;;;;;37:szuvas;37:szuvasodas-mely;;
+gen-lf-031-ai5;LF-031;Diagnózis;vizsga;AI;2026-12-22;claude-sonnet;A 37-es, hát, mély szuvasodás.;37;;;;;;37:szuvas;37:szuvasodas-mely;;
+gen-lf-032-s1;LF-032;Szövődmény;fejlesztési;sablon;2026-12-22;;Foghúzás közben letört a gyökércsúcs.;;;huzas;;;;;;szövődmény;
+gen-lf-032-s2;LF-032;Szövődmény;fejlesztési;sablon;2026-12-22;;Extrakció közben letört a gyökércsúcs.;;;huzas;;;;;;szövődmény;
+gen-lf-032-s3;LF-032;Szövődmény;fejlesztési;sablon;2026-12-22;;Húzás közben letört a gyökércsúcs.;;;huzas;;;;;;szövődmény;
+gen-lf-032-ai1;LF-032;Szövődmény;fejlesztési;AI;2026-12-22;claude-sonnet;Sajnos foghúzás közben a gyökércsúcs letört.;;;huzas;;;;;;szövődmény;
+gen-lf-032-ai2;LF-032;Szövődmény;fejlesztési;AI;2026-12-22;claude-sonnet;A foghúzásnál letört a gyökér csúcsa, gyökércsúcs letört.;;;huzas;;;;;;szövődmény;
+gen-lf-032-ai3;LF-032;Szövődmény;fejlesztési;AI;2026-12-22;claude-sonnet;Foghúzás volt, közben letört a gyökércsúcs.;;;huzas;;;;;;szövődmény;
+gen-lf-032-ai4;LF-032;Szövődmény;vizsga;AI;2026-12-22;claude-sonnet;A foghúzás során letört a gyökércsúcs.;;;huzas;;;;;;szövődmény;
+gen-lf-032-ai5;LF-032;Szövődmény;vizsga;AI;2026-12-22;claude-sonnet;Húzás közben, sajnos, letört a gyökércsúcs, foghúzás.;;;huzas;;;;;;szövődmény;
+gen-lf-033-s1;LF-033;Szövődmény;fejlesztési;sablon;2026-12-22;;A páciens rosszul lett, erősen vérzett.;;;;;;;;;szövődmény;
+gen-lf-033-s2;LF-033;Szövődmény;fejlesztési;sablon;2026-12-22;;A beteg rosszul lett, erősen vérzett.;;;;;;;;;szövődmény;
+gen-lf-033-s3;LF-033;Szövődmény;fejlesztési;sablon;2026-12-22;;Páciens rosszul lett, erősen vérzett.;;;;;;;;;szövődmény;
+gen-lf-033-ai1;LF-033;Szövődmény;fejlesztési;AI;2026-12-22;claude-sonnet;Közben rosszul lett a beteg, és erősen vérzett.;;;;;;;;;szövődmény;
+gen-lf-033-ai2;LF-033;Szövődmény;fejlesztési;AI;2026-12-22;claude-sonnet;Erős vérzés volt, a páciens rosszul lett.;;;;;;;;;szövődmény;
+gen-lf-033-ai3;LF-033;Szövődmény;fejlesztési;AI;2026-12-22;claude-sonnet;Na, rosszul lett a páciens, nagyon vérzett.;;;;;;;;;szövődmény;
+gen-lf-033-ai4;LF-033;Szövődmény;vizsga;AI;2026-12-22;claude-sonnet;A beteg erősen vérzett és rosszul lett.;;;;;;;;;szövődmény;
+gen-lf-033-ai5;LF-033;Szövődmény;vizsga;AI;2026-12-22;claude-sonnet;Ööö, a páciens rosszul lett közben, erős vérzés volt.;;;;;;;;;szövődmény;
+gen-lf-034-s1;LF-034;Tájékoztatás;fejlesztési;sablon;2026-12-22;;Tájékoztattam a kockázatokról, a páciens beleegyezett.;;;;;;;;;tájékoztatás;
+gen-lf-034-s2;LF-034;Tájékoztatás;fejlesztési;sablon;2026-12-22;;Felvilágosítottam a kockázatokról, a páciens beleegyezett.;;;;;;;;;tájékoztatás;
+gen-lf-034-s3;LF-034;Tájékoztatás;fejlesztési;sablon;2026-12-22;;Tájékoztattuk a kockázatokról, a páciens beleegyezett.;;;;;;;;;tájékoztatás;
+gen-lf-034-ai1;LF-034;Tájékoztatás;fejlesztési;AI;2026-12-22;claude-sonnet;A kockázatokról tájékoztattam, beleegyezett a páciens.;;;;;;;;;tájékoztatás;
+gen-lf-034-ai2;LF-034;Tájékoztatás;fejlesztési;AI;2026-12-22;claude-sonnet;Elmondtam a kockázatokat, tájékoztattam, beleegyezett.;;;;;;;;;tájékoztatás;
+gen-lf-034-ai3;LF-034;Tájékoztatás;fejlesztési;AI;2026-12-22;claude-sonnet;A páciens a kockázatokról szóló tájékoztatás után beleegyezett.;;;;;;;;;tájékoztatás;
+gen-lf-034-ai4;LF-034;Tájékoztatás;vizsga;AI;2026-12-22;claude-sonnet;Tájékoztattam a beteget a kockázatokról, ő beleegyezett.;;;;;;;;;tájékoztatás;
+gen-lf-034-ai5;LF-034;Tájékoztatás;vizsga;AI;2026-12-22;claude-sonnet;Kockázatokról tájékoztatás megtörtént, a páciens beleegyezett.;;;;;;;;;tájékoztatás;
+gen-lf-035-s1;LF-035;Pontosítás (több diktálás);fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, kompozit tömés. Nem, a negyvenhetes.;47;;47:tomes;;;;;;;
+gen-lf-035-s2;LF-035;Pontosítás (több diktálás);fejlesztési;sablon;2026-12-22;;16-os fog, kompozit tömés. Nem, a 17-es.;17;;17:tomes;;;;;;;
+gen-lf-035-s3;LF-035;Pontosítás (több diktálás);fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, kompozit tömés. Nem, a bal felső hetes.;27;;27:tomes;;;;;;;
+gen-lf-035-ai1;LF-035;Pontosítás (több diktálás);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat, kompozit tömés. Nem, bocs, a harminchetes.;37;;37:tomes;;;;;;;
+gen-lf-035-ai2;LF-035;Pontosítás (több diktálás);fejlesztési;AI;2026-12-22;claude-sonnet;Kompozit tömés a 36-osra. Javítom, a 37-es.;37;;37:tomes;;;;;;;
+gen-lf-035-ai3;LF-035;Pontosítás (több diktálás);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos tömés, kompozit. Ja nem, harminchetes volt.;37;;37:tomes;;;;;;;
+gen-lf-035-ai4;LF-035;Pontosítás (több diktálás);vizsga;AI;2026-12-22;claude-sonnet;A harminchatosra kompozit tömés. Nem, a harminchetes.;37;;37:tomes;;;;;;;
+gen-lf-035-ai5;LF-035;Pontosítás (több diktálás);vizsga;AI;2026-12-22;claude-sonnet;Fog 36, kompozit tömés. Bocs, nem, a 37-es.;37;;37:tomes;;;;;;;
+gen-lf-036-s1;LF-036;Pontosítás (több diktálás);fejlesztési;sablon;2026-12-22;;Két ampulla artikain. Mégis három ampulla artikain.;;;;;amp;amp=3;;;;
+gen-lf-036-s2;LF-036;Pontosítás (több diktálás);fejlesztési;sablon;2026-12-22;;Először két ampulla artikain. Mégis 3 ampulla artikain.;;;;;amp;amp=3;;;;
+gen-lf-036-s3;LF-036;Pontosítás (több diktálás);fejlesztési;sablon;2026-12-22;;Beadtam két ampulla artikain. Mégis három ampulla artikain.;;;;;amp;amp=3;;;;
+gen-lf-036-ai1;LF-036;Pontosítás (több diktálás);fejlesztési;AI;2026-12-22;claude-sonnet;Két ampulla artikain ment el. Mégis három ampulla artikain.;;;;;amp;amp=3;;;;
+gen-lf-036-ai2;LF-036;Pontosítás (több diktálás);fejlesztési;AI;2026-12-22;claude-sonnet;Artikain két ampulla. Nem, mégis három ampulla artikain.;;;;;amp;amp=3;;;;
+gen-lf-036-ai3;LF-036;Pontosítás (több diktálás);fejlesztési;AI;2026-12-22;claude-sonnet;Két ampulla artikain. Ööö, három ampulla lett végül az artikain.;;;;;amp;amp=3;;;;
+gen-lf-036-ai4;LF-036;Pontosítás (több diktálás);vizsga;AI;2026-12-22;claude-sonnet;Adtam két ampulla artikaint. Mégis három ampulla artikain.;;;;;amp;amp=3;;;;
+gen-lf-036-ai5;LF-036;Pontosítás (több diktálás);vizsga;AI;2026-12-22;claude-sonnet;Artikain, két ampulla. Javítom: mégis három ampulla artikain.;;;;;amp;amp=3;;;;
+gen-lf-037-s1;LF-037;Ismétlés (több diktálás);fejlesztési;sablon;2026-12-22;;Ibuprofent javasoltam, napi kétszer. Ibuprofent javasoltam, napi háromszor.;;;;;;;;;tanács;
+gen-lf-037-s2;LF-037;Ismétlés (több diktálás);fejlesztési;sablon;2026-12-22;;Ibuprofent ajánlottam, napi kétszer. Ibuprofent ajánlottam, napi háromszor.;;;;;;;;;tanács;
+gen-lf-037-s3;LF-037;Ismétlés (több diktálás);fejlesztési;sablon;2026-12-22;;Ibuprofent javaslok, napi kétszer. Ibuprofent javaslok, napi háromszor.;;;;;;;;;tanács;
+gen-lf-037-ai1;LF-037;Ismétlés (több diktálás);fejlesztési;AI;2026-12-22;claude-sonnet;Ibuprofen napi kétszer javasolva. Mégis napi háromszor javaslom az ibuprofent.;;;;;;;;;tanács;
+gen-lf-037-ai2;LF-037;Ismétlés (több diktálás);fejlesztési;AI;2026-12-22;claude-sonnet;Javasoltam ibuprofent napi kétszer. Javasoltam ibuprofent napi háromszor.;;;;;;;;;tanács;
+gen-lf-037-ai3;LF-037;Ismétlés (több diktálás);fejlesztési;AI;2026-12-22;claude-sonnet;Ibuprofent ajánlottam naponta kétszer. Bocs, ibuprofent naponta háromszor ajánlottam.;;;;;;;;;tanács;
+gen-lf-037-ai4;LF-037;Ismétlés (több diktálás);vizsga;AI;2026-12-22;claude-sonnet;Napi kétszer ibuprofent javasoltam. Inkább napi háromszor javaslom az ibuprofent.;;;;;;;;;tanács;
+gen-lf-037-ai5;LF-037;Ismétlés (több diktálás);vizsga;AI;2026-12-22;claude-sonnet;Ibuprofent javasolok napi kétszer. Ibuprofent javasolok napi háromszor.;;;;;;;;;tanács;
+gen-lf-038-s1;LF-038;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. huszonhatos bukkális: három kettő három, vérzik.;26;;;;;;26:tasak-b-3-2-3 26:verzes;;;
+gen-lf-038-s2;LF-038;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. 36-os bukkális: három kettő három, vérzés.;36;;;;;;36:tasak-b-3-2-3 36:verzes;;;
+gen-lf-038-s3;LF-038;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. jobb alsó hatos bukkális: három kettő három, vérzést látok.;46;;;;;;46:tasak-b-3-2-3 46:verzes;;;
+gen-lf-038-ai1;LF-038;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. Tizenhat bukkálisan három, kettő, három, és vérzik.;16;;;;;;16:tasak-b-3-2-3 16:verzes;;;
+gen-lf-038-ai2;LF-038;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. 16 bukkális, 3 2 3, vérzés.;16;;;;;;16:tasak-b-3-2-3 16:verzes;;;
+gen-lf-038-ai3;LF-038;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. Na, tizenhatos bukkális: három kettő három, vérzik.;16;;;;;;16:tasak-b-3-2-3 16:verzes;;;
+gen-lf-038-ai4;LF-038;Parodontológia;vizsga;AI;2026-12-22;claude-sonnet;Parodontális státusz. A tizenhatos bukkálisan három-kettő-három, vérzik.;16;;;;;;16:tasak-b-3-2-3 16:verzes;;;
+gen-lf-038-ai5;LF-038;Parodontológia;vizsga;AI;2026-12-22;claude-sonnet;Parodontális státusz. Tizenhat, bukkális, három kettő három, vérzés.;16;;;;;;16:tasak-b-3-2-3 16:verzes;;;
+gen-lf-039-s1;LF-039;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. Először tizenhat: három kettő három, négy három három. Három kettő kettő, kettő kettő három.;15 16;;;;;;15:tasak-b-3-2-2 15:tasak-l-2-2-3 16:tasak-b-3-2-3 16:tasak-l-4-3-3;;;
+gen-lf-039-s2;LF-039;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. Kezdjük, tizenhat: három kettő három, négy három három. Három kettő kettő, kettő kettő három.;15 16;;;;;;15:tasak-b-3-2-2 15:tasak-l-2-2-3 16:tasak-b-3-2-3 16:tasak-l-4-3-3;;;
+gen-lf-039-s3;LF-039;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. Elsőnek tizenhat: három kettő három, négy három három. Három kettő kettő, kettő kettő három.;15 16;;;;;;15:tasak-b-3-2-2 15:tasak-l-2-2-3 16:tasak-b-3-2-3 16:tasak-l-4-3-3;;;
+gen-lf-039-ai1;LF-039;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. Tizenhatos: három kettő három, négy három három. Három kettő kettő, kettő kettő három.;15 16;;;;;;15:tasak-b-3-2-2 15:tasak-l-2-2-3 16:tasak-b-3-2-3 16:tasak-l-4-3-3;;;
+gen-lf-039-ai2;LF-039;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. 16: 3 2 3, 4 3 3. 3 2 2, 2 2 3.;15 16;;;;;;15:tasak-b-3-2-2 15:tasak-l-2-2-3 16:tasak-b-3-2-3 16:tasak-l-4-3-3;;;
+gen-lf-039-ai3;LF-039;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. Akkor tizenhat: három kettő három, négy három három. Három kettő kettő, kettő kettő három.;15 16;;;;;;15:tasak-b-3-2-2 15:tasak-l-2-2-3 16:tasak-b-3-2-3 16:tasak-l-4-3-3;;;
+gen-lf-039-ai4;LF-039;Parodontológia;vizsga;AI;2026-12-22;claude-sonnet;Parodontális státusz. Tizenhatos fog: három kettő három, négy három három. Három kettő kettő, kettő kettő három.;15 16;;;;;;15:tasak-b-3-2-2 15:tasak-l-2-2-3 16:tasak-b-3-2-3 16:tasak-l-4-3-3;;;
+gen-lf-039-ai5;LF-039;Parodontológia;vizsga;AI;2026-12-22;claude-sonnet;Parodontális státusz. Kezdem: tizenhat: három kettő három, négy három három. Három kettő kettő, kettő kettő három.;15 16;;;;;;15:tasak-b-3-2-2 15:tasak-l-2-2-3 16:tasak-b-3-2-3 16:tasak-l-4-3-3;;;
+gen-lf-040-s1;LF-040;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. negyvenegyes: kettő kettő három, mozgathatóság kettő.;41;;;;;;41:tasak-b-2-2-3 41:mozgathatosag-2;;;
+gen-lf-040-s2;LF-040;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. 11-es: kettő kettő három, mozgathatóság 2.;11;;;;;;11:tasak-b-2-2-3 11:mozgathatosag-2;;;
+gen-lf-040-s3;LF-040;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. bal felső egyes: kettő kettő három, mozgathatóság kettes.;21;;;;;;21:tasak-b-2-2-3 21:mozgathatosag-2;;;
+gen-lf-040-ai1;LF-040;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. Harmincegyes: kettő, kettő, három. Mozgathatóság kettő.;31;;;;;;31:tasak-b-2-2-3 31:mozgathatosag-2;;;
+gen-lf-040-ai2;LF-040;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. 31: 2 2 3, mozgathatóság 2.;31;;;;;;31:tasak-b-2-2-3 31:mozgathatosag-2;;;
+gen-lf-040-ai3;LF-040;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. Harmincegy, kettő kettő három, a mozgathatóság kettő.;31;;;;;;31:tasak-b-2-2-3 31:mozgathatosag-2;;;
+gen-lf-040-ai4;LF-040;Parodontológia;vizsga;AI;2026-12-22;claude-sonnet;Parodontális státusz. A harmincegyesen kettő kettő három, mozgathatóság kettő.;31;;;;;;31:tasak-b-2-2-3 31:mozgathatosag-2;;;
+gen-lf-040-ai5;LF-040;Parodontológia;vizsga;AI;2026-12-22;claude-sonnet;Parodontális státusz. Harmincegyes fog: kettő-kettő-három, mozgathatóság kettő.;31;;;;;;31:tasak-b-2-2-3 31:mozgathatosag-2;;;
+gen-lf-041-s1;LF-041;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. tizenhatos bukkális: öt négy öt. Vissza. Öt négy négy.;16;;;;;;16:tasak-b-5-4-4;;;
+gen-lf-041-s2;LF-041;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. 26-os bukkális: öt négy öt. Vissza. Öt négy négy.;26;;;;;;26:tasak-b-5-4-4;;;
+gen-lf-041-s3;LF-041;Parodontológia;fejlesztési;sablon;2026-12-22;;Parodontális státusz. bal alsó hatos bukkális: öt négy öt. Vissza. Öt négy négy.;36;;;;;;36:tasak-b-5-4-4;;;
+gen-lf-041-ai1;LF-041;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. Negyvenhatos bukkális: öt négy öt. Vissza. Öt négy négy.;46;;;;;;46:tasak-b-5-4-4;;;
+gen-lf-041-ai2;LF-041;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. 46 bukkális: 5 4 5. Vissza. 5 4 4.;46;;;;;;46:tasak-b-5-4-4;;;
+gen-lf-041-ai3;LF-041;Parodontológia;fejlesztési;AI;2026-12-22;claude-sonnet;Parodontális státusz. Negyvenhat bukkálisan öt négy öt. Vissza. Öt négy négy.;46;;;;;;46:tasak-b-5-4-4;;;
+gen-lf-041-ai4;LF-041;Parodontológia;vizsga;AI;2026-12-22;claude-sonnet;Parodontális státusz. A negyvenhatos bukkális: öt négy öt. Vissza. Öt négy négy.;46;;;;;;46:tasak-b-5-4-4;;;
+gen-lf-041-ai5;LF-041;Parodontológia;vizsga;AI;2026-12-22;claude-sonnet;Parodontális státusz. Negyvenhatos, bukkális: öt, négy, öt. Vissza. Öt, négy, négy.;46;;;;;;46:tasak-b-5-4-4;;;
+gen-lf-042-s1;LF-042;Státusz kezelés közben;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, kompozit tömés. huszonnyolcas és harmincnyolcas hiányzik, huszonhatos korona.;26 28 38 46;;46:tomes;;;;26:korona 28:hianyzik 38:hianyzik;;;
+gen-lf-042-s2;LF-042;Státusz kezelés közben;fejlesztési;sablon;2026-12-22;;16-os fog, kompozit tömés. 38-as és 48-as hiányzik, 36-os korona.;36 38 48 16;;16:tomes;;;;36:korona 38:hianyzik 48:hianyzik;;;
+gen-lf-042-s3;LF-042;Státusz kezelés közben;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, kompozit tömés. jobb alsó nyolcas és jobb felső nyolcas hiányzik, jobb alsó hatos korona.;46 48 18 26;;26:tomes;;;;46:korona 48:hianyzik 18:hianyzik;;;
+gen-lf-042-ai1;LF-042;Státusz kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatoson kompozit tömés. Tizennyolc, huszonnyolc hiányzik, a tizenhat korona.;16 18 28 36;;36:tomes;;;;16:korona 18:hianyzik 28:hianyzik;;;
+gen-lf-042-ai2;LF-042;Státusz kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Megcsináltam a 36-os kompozit tömését. A 18 és a 28 hiányzik, 16 korona.;16 18 28 36;;36:tomes;;;;16:korona 18:hianyzik 28:hianyzik;;;
+gen-lf-042-ai3;LF-042;Státusz kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat, kompozit tömés. Közben látom: tizennyolc és huszonnyolc hiányzik, tizenhat korona.;16 18 28 36;;36:tomes;;;;16:korona 18:hianyzik 28:hianyzik;;;
+gen-lf-042-ai4;LF-042;Státusz kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;A harminchatos kompozit tömést kapott. Tizennyolc meg huszonnyolc hiányzik, tizenhaton korona.;16 18 28 36;;36:tomes;;;;16:korona 18:hianyzik 28:hianyzik;;;
+gen-lf-042-ai5;LF-042;Státusz kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;Fog 36, kompozit tömés. 18 és 28 hiányzik. 16 korona.;16 18 28 36;;36:tomes;;;;16:korona 18:hianyzik 28:hianyzik;;;
+gen-lf-043-s1;LF-043;Státusz kezelés közben;fejlesztési;sablon;2026-12-22;;Tizenháromtól huszonháromig ép.;11 12 13 21 22 23;;;;;;11:ep 12:ep 13:ep 21:ep 22:ep 23:ep;;;
+gen-lf-043-s2;LF-043;Státusz kezelés közben;fejlesztési;sablon;2026-12-22;;13-tól 23-ig minden ép.;11 12 13 21 22 23;;;;;;11:ep 12:ep 13:ep 21:ep 22:ep 23:ep;;;
+gen-lf-043-s3;LF-043;Státusz kezelés közben;fejlesztési;sablon;2026-12-22;;A tizenháromtól a huszonháromig ép.;11 12 13 21 22 23;;;;;;11:ep 12:ep 13:ep 21:ep 22:ep 23:ep;;;
+gen-lf-043-ai1;LF-043;Státusz kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Tizenháromtól huszonháromig minden fog ép.;11 12 13 21 22 23;;;;;;11:ep 12:ep 13:ep 21:ep 22:ep 23:ep;;;
+gen-lf-043-ai2;LF-043;Státusz kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Tizenháromtól huszonháromig, na, ép.;11 12 13 21 22 23;;;;;;11:ep 12:ep 13:ep 21:ep 22:ep 23:ep;;;
+gen-lf-043-ai3;LF-043;Státusz kezelés közben;fejlesztési;AI;2026-12-22;claude-sonnet;Elöl tizenháromtól huszonháromig épek a fogak.;11 12 13 21 22 23;;;;;;11:ep 12:ep 13:ep 21:ep 22:ep 23:ep;;;
+gen-lf-043-ai4;LF-043;Státusz kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;Tizenháromtól huszonháromig ép minden.;11 12 13 21 22 23;;;;;;11:ep 12:ep 13:ep 21:ep 22:ep 23:ep;;;
+gen-lf-043-ai5;LF-043;Státusz kezelés közben;vizsga;AI;2026-12-22;claude-sonnet;A 13-tól a 23-ig ép.;11 12 13 21 22 23;;;;;;11:ep 12:ep 13:ep 21:ep 22:ep 23:ep;;;
+gen-lf-044-s1;LF-044;Parodontológia (szóbeli jelzés);fejlesztési;sablon;2026-12-22;;Most a paro. huszonhatos bukkális: három kettő három. Paro kész. negyvenhatos fog, okkluzális tömés.;26 46;46O;46:tomes;;;;26:tasak-b-3-2-3;;;
+gen-lf-044-s2;LF-044;Parodontológia (szóbeli jelzés);fejlesztési;sablon;2026-12-22;;Most a paro. 36-os bukkális: három kettő három. Paro kész. 16-os fog, okkluzális tömés.;36 16;16O;16:tomes;;;;36:tasak-b-3-2-3;;;
+gen-lf-044-s3;LF-044;Parodontológia (szóbeli jelzés);fejlesztési;sablon;2026-12-22;;Most a paro. jobb alsó hatos bukkális: három kettő három. Paro kész. bal felső hatos fog, okkluzális tömés.;46 26;26O;26:tomes;;;;46:tasak-b-3-2-3;;;
+gen-lf-044-ai1;LF-044;Parodontológia (szóbeli jelzés);fejlesztési;AI;2026-12-22;claude-sonnet;Most a paro. Tizenhatos bukkális: három kettő három. Paro kész. Harminchatoson okkluzális tömés.;16 36;36O;36:tomes;;;;16:tasak-b-3-2-3;;;
+gen-lf-044-ai2;LF-044;Parodontológia (szóbeli jelzés);fejlesztési;AI;2026-12-22;claude-sonnet;Akkor most a paro. 16 bukkális: 3 2 3. Paro kész. 36 okkluzális tömés.;16 36;36O;36:tomes;;;;16:tasak-b-3-2-3;;;
+gen-lf-044-ai3;LF-044;Parodontológia (szóbeli jelzés);fejlesztési;AI;2026-12-22;claude-sonnet;Most a paro. Tizenhat bukkálisan három kettő három. Paro kész. Fog harminchat, rágófelszíni, okkluzális tömés.;16 36;36O;36:tomes;;;;16:tasak-b-3-2-3;;;
+gen-lf-044-ai4;LF-044;Parodontológia (szóbeli jelzés);vizsga;AI;2026-12-22;claude-sonnet;Most a paro. 16 bukkális: három kettő három. Paro kész. A harminchatosra okkluzális tömés.;16 36;36O;36:tomes;;;;16:tasak-b-3-2-3;;;
+gen-lf-044-ai5;LF-044;Parodontológia (szóbeli jelzés);vizsga;AI;2026-12-22;claude-sonnet;Most a paro. Tizenhatos, bukkális, három-kettő-három. Paro kész. 36-os fog, okkluzális tömés.;16 36;36O;36:tomes;;;;16:tasak-b-3-2-3;;;
+gen-lf-045-s1;LF-045;Vegyes diktálás;fejlesztési;sablon;2026-12-22;;Negyvenhetes szuvas, tömés. huszonnyolcas hiányzik. Tasakmérés. tizenhatos bukkális: négy három négy. Vissza a kezeléshez. Kérek két tampont.;28 47 16;;47:tomes;;tamp;tamp=2;47:szuvas 28:hianyzik 16:tasak-b-4-3-4;;;
+gen-lf-045-s2;LF-045;Vegyes diktálás;fejlesztési;sablon;2026-12-22;;17-es szuvas, tömés. 38-as hiányzik. Tasakmérés. 26-os bukkális: négy három négy. Vissza a kezeléshez. Kérek két tampont.;38 17 26;;17:tomes;;tamp;tamp=2;17:szuvas 38:hianyzik 26:tasak-b-4-3-4;;;
+gen-lf-045-s3;LF-045;Vegyes diktálás;fejlesztési;sablon;2026-12-22;;Bal felső hetes szuvas, tömés. jobb alsó nyolcas hiányzik. Tasakmérés. bal alsó hatos bukkális: négy három négy. Vissza a kezeléshez. Kérek két tampont.;48 27 36;;27:tomes;;tamp;tamp=2;27:szuvas 48:hianyzik 36:tasak-b-4-3-4;;;
+gen-lf-045-ai1;LF-045;Vegyes diktálás;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchetes szuvas, tömés. Tizennyolc hiányzik. Tasakmérés. Negyvenhat bukkális: négy három négy. Vissza a kezeléshez. Kérek két tampont.;18 37 46;;37:tomes;;tamp;tamp=2;37:szuvas 18:hianyzik 46:tasak-b-4-3-4;;;
+gen-lf-045-ai2;LF-045;Vegyes diktálás;fejlesztési;AI;2026-12-22;claude-sonnet;37 szuvas, betömtük, tömés. 18 hiányzik. Tasakmérés. 46 bukkális: 4 3 4. Vissza a kezeléshez. Két tampont kérek.;18 37 46;;37:tomes;;tamp;tamp=2;37:szuvas 18:hianyzik 46:tasak-b-4-3-4;;;
+gen-lf-045-ai3;LF-045;Vegyes diktálás;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchét szuvas, tömés. A tizennyolc hiányzik. Tasakmérés. Negyvenhat bukkális, négy három négy. Vissza a kezeléshez. Kérnék két tampont.;18 37 46;;37:tomes;;tamp;tamp=2;37:szuvas 18:hianyzik 46:tasak-b-4-3-4;;;
+gen-lf-045-ai4;LF-045;Vegyes diktálás;vizsga;AI;2026-12-22;claude-sonnet;A harminchetes szuvas, tömést kap. Tizennyolc hiányzik. Tasakmérés. 46 bukkális: négy három négy. Vissza a kezeléshez. Kérek két tampont.;18 37 46;;37:tomes;;tamp;tamp=2;37:szuvas 18:hianyzik 46:tasak-b-4-3-4;;;
+gen-lf-045-ai5;LF-045;Vegyes diktálás;vizsga;AI;2026-12-22;claude-sonnet;Fog 37, szuvas, tömés. Fog 18 hiányzik. Tasakmérés. Negyvenhatos bukkális: négy-három-négy. Vissza a kezeléshez. Két tampont kérek szépen.;18 37 46;;37:tomes;;tamp;tamp=2;37:szuvas 18:hianyzik 46:tasak-b-4-3-4;;;
+gen-lf-046-s1;LF-046;Vizit fajtája (időpontból);fejlesztési;sablon;2026-12-22;;Huszonnyolcas és harmincnyolcas hiányzik, negyvenhatos tömött.;28 38 46;;;;;;28:hianyzik 38:hianyzik 46:tomott;;;
+gen-lf-046-s2;LF-046;Vizit fajtája (időpontból);fejlesztési;sablon;2026-12-22;;38-as és 48-as hiányzik, 16-os tömött.;38 48 16;;;;;;38:hianyzik 48:hianyzik 16:tomott;;;
+gen-lf-046-s3;LF-046;Vizit fajtája (időpontból);fejlesztési;sablon;2026-12-22;;Jobb alsó nyolcas és jobb felső nyolcas hiányzik, bal felső hatos tömött.;48 18 26;;;;;;48:hianyzik 18:hianyzik 26:tomott;;;
+gen-lf-046-ai1;LF-046;Vizit fajtája (időpontból);fejlesztési;AI;2026-12-22;claude-sonnet;Tizennyolc, huszonnyolc hiányzik, a harminchat tömött.;18 28 36;;;;;;18:hianyzik 28:hianyzik 36:tomott;;;
+gen-lf-046-ai2;LF-046;Vizit fajtája (időpontból);fejlesztési;AI;2026-12-22;claude-sonnet;A 18 meg a 28 hiányzik, 36-os tömött.;18 28 36;;;;;;18:hianyzik 28:hianyzik 36:tomott;;;
+gen-lf-046-ai3;LF-046;Vizit fajtája (időpontból);fejlesztési;AI;2026-12-22;claude-sonnet;Na, tizennyolc és huszonnyolc hiányzik, harminchatos tömött.;18 28 36;;;;;;18:hianyzik 28:hianyzik 36:tomott;;;
+gen-lf-046-ai4;LF-046;Vizit fajtája (időpontból);vizsga;AI;2026-12-22;claude-sonnet;A tizennyolcas és a huszonnyolcas hiányzik, a harminchatos tömött.;18 28 36;;;;;;18:hianyzik 28:hianyzik 36:tomott;;;
+gen-lf-046-ai5;LF-046;Vizit fajtája (időpontból);vizsga;AI;2026-12-22;claude-sonnet;Hiányzik 18, 28. A 36 tömött.;18 28 36;;;;;;18:hianyzik 28:hianyzik 36:tomott;;;
+gen-lf-047-s1;LF-047;Vizit fajtája (időpontból);fejlesztési;sablon;2026-12-22;;Huszonhatos bukkális: három kettő három, vérzik.;26;;;;;;26:tasak-b-3-2-3 26:verzes;;;
+gen-lf-047-s2;LF-047;Vizit fajtája (időpontból);fejlesztési;sablon;2026-12-22;;36-os bukkális: három kettő három, vérzés.;36;;;;;;36:tasak-b-3-2-3 36:verzes;;;
+gen-lf-047-s3;LF-047;Vizit fajtája (időpontból);fejlesztési;sablon;2026-12-22;;Jobb alsó hatos bukkális: három kettő három, vérzést látok.;46;;;;;;46:tasak-b-3-2-3 46:verzes;;;
+gen-lf-047-ai1;LF-047;Vizit fajtája (időpontból);fejlesztési;AI;2026-12-22;claude-sonnet;Tizenhatos bukkálisan három, kettő, három, vérzik.;16;;;;;;16:tasak-b-3-2-3 16:verzes;;;
+gen-lf-047-ai2;LF-047;Vizit fajtája (időpontból);fejlesztési;AI;2026-12-22;claude-sonnet;16 bukkális 3 2 3, vérzés.;16;;;;;;16:tasak-b-3-2-3 16:verzes;;;
+gen-lf-047-ai3;LF-047;Vizit fajtája (időpontból);fejlesztési;AI;2026-12-22;claude-sonnet;Akkor tizenhat bukkális: három kettő három, és vérzik.;16;;;;;;16:tasak-b-3-2-3 16:verzes;;;
+gen-lf-047-ai4;LF-047;Vizit fajtája (időpontból);vizsga;AI;2026-12-22;claude-sonnet;Tizenhat, bukkális oldalon három kettő három, vérzik.;16;;;;;;16:tasak-b-3-2-3 16:verzes;;;
+gen-lf-047-ai5;LF-047;Vizit fajtája (időpontból);vizsga;AI;2026-12-22;claude-sonnet;A tizenhatos bukkális: három-kettő-három, vérzés.;16;;;;;;16:tasak-b-3-2-3 16:verzes;;;
+gen-lf-048-s1;LF-048;Vizit fajtája (időpont nélkül);fejlesztési;sablon;2026-12-22;;Huszonhatos korona, a többi ép.;26;;;;;;26:korona;;;
+gen-lf-048-s2;LF-048;Vizit fajtája (időpont nélkül);fejlesztési;sablon;2026-12-22;;36-os korona, a többi fog ép.;36;;;;;;36:korona;;;
+gen-lf-048-s3;LF-048;Vizit fajtája (időpont nélkül);fejlesztési;sablon;2026-12-22;;Jobb alsó hatos korona, a többi teljesen ép.;46;;;;;;46:korona;;;
+gen-lf-048-ai1;LF-048;Vizit fajtája (időpont nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Tizenhatos korona, a többi fog ép.;16;;;;;;16:korona;;;
+gen-lf-048-ai2;LF-048;Vizit fajtája (időpont nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;A 16-oson korona, a többi ép.;16;;;;;;16:korona;;;
+gen-lf-048-ai3;LF-048;Vizit fajtája (időpont nélkül);fejlesztési;AI;2026-12-22;claude-sonnet;Tizenhat korona, minden más ép, a többi ép.;16;;;;;;16:korona;;;
+gen-lf-048-ai4;LF-048;Vizit fajtája (időpont nélkül);vizsga;AI;2026-12-22;claude-sonnet;A tizenhaton korona van, a többi ép.;16;;;;;;16:korona;;;
+gen-lf-048-ai5;LF-048;Vizit fajtája (időpont nélkül);vizsga;AI;2026-12-22;claude-sonnet;Korona a tizenhatoson, a többi ép.;16;;;;;;16:korona;;;
+gen-lf-049-s1;LF-049;Vizit fajtája (eltérés a tervezettől);fejlesztési;sablon;2026-12-22;;Huszonnyolcas hiányzik. negyvenhatos fog, okkluzális tömés.;28 46;46O;46:tomes;;;;28:hianyzik;;;
+gen-lf-049-s2;LF-049;Vizit fajtája (eltérés a tervezettől);fejlesztési;sablon;2026-12-22;;38-as hiányzik. 16-os fog, okkluzális tömés.;38 16;16O;16:tomes;;;;38:hianyzik;;;
+gen-lf-049-s3;LF-049;Vizit fajtája (eltérés a tervezettől);fejlesztési;sablon;2026-12-22;;Jobb alsó nyolcas hiányzik. bal felső hatos fog, okkluzális tömés.;48 26;26O;26:tomes;;;;48:hianyzik;;;
+gen-lf-049-ai1;LF-049;Vizit fajtája (eltérés a tervezettől);fejlesztési;AI;2026-12-22;claude-sonnet;Tizennyolc hiányzik. Harminchatoson okkluzális tömés.;18 36;36O;36:tomes;;;;18:hianyzik;;;
+gen-lf-049-ai2;LF-049;Vizit fajtája (eltérés a tervezettől);fejlesztési;AI;2026-12-22;claude-sonnet;A 18-as hiányzik. A 36-osra okkluzális tömést tettem.;18 36;36O;36:tomes;;;;18:hianyzik;;;
+gen-lf-049-ai3;LF-049;Vizit fajtája (eltérés a tervezettől);fejlesztési;AI;2026-12-22;claude-sonnet;Na, tizennyolc hiányzik. Harminchat, okkluzális tömés.;18 36;36O;36:tomes;;;;18:hianyzik;;;
+gen-lf-049-ai4;LF-049;Vizit fajtája (eltérés a tervezettől);vizsga;AI;2026-12-22;claude-sonnet;A tizennyolcas hiányzik. A harminchatos fogon okkluzális tömés készült.;18 36;36O;36:tomes;;;;18:hianyzik;;;
+gen-lf-049-ai5;LF-049;Vizit fajtája (eltérés a tervezettől);vizsga;AI;2026-12-22;claude-sonnet;Fog 18 hiányzik. Fog 36, okkluzális tömés.;18 36;36O;36:tomes;;;;18:hianyzik;;;
+gen-lf-050-s1;LF-050;Státusz és kezelés (fogszám + „fog” + állapot);fejlesztési;sablon;2026-12-22;;Huszonnyolcas fog hiányzik. huszonhetes fog tömött. huszonhatos fog ép. tizenhatos fog korona. Most a kezelés. negyvenhatos fog, meziális okkluzális kompozit tömés.;26 27 28 46 16;46M 46O;46:tomes;;;;28:hianyzik 27:tomott 26:ep 16:korona;;;
+gen-lf-050-s2;LF-050;Státusz és kezelés (fogszám + „fog” + állapot);fejlesztési;sablon;2026-12-22;;38-as fog hiányzik. 37-es fog tömött. 36-os fog ép. 26-os fog korona. Most a kezelés. 16-os fog, meziális okkluzális kompozit tömés.;36 37 38 16 26;16M 16O;16:tomes;;;;38:hianyzik 37:tomott 36:ep 26:korona;;;
+gen-lf-050-s3;LF-050;Státusz és kezelés (fogszám + „fog” + állapot);fejlesztési;sablon;2026-12-22;;Jobb alsó nyolcas fog hiányzik. jobb alsó hetes fog tömött. jobb alsó hatos fog ép. bal alsó hatos fog korona. Most a kezelés. bal felső hatos fog, meziális okkluzális kompozit tömés.;46 47 48 26 36;26M 26O;26:tomes;;;;48:hianyzik 47:tomott 46:ep 36:korona;;;
+gen-lf-050-ai1;LF-050;Státusz és kezelés (fogszám + „fog” + állapot);fejlesztési;AI;2026-12-22;claude-sonnet;18-as hiányzik. 17-es tömött. 16-os ép. 46-os fog korona. Most a kezelés. 36-os fog, MO kompozit tömés.;16 17 18 36 46;36M 36O;36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona;;;
+gen-lf-050-ai2;LF-050;Státusz és kezelés (fogszám + „fog” + állapot);fejlesztési;AI;2026-12-22;claude-sonnet;Tizennyolcas fog hiányzik. Tizenhetes fog tömött. Tizenhatos fog ép. Negyvenhatos fog korona. Most a kezelés. Harminchatos fog, meziális okkluzális kompozit tömés.;16 17 18 36 46;36M 36O;36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona;;;
+gen-lf-050-ai3;LF-050;Státusz és kezelés (fogszám + „fog” + állapot);fejlesztési;AI;2026-12-22;claude-sonnet;18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. A 36-os fogon MO kompozit tömés.;16 17 18 36 46;36M 36O;36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona;;;
+gen-lf-050-ai4;LF-050;Státusz és kezelés (fogszám + „fog” + állapot);vizsga;AI;2026-12-22;claude-sonnet;18 hiányzik. 17 tömött. 16 ép. 46 korona. Most a kezelés. 36, meziális okkluzális kompozit tömés.;16 17 18 36 46;36M 36O;36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona;;;
+gen-lf-050-ai5;LF-050;Státusz és kezelés (fogszám + „fog” + állapot);vizsga;AI;2026-12-22;claude-sonnet;A 18-as fog hiányzik. A 17-es fog tömött. A 16-os fog ép. A 46-os fog korona. Most a kezelés. A 36-os fog MO kompozit tömést kap.;16 17 18 36 46;36M 36O;36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona;;;
+gen-lf-051-s1;LF-051;Státusz és kezelés (váltószavakkal);fejlesztési;sablon;2026-12-22;;Státuszfelvétel. huszonnyolcas fog hiányzik. huszonhetes fog tömött. huszonhatos fog ép. tizenhatos fog korona. Most a kezelés. negyvenhatos fog, meziális okkluzális kompozit tömés.;26 27 28 46 16;46M 46O;statuszfelvetel 46:tomes;;;;28:hianyzik 27:tomott 26:ep 16:korona;;;
+gen-lf-051-s2;LF-051;Státusz és kezelés (váltószavakkal);fejlesztési;sablon;2026-12-22;;Státuszfelvétel. 38-as fog hiányzik. 37-es fog tömött. 36-os fog ép. 26-os fog korona. Most a kezelés. 16-os fog, meziális okkluzális kompozit tömés.;36 37 38 16 26;16M 16O;statuszfelvetel 16:tomes;;;;38:hianyzik 37:tomott 36:ep 26:korona;;;
+gen-lf-051-s3;LF-051;Státusz és kezelés (váltószavakkal);fejlesztési;sablon;2026-12-22;;Státuszfelvétel. jobb alsó nyolcas fog hiányzik. jobb alsó hetes fog tömött. jobb alsó hatos fog ép. bal alsó hatos fog korona. Most a kezelés. bal felső hatos fog, meziális okkluzális kompozit tömés.;46 47 48 26 36;26M 26O;statuszfelvetel 26:tomes;;;;48:hianyzik 47:tomott 46:ep 36:korona;;;
+gen-lf-051-ai1;LF-051;Státusz és kezelés (váltószavakkal);fejlesztési;AI;2026-12-22;claude-sonnet;Státuszfelvétel. 18-as hiányzik. 17-es tömött. 16-os ép. 46-os fog korona. Most a kezelés. 36-os fog, MO kompozit tömés.;16 17 18 36 46;36M 36O;statuszfelvetel 36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona;;;
+gen-lf-051-ai2;LF-051;Státusz és kezelés (váltószavakkal);fejlesztési;AI;2026-12-22;claude-sonnet;Státuszfelvétel. Tizennyolcas fog hiányzik. Tizenhetes fog tömött. Tizenhatos fog ép. Negyvenhatos fog korona. Most a kezelés. Harminchatos fog, meziális okkluzális kompozit tömés.;16 17 18 36 46;36M 36O;statuszfelvetel 36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona;;;
+gen-lf-051-ai3;LF-051;Státusz és kezelés (váltószavakkal);fejlesztési;AI;2026-12-22;claude-sonnet;Státuszfelvétel. 18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. A 36-os fogon MO kompozit tömés.;16 17 18 36 46;36M 36O;statuszfelvetel 36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona;;;
+gen-lf-051-ai4;LF-051;Státusz és kezelés (váltószavakkal);vizsga;AI;2026-12-22;claude-sonnet;Státuszfelvétel. 18 hiányzik. 17 tömött. 16 ép. 46-os fog korona. Most a kezelés. 36, meziális okkluzális kompozit tömés.;16 17 18 36 46;36M 36O;statuszfelvetel 36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona;;;
+gen-lf-051-ai5;LF-051;Státusz és kezelés (váltószavakkal);vizsga;AI;2026-12-22;claude-sonnet;Státuszfelvétel. A 18-as fog hiányzik. A 17-es fog tömött. A 16-os fog ép. A 46-os fog korona. Most a kezelés. A 36-os fog MO kompozit tömést kap.;16 17 18 36 46;36M 36O;statuszfelvetel 36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona;;;
+gen-lf-052-s1;LF-052;Fogszín (tételhez, státusz-mondat után);fejlesztési;sablon;2026-12-22;;Státuszfelvétel. huszonnyolcas fog hiányzik. huszonhetes fog tömött. huszonhatos fog ép. tizenhatos fog korona. Most a kezelés. negyvenhatos fog, meziális okkluzális kompozit tömés. tizenhetes fog szuvas. A2-es fogszín. A beteg két óráig ne egyen.;26 27 28 46 16 17;46M 46O;statuszfelvetel 46:tomes;;;;28:hianyzik 27:tomott 26:ep 16:korona 17:szuvas;;;
+gen-lf-052-s2;LF-052;Fogszín (tételhez, státusz-mondat után);fejlesztési;sablon;2026-12-22;;Státuszfelvétel. 38-as fog hiányzik. 37-es fog tömött. 36-os fog ép. 26-os fog korona. Most a kezelés. 16-os fog, meziális okkluzális kompozit tömés. 27-es fog szuvas. A2-es fogszín. A beteg két óráig ne egyen.;36 37 38 16 26 27;16M 16O;statuszfelvetel 16:tomes;;;;38:hianyzik 37:tomott 36:ep 26:korona 27:szuvas;;;
+gen-lf-052-s3;LF-052;Fogszín (tételhez, státusz-mondat után);fejlesztési;sablon;2026-12-22;;Státuszfelvétel. jobb alsó nyolcas fog hiányzik. jobb alsó hetes fog tömött. jobb alsó hatos fog ép. bal alsó hatos fog korona. Most a kezelés. bal felső hatos fog, meziális okkluzális kompozit tömés. bal alsó hetes fog szuvas. A2-es fogszín. A beteg két óráig ne egyen.;46 47 48 26 36 37;26M 26O;statuszfelvetel 26:tomes;;;;48:hianyzik 47:tomott 46:ep 36:korona 37:szuvas;;;
+gen-lf-052-ai1;LF-052;Fogszín (tételhez, státusz-mondat után);fejlesztési;AI;2026-12-22;claude-sonnet;Státuszfelvétel. 18-as hiányzik. 17-es tömött. 16-os ép. 46-os fog korona. Most a kezelés. 36-os fog, MO kompozit tömés. 47-es szuvas. Fogszín A2. Két óráig ne egyen a beteg.;16 17 18 36 46 47;36M 36O;statuszfelvetel 36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona 47:szuvas;;;
+gen-lf-052-ai2;LF-052;Fogszín (tételhez, státusz-mondat után);fejlesztési;AI;2026-12-22;claude-sonnet;Státuszfelvétel. Tizennyolcas fog hiányzik. Tizenhetes fog tömött. Tizenhatos fog ép. Negyvenhatos fog korona. Most a kezelés. Harminchatos fog, meziális okkluzális kompozit tömés. Negyvenhetes fog szuvas. A2-es szín. Két órán át ne egyen.;16 17 18 36 46 47;36M 36O;statuszfelvetel 36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona 47:szuvas;;;
+gen-lf-052-ai3;LF-052;Fogszín (tételhez, státusz-mondat után);fejlesztési;AI;2026-12-22;claude-sonnet;Státuszfelvétel. 18-as fog hiányzik. 17-es fog tömött. 16-os fog ép. 46-os fog korona. Most a kezelés. A 36-os fogon MO kompozit tömés. A 47-es szuvas. A2 fogszín. A páciens két óráig ne egyen.;16 17 18 36 46 47;36M 36O;statuszfelvetel 36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona 47:szuvas;;;
+gen-lf-052-ai4;LF-052;Fogszín (tételhez, státusz-mondat után);vizsga;AI;2026-12-22;claude-sonnet;Státuszfelvétel. 18 hiányzik. 17 tömött. 16 ép. 46-os fog korona. Most a kezelés. 36, meziális okkluzális kompozit tömés. 47-es fog szuvas. Fogszín A2. A beteg két óráig ne egyen.;16 17 18 36 46 47;36M 36O;statuszfelvetel 36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona 47:szuvas;;;
+gen-lf-052-ai5;LF-052;Fogszín (tételhez, státusz-mondat után);vizsga;AI;2026-12-22;claude-sonnet;Státuszfelvétel. A 18-as fog hiányzik. A 17-es fog tömött. A 16-os fog ép. A 46-os fog korona. Most a kezelés. A 36-os fog MO kompozit tömést kap. A 47-es fog szuvas. A2-es fogszín. A beteg két óráig ne egyen.;16 17 18 36 46 47;36M 36O;statuszfelvetel 36:tomes;;;;18:hianyzik 17:tomott 16:ep 46:korona 47:szuvas;;;
+gen-lf-053-s1;LF-053;Tagadás;fejlesztési;sablon;2026-12-22;;A negyvenhatos fogat nem húztuk ki, csak ideiglenes tömést kapott.;46;;46:ideigtomes;;;;;;;elvégzett:46:huzas
+gen-lf-053-s2;LF-053;Tagadás;fejlesztési;sablon;2026-12-22;;A 16-os fogat nem húztuk ki, csak ideiglenes tömést kapott.;16;;16:ideigtomes;;;;;;;elvégzett:16:huzas
+gen-lf-053-s3;LF-053;Tagadás;fejlesztési;sablon;2026-12-22;;A bal felső hatos fogat nem húztuk ki, csak ideiglenes tömést kapott.;26;;26:ideigtomes;;;;;;;elvégzett:26:huzas
+gen-lf-053-ai1;LF-053;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;A harminchatost végül nem húztuk ki, ideiglenes tömést kapott.;36;;36:ideigtomes;;;;;;;elvégzett:36:huzas
+gen-lf-053-ai2;LF-053;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;Nem lett kihúzva a 36-os, csak ideiglenes tömés.;36;;36:ideigtomes;;;;;;;elvégzett:36:huzas
+gen-lf-053-ai3;LF-053;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos: húzás nem volt, ideiglenes tömést tettem bele.;36;;36:ideigtomes;;;;;;;elvégzett:36:huzas
+gen-lf-053-ai4;LF-053;Tagadás;vizsga;AI;2026-12-22;claude-sonnet;A 36-ost nem kellett kihúzni, nem húztuk ki, ideiglenes tömést kapott.;36;;36:ideigtomes;;;;;;;elvégzett:36:huzas
+gen-lf-053-ai5;LF-053;Tagadás;vizsga;AI;2026-12-22;claude-sonnet;Harminchatos fog: nem húztuk ki, csak ideiglenesen betömtük, ideiglenes tömés.;36;;36:ideigtomes;;;;;;;elvégzett:36:huzas
+gen-lf-054-s1;LF-054;Tagadás;fejlesztési;sablon;2026-12-22;;Nem kellett érzésteleníteni.;;;;;;;;;;anyag:amp
+gen-lf-054-s2;LF-054;Tagadás;fejlesztési;sablon;2026-12-22;;Nem volt szükség érzésteleníteni.;;;;;;;;;;anyag:amp
+gen-lf-054-s3;LF-054;Tagadás;fejlesztési;sablon;2026-12-22;;Nem kellett most érzésteleníteni.;;;;;;;;;;anyag:amp
+gen-lf-054-ai1;LF-054;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;Érzésteleníteni most nem kellett.;;;;;;;;;;anyag:amp
+gen-lf-054-ai2;LF-054;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;Nem adtam érzéstelenítőt, nem kellett.;;;;;;;;;;anyag:amp
+gen-lf-054-ai3;LF-054;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;Na, nem is kellett érzésteleníteni.;;;;;;;;;;anyag:amp
+gen-lf-054-ai4;LF-054;Tagadás;vizsga;AI;2026-12-22;claude-sonnet;Most nem kellett érzéstelenítés.;;;;;;;;;;anyag:amp
+gen-lf-054-ai5;LF-054;Tagadás;vizsga;AI;2026-12-22;claude-sonnet;A beavatkozáshoz nem kellett érzésteleníteni.;;;;;;;;;;anyag:amp
+gen-lf-055-s1;LF-055;Tagadás;fejlesztési;sablon;2026-12-22;;Érzéstelenítés nélkül dolgoztunk.;;;;;;;;;;anyag:amp
+gen-lf-055-s2;LF-055;Tagadás;fejlesztési;sablon;2026-12-22;;Érzéstelenítő nélkül dolgoztunk.;;;;;;;;;;anyag:amp
+gen-lf-055-s3;LF-055;Tagadás;fejlesztési;sablon;2026-12-22;;Anesztézia nélkül dolgoztunk.;;;;;;;;;;anyag:amp
+gen-lf-055-ai1;LF-055;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;Ma érzéstelenítés nélkül ment a dolog.;;;;;;;;;;anyag:amp
+gen-lf-055-ai2;LF-055;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;Érzéstelenítés nélkül csináltuk meg.;;;;;;;;;;anyag:amp
+gen-lf-055-ai3;LF-055;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;Nem kért, érzéstelenítés nélkül dolgoztam.;;;;;;;;;;anyag:amp
+gen-lf-055-ai4;LF-055;Tagadás;vizsga;AI;2026-12-22;claude-sonnet;Az egészet érzéstelenítés nélkül csináltuk.;;;;;;;;;;anyag:amp
+gen-lf-055-ai5;LF-055;Tagadás;vizsga;AI;2026-12-22;claude-sonnet;Érzéstelenítő nélkül dolgoztam.;;;;;;;;;;anyag:amp
+gen-lf-056-s1;LF-056;Tagadás;fejlesztési;sablon;2026-12-22;;A páciens nem kért érzéstelenítést, a negyvenhatos fogat nem tömtük.;46;;;;;;;;;elvégzett:46:tomes anyag:amp
+gen-lf-056-s2;LF-056;Tagadás;fejlesztési;sablon;2026-12-22;;A páciens nem kért érzéstelenítést, a 16-os fogat nem tömtük.;16;;;;;;;;;elvégzett:16:tomes anyag:amp
+gen-lf-056-s3;LF-056;Tagadás;fejlesztési;sablon;2026-12-22;;A páciens nem kért érzéstelenítést, a bal felső hatos fogat nem tömtük.;26;;;;;;;;;elvégzett:26:tomes anyag:amp
+gen-lf-056-ai1;LF-056;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;Érzéstelenítést nem kért a páciens, a harminchatost nem tömtük.;36;;;;;;;;;elvégzett:36:tomes anyag:amp
+gen-lf-056-ai2;LF-056;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;A 36-ost ma nem tömtük be, és érzéstelenítést sem kért.;36;;;;;;;;;elvégzett:36:tomes anyag:amp
+gen-lf-056-ai3;LF-056;Tagadás;fejlesztési;AI;2026-12-22;claude-sonnet;Nem kért érzéstelenítőt. Harminchatos tömés nem történt, nem tömtük.;36;;;;;;;;;elvégzett:36:tomes anyag:amp
+gen-lf-056-ai4;LF-056;Tagadás;vizsga;AI;2026-12-22;claude-sonnet;A harminchatost nem tömtük, a páciens érzéstelenítést nem kért.;36;;;;;;;;;elvégzett:36:tomes anyag:amp
+gen-lf-056-ai5;LF-056;Tagadás;vizsga;AI;2026-12-22;claude-sonnet;Nem kért érzéstelenítést a beteg, és a 36-os tömése sem történt meg, nem tömtük.;36;;;;;;;;;elvégzett:36:tomes anyag:amp
+gen-lf-057-s1;LF-057;Eltávolítás-ige;fejlesztési;sablon;2026-12-22;;Akkor kezdjük, a páciens panaszmentes, a tizenhatos fogon fogkő van, azt eltávolítottuk, utána polírozás.;16;;fogko;;;;;;;elvégzett:16:huzas
+gen-lf-057-s2;LF-057;Eltávolítás-ige;fejlesztési;sablon;2026-12-22;;Akkor kezdjük, a páciens panaszmentes, a 26-os fogon fogkő van, azt eltávolítottuk, utána polírozás.;26;;fogko;;;;;;;elvégzett:26:huzas
+gen-lf-057-s3;LF-057;Eltávolítás-ige;fejlesztési;sablon;2026-12-22;;Akkor kezdjük, a páciens panaszmentes, a bal alsó hatos fogon fogkő van, azt eltávolítottuk, utána polírozás.;36;;fogko;;;;;;;elvégzett:36:huzas
+gen-lf-057-ai1;LF-057;Eltávolítás-ige;fejlesztési;AI;2026-12-22;claude-sonnet;Panaszmentes a beteg, a negyvenhatoson fogkő, leszedtük, aztán políroztunk.;46;;fogko;;;;;;;elvégzett:46:huzas
+gen-lf-057-ai2;LF-057;Eltávolítás-ige;fejlesztési;AI;2026-12-22;claude-sonnet;A 46-oson lévő fogkövet eltávolítottuk, majd polírozás. A páciens panaszmentes.;46;;fogko;;;;;;;elvégzett:46:huzas
+gen-lf-057-ai3;LF-057;Eltávolítás-ige;fejlesztési;AI;2026-12-22;claude-sonnet;Na kezdjük. Panaszmentes. Negyvenhatos, fogkő, eltávolítottam, polírozás.;46;;fogko;;;;;;;elvégzett:46:huzas
+gen-lf-057-ai4;LF-057;Eltávolítás-ige;vizsga;AI;2026-12-22;claude-sonnet;A páciens panaszmentes. A 46-os fogon fogkő volt, eltávolítottuk, políroztuk.;46;;fogko;;;;;;;elvégzett:46:huzas
+gen-lf-057-ai5;LF-057;Eltávolítás-ige;vizsga;AI;2026-12-22;claude-sonnet;Negyvenhatoson fogkő, eltávolítva, utána polírozás, a beteg panaszmentes.;46;;fogko;;;;;;;elvégzett:46:huzas
+gen-lf-058-s1;LF-058;Eltávolítás-ige;fejlesztési;sablon;2026-12-22;;A régi tömést eltávolítottam a negyvenhatos fogból.;46;;;;;;;;;elvégzett:46:tomes elvégzett:46:huzas
+gen-lf-058-s2;LF-058;Eltávolítás-ige;fejlesztési;sablon;2026-12-22;;A régi tömést kivettem a 16-os fogból.;16;;;;;;;;;elvégzett:16:tomes elvégzett:16:huzas
+gen-lf-058-s3;LF-058;Eltávolítás-ige;fejlesztési;sablon;2026-12-22;;A régi tömést kifúrtam a bal felső hatos fogból.;26;;;;;;;;;elvégzett:26:tomes elvégzett:26:huzas
+gen-lf-058-ai1;LF-058;Eltávolítás-ige;fejlesztési;AI;2026-12-22;claude-sonnet;A harminchatosból kiszedtem a régi tömést.;36;;;;;;;;;elvégzett:36:tomes elvégzett:36:huzas
+gen-lf-058-ai2;LF-058;Eltávolítás-ige;fejlesztési;AI;2026-12-22;claude-sonnet;A 36-os régi tömése eltávolítva.;36;;;;;;;;;elvégzett:36:tomes elvégzett:36:huzas
+gen-lf-058-ai3;LF-058;Eltávolítás-ige;fejlesztési;AI;2026-12-22;claude-sonnet;Eltávolítottam a régi tömést a harminchatos fogból.;36;;;;;;;;;elvégzett:36:tomes elvégzett:36:huzas
+gen-lf-058-ai4;LF-058;Eltávolítás-ige;vizsga;AI;2026-12-22;claude-sonnet;A harminchatos fogból eltávolítottam a régi tömést.;36;;;;;;;;;elvégzett:36:tomes elvégzett:36:huzas
+gen-lf-058-ai5;LF-058;Eltávolítás-ige;vizsga;AI;2026-12-22;claude-sonnet;Kivettem a 36-osból a régi tömést.;36;;;;;;;;;elvégzett:36:tomes elvégzett:36:huzas
+gen-lf-059-s1;LF-059;Eltávolítás-ige;fejlesztési;sablon;2026-12-22;;A harmincegyes fogon a régi koronát levettük.;31;;31:ko06;;;;;;;elvégzett:31:korona állapot:31:korona
+gen-lf-059-s2;LF-059;Eltávolítás-ige;fejlesztési;sablon;2026-12-22;;A 41-es fogon a régi koronát eltávolítottuk.;41;;41:ko06;;;;;;;elvégzett:41:korona állapot:41:korona
+gen-lf-059-s3;LF-059;Eltávolítás-ige;fejlesztési;sablon;2026-12-22;;A jobb felső egyes fogon a régi koronát leszedtük.;11;;11:ko06;;;;;;;elvégzett:11:korona állapot:11:korona
+gen-lf-059-ai1;LF-059;Eltávolítás-ige;fejlesztési;AI;2026-12-22;claude-sonnet;A huszonegyesről levettük a régi koronát.;21;;21:ko06;;;;;;;elvégzett:21:korona állapot:21:korona
+gen-lf-059-ai2;LF-059;Eltávolítás-ige;fejlesztési;AI;2026-12-22;claude-sonnet;A 21-es régi koronája lejött, eltávolítottuk a koronát.;21;;21:ko06;;;;;;;elvégzett:21:korona állapot:21:korona
+gen-lf-059-ai3;LF-059;Eltávolítás-ige;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonegyes, régi korona eltávolítása.;21;;21:ko06;;;;;;;elvégzett:21:korona állapot:21:korona
+gen-lf-059-ai4;LF-059;Eltávolítás-ige;vizsga;AI;2026-12-22;claude-sonnet;Levettük a huszonegyes fogon lévő régi koronát.;21;;21:ko06;;;;;;;elvégzett:21:korona állapot:21:korona
+gen-lf-059-ai5;LF-059;Eltávolítás-ige;vizsga;AI;2026-12-22;claude-sonnet;A régi koronát a 21-esről eltávolítottam.;21;;21:ko06;;;;;;;elvégzett:21:korona állapot:21:korona
+gen-lf-060-s1;LF-060;Felsorolt fogak;fejlesztési;sablon;2026-12-22;;Negyvenhatos, negyvenhetes okkluzális tömés.;46 47;46O 47O;46:tomes 47:tomes;;;;;;;
+gen-lf-060-s2;LF-060;Felsorolt fogak;fejlesztési;sablon;2026-12-22;;16-os, 17-es okklúzális tömés.;16 17;16O 17O;16:tomes 17:tomes;;;;;;;
+gen-lf-060-s3;LF-060;Felsorolt fogak;fejlesztési;sablon;2026-12-22;;Bal felső hatos, bal felső hetes rágófelszíni tömés.;26 27;26O 27O;26:tomes 27:tomes;;;;;;;
+gen-lf-060-ai1;LF-060;Felsorolt fogak;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat és harminchét, okkluzális tömés.;36 37;36O 37O;36:tomes 37:tomes;;;;;;;
+gen-lf-060-ai2;LF-060;Felsorolt fogak;fejlesztési;AI;2026-12-22;claude-sonnet;A 36-oson meg a 37-esen okkluzális tömés.;36 37;36O 37O;36:tomes 37:tomes;;;;;;;
+gen-lf-060-ai3;LF-060;Felsorolt fogak;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos, harminchetes, mindkettőn okkluzális tömés.;36 37;36O 37O;36:tomes 37:tomes;;;;;;;
+gen-lf-060-ai4;LF-060;Felsorolt fogak;vizsga;AI;2026-12-22;claude-sonnet;Okkluzális tömés a harminchatoson és a harminchetesen.;36 37;36O 37O;36:tomes 37:tomes;;;;;;;
+gen-lf-060-ai5;LF-060;Felsorolt fogak;vizsga;AI;2026-12-22;claude-sonnet;36 meg 37, okkluzális tömés.;36 37;36O 37O;36:tomes 37:tomes;;;;;;;
+gen-lf-061-s1;LF-061;Felsorolt fogak;fejlesztési;sablon;2026-12-22;;Negyvenhatos, negyvenhetes, tömés.;46 47;;46:tomes 47:tomes;;;;;;;
+gen-lf-061-s2;LF-061;Felsorolt fogak;fejlesztési;sablon;2026-12-22;;16-os, 17-es, tömés készült.;16 17;;16:tomes 17:tomes;;;;;;;
+gen-lf-061-s3;LF-061;Felsorolt fogak;fejlesztési;sablon;2026-12-22;;Bal felső hatos, bal felső hetes, betömve.;26 27;;26:tomes 27:tomes;;;;;;;
+gen-lf-061-ai1;LF-061;Felsorolt fogak;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat meg harminchét, betömtük.;36 37;;36:tomes 37:tomes;;;;;;;
+gen-lf-061-ai2;LF-061;Felsorolt fogak;fejlesztési;AI;2026-12-22;claude-sonnet;A 36 és a 37 tömést kapott.;36 37;;36:tomes 37:tomes;;;;;;;
+gen-lf-061-ai3;LF-061;Felsorolt fogak;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos, harminchetes, tömés.;36 37;;36:tomes 37:tomes;;;;;;;
+gen-lf-061-ai4;LF-061;Felsorolt fogak;vizsga;AI;2026-12-22;claude-sonnet;A harminchatos és a harminchetes is tömést kapott.;36 37;;36:tomes 37:tomes;;;;;;;
+gen-lf-061-ai5;LF-061;Felsorolt fogak;vizsga;AI;2026-12-22;claude-sonnet;36, 37, tömés.;36 37;;36:tomes 37:tomes;;;;;;;
+gen-lf-062-s1;LF-062;Felsorolt fogak;fejlesztési;sablon;2026-12-22;;A negyvenhatos és a negyvenhetes fogon okkluzális kompozit tömés.;46 47;46O 47O;46:tomes 47:tomes;;komp;;;;;
+gen-lf-062-s2;LF-062;Felsorolt fogak;fejlesztési;sablon;2026-12-22;;A 16-os és a 17-es fogon okkluzális kompozitos tömés.;16 17;16O 17O;16:tomes 17:tomes;;komp;;;;;
+gen-lf-062-s3;LF-062;Felsorolt fogak;fejlesztési;sablon;2026-12-22;;A bal felső hatos és a bal felső hetes fogon okkluzális kompozit anyagú tömés.;26 27;26O 27O;26:tomes 27:tomes;;komp;;;;;
+gen-lf-062-ai1;LF-062;Felsorolt fogak;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchaton és harminchéten okkluzális kompozit tömés.;36 37;36O 37O;36:tomes 37:tomes;;komp;;;;;
+gen-lf-062-ai2;LF-062;Felsorolt fogak;fejlesztési;AI;2026-12-22;claude-sonnet;Okkluzális kompozit tömés a 36-on és a 37-en.;36 37;36O 37O;36:tomes 37:tomes;;komp;;;;;
+gen-lf-062-ai3;LF-062;Felsorolt fogak;fejlesztési;AI;2026-12-22;claude-sonnet;A harminchatos meg a harminchetes, mindkettő okkluzális kompozit tömés.;36 37;36O 37O;36:tomes 37:tomes;;komp;;;;;
+gen-lf-062-ai4;LF-062;Felsorolt fogak;vizsga;AI;2026-12-22;claude-sonnet;Kompozit tömés okkluzálisan a 36-os és a 37-es fogon.;36 37;36O 37O;36:tomes 37:tomes;;komp;;;;;
+gen-lf-062-ai5;LF-062;Felsorolt fogak;vizsga;AI;2026-12-22;claude-sonnet;Harminchatos és harminchetes fog, okkluzális kompozit tömés.;36 37;36O 37O;36:tomes 37:tomes;;komp;;;;;
+gen-lf-063-s1;LF-063;Felsorolt fogak (állapot);fejlesztési;sablon;2026-12-22;;A huszonnyolcas, harmincnyolcas, negyvennyolcas, tizennyolcas hiányzik.;28 38 48 18;;;;;;28:hianyzik 38:hianyzik 48:hianyzik 18:hianyzik;;;
+gen-lf-063-s2;LF-063;Felsorolt fogak (állapot);fejlesztési;sablon;2026-12-22;;A 38-as, 48-as, 18-as, 28-as hiányoznak.;38 48 18 28;;;;;;38:hianyzik 48:hianyzik 18:hianyzik 28:hianyzik;;;
+gen-lf-063-s3;LF-063;Felsorolt fogak (állapot);fejlesztési;sablon;2026-12-22;;A jobb alsó nyolcas, jobb felső nyolcas, bal felső nyolcas, bal alsó nyolcas fog hiányzik.;48 18 28 38;;;;;;48:hianyzik 18:hianyzik 28:hianyzik 38:hianyzik;;;
+gen-lf-063-ai1;LF-063;Felsorolt fogak (állapot);fejlesztési;AI;2026-12-22;claude-sonnet;Tizennyolc, huszonnyolc, harmincnyolc és negyvennyolc hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-063-ai2;LF-063;Felsorolt fogak (állapot);fejlesztési;AI;2026-12-22;claude-sonnet;Hiányzik a 18, a 28, a 38 és a 48.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-063-ai3;LF-063;Felsorolt fogak (állapot);fejlesztési;AI;2026-12-22;claude-sonnet;Na, tizennyolcas, huszonnyolcas, harmincnyolcas, negyvennyolcas, mind hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-063-ai4;LF-063;Felsorolt fogak (állapot);vizsga;AI;2026-12-22;claude-sonnet;A tizennyolcas, a huszonnyolcas, a harmincnyolcas és a negyvennyolcas hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-063-ai5;LF-063;Felsorolt fogak (állapot);vizsga;AI;2026-12-22;claude-sonnet;18, 28, 38, 48: hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-064-s1;LF-064;Ritka fogszám-alak (tejfog betűjele);fejlesztési;sablon;2026-12-22;;Jobb alsó D tejfog, extrakció.;84;;84:ss02;;;;;;;
+gen-lf-064-s2;LF-064;Ritka fogszám-alak (tejfog betűjele);fejlesztési;sablon;2026-12-22;;Jobb alsó D tejfog, foghúzás.;84;;84:ss02;;;;;;;
+gen-lf-064-s3;LF-064;Ritka fogszám-alak (tejfog betűjele);fejlesztési;sablon;2026-12-22;;Jobb alsó D tejfog, eltávolítás.;84;;84:ss02;;;;;;;
+gen-lf-064-ai1;LF-064;Ritka fogszám-alak (tejfog betűjele);fejlesztési;AI;2026-12-22;claude-sonnet;A jobb alsó D tejfogat kihúztuk.;84;;84:ss02;;;;;;;
+gen-lf-064-ai2;LF-064;Ritka fogszám-alak (tejfog betűjele);fejlesztési;AI;2026-12-22;claude-sonnet;Jobb alsó D tejfog eltávolítása.;84;;84:ss02;;;;;;;
+gen-lf-064-ai3;LF-064;Ritka fogszám-alak (tejfog betűjele);fejlesztési;AI;2026-12-22;claude-sonnet;Jobb alsó, D-s tejfog, húzás.;84;;84:ss02;;;;;;;
+gen-lf-064-ai4;LF-064;Ritka fogszám-alak (tejfog betűjele);vizsga;AI;2026-12-22;claude-sonnet;Kihúztam a jobb alsó D tejfogat.;84;;84:ss02;;;;;;;
+gen-lf-064-ai5;LF-064;Ritka fogszám-alak (tejfog betűjele);vizsga;AI;2026-12-22;claude-sonnet;Tejfog, jobb alsó D, extrakció.;84;;84:ss02;;;;;;;
+gen-lf-065-s1;LF-065;Távirati diktálás;fejlesztési;sablon;2026-12-22;;Na jó, a negyvenhatos fog, az MO, kompozit, A3-as színnel.;46;46M 46O;46:tomes;;komp3;;;;;
+gen-lf-065-s2;LF-065;Távirati diktálás;fejlesztési;sablon;2026-12-22;;Na jó, a 16-os fog, az MO, kompozit, A3 színben.;16;16M 16O;16:tomes;;komp3;;;;;
+gen-lf-065-s3;LF-065;Távirati diktálás;fejlesztési;sablon;2026-12-22;;Na jó, a bal felső hatos fog, az MO, kompozit, A3-as fogszín.;26;26M 26O;26:tomes;;komp3;;;;;
+gen-lf-065-ai1;LF-065;Távirati diktálás;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos, MO, kompozit, A3.;36;36M 36O;36:tomes;;komp3;;;;;
+gen-lf-065-ai2;LF-065;Távirati diktálás;fejlesztési;AI;2026-12-22;claude-sonnet;Na szóval 36, MO, kompozit, A3-as.;36;36M 36O;36:tomes;;komp3;;;;;
+gen-lf-065-ai3;LF-065;Távirati diktálás;fejlesztési;AI;2026-12-22;claude-sonnet;A 36-os, meziookkluzális, kompozit, A3-as színnel.;36;36M 36O;36:tomes;;komp3;;;;;
+gen-lf-065-ai4;LF-065;Távirati diktálás;vizsga;AI;2026-12-22;claude-sonnet;Harminchatos, az egy MO, kompozit, szín A3.;36;36M 36O;36:tomes;;komp3;;;;;
+gen-lf-065-ai5;LF-065;Távirati diktálás;vizsga;AI;2026-12-22;claude-sonnet;Na, 36 MO kompozit A3-as színnel.;36;36M 36O;36:tomes;;komp3;;;;;
+gen-lf-066-s1;LF-066;Távirati diktálás;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, MO, kompozit.;46;46M 46O;46:tomes;;komp;;;;;
+gen-lf-066-s2;LF-066;Távirati diktálás;fejlesztési;sablon;2026-12-22;;16-os fog, MO, kompozit anyag.;16;16M 16O;16:tomes;;komp;;;;;
+gen-lf-066-s3;LF-066;Távirati diktálás;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, MO, kompozitból.;26;26M 26O;26:tomes;;komp;;;;;
+gen-lf-066-ai1;LF-066;Távirati diktálás;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos MO kompozit.;36;36M 36O;36:tomes;;komp;;;;;
+gen-lf-066-ai2;LF-066;Távirati diktálás;fejlesztési;AI;2026-12-22;claude-sonnet;A 36-oson MO, kompozit.;36;36M 36O;36:tomes;;komp;;;;;
+gen-lf-066-ai3;LF-066;Távirati diktálás;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat, emó, kompozit.;36;36M 36O;36:tomes;;komp;;;;;
+gen-lf-066-ai4;LF-066;Távirati diktálás;vizsga;AI;2026-12-22;claude-sonnet;A harminchatos MO, kompozit.;36;36M 36O;36:tomes;;komp;;;;;
+gen-lf-066-ai5;LF-066;Távirati diktálás;vizsga;AI;2026-12-22;claude-sonnet;Fog 36, emó, kompozit.;36;36M 36O;36:tomes;;komp;;;;;
+gen-lf-067-s1;LF-067;Gyökérkezelés lépései;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, gyökértömés.;46;;46:gy03;;;;;;;
+gen-lf-067-s2;LF-067;Gyökérkezelés lépései;fejlesztési;sablon;2026-12-22;;16-os fog, végleges gyökértömés.;16;;16:gy03;;;;;;;
+gen-lf-067-s3;LF-067;Gyökérkezelés lépései;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, gyt.;26;;26:gy03;;;;;;;
+gen-lf-067-ai1;LF-067;Gyökérkezelés lépései;fejlesztési;AI;2026-12-22;claude-sonnet;A harminchatoson gyökértömés.;36;;36:gy03;;;;;;;
+gen-lf-067-ai2;LF-067;Gyökérkezelés lépései;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos gyökértömése elkészült.;36;;36:gy03;;;;;;;
+gen-lf-067-ai3;LF-067;Gyökérkezelés lépései;fejlesztési;AI;2026-12-22;claude-sonnet;Na, a 36-os gyökértömést kapott.;36;;36:gy03;;;;;;;
+gen-lf-067-ai4;LF-067;Gyökérkezelés lépései;vizsga;AI;2026-12-22;claude-sonnet;Gyökértömés a harminchatos fogon.;36;;36:gy03;;;;;;;
+gen-lf-067-ai5;LF-067;Gyökérkezelés lépései;vizsga;AI;2026-12-22;claude-sonnet;A 36-os fog gyökértömése.;36;;36:gy03;;;;;;;
+gen-lf-068-s1;LF-068;Gyökérkezelés lépései;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, trepanálás, csatornatágítás, kalcium-hidroxid betét, ideiglenes zárás.;46;;46:gy01 46:gyoker 46:gy04;;caoh ideig;;;;;elvégzett:46:ideigtomes
+gen-lf-068-s2;LF-068;Gyökérkezelés lépései;fejlesztési;sablon;2026-12-22;;16-os fog, trepanálás, csatornatágítás, kalcium-hidroxidos betét, ideiglenes zárás.;16;;16:gy01 16:gyoker 16:gy04;;caoh ideig;;;;;elvégzett:16:ideigtomes
+gen-lf-068-s3;LF-068;Gyökérkezelés lépései;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, trepanálás, csatornatágítás, Calxyl betét, ideiglenes zárás.;26;;26:gy01 26:gyoker 26:gy04;;caoh ideig;;;;;elvégzett:26:ideigtomes
+gen-lf-068-ai1;LF-068;Gyökérkezelés lépései;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos: trepanáltam, tágítottam a csatornákat, kalcium-hidroxid betét, ideiglenes zárás.;36;;36:gy01 36:gyoker 36:gy04;;caoh ideig;;;;;elvégzett:36:ideigtomes
+gen-lf-068-ai2;LF-068;Gyökérkezelés lépései;fejlesztési;AI;2026-12-22;claude-sonnet;A 36-oson trepanálás, csatornatágítás, majd kalcium-hidroxid betét és ideiglenes zárás.;36;;36:gy01 36:gyoker 36:gy04;;caoh ideig;;;;;elvégzett:36:ideigtomes
+gen-lf-068-ai3;LF-068;Gyökérkezelés lépései;fejlesztési;AI;2026-12-22;claude-sonnet;Megnyitottam, trepanálás a 36-oson, csatornatágítás, kalcium-hidroxid betét, lezártam ideiglenesen.;36;;36:gy01 36:gyoker 36:gy04;;caoh ideig;;;;;elvégzett:36:ideigtomes
+gen-lf-068-ai4;LF-068;Gyökérkezelés lépései;vizsga;AI;2026-12-22;claude-sonnet;A harminchatost trepanáltam, csatornatágítás, kalcium-hidroxid betét, ideiglenes zárás.;36;;36:gy01 36:gyoker 36:gy04;;caoh ideig;;;;;elvégzett:36:ideigtomes
+gen-lf-068-ai5;LF-068;Gyökérkezelés lépései;vizsga;AI;2026-12-22;claude-sonnet;Fog 36: trepanálás, a csatornák tágítása, csatornatágítás, kalcium-hidroxid betét, ideiglenes zárás.;36;;36:gy01 36:gyoker 36:gy04;;caoh ideig;;;;;elvégzett:36:ideigtomes
+gen-lf-069-s1;LF-069;Gyökérkezelés lépései;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, végleges gyökértömés, kontroll röntgen.;46;;46:gy03 46:rtg;;;;;;;elvégzett:kontroll
+gen-lf-069-s2;LF-069;Gyökérkezelés lépései;fejlesztési;sablon;2026-12-22;;16-os fog, végleges gyökértömés, ellenőrző röntgen.;16;;16:gy03 16:rtg;;;;;;;elvégzett:kontroll
+gen-lf-069-s3;LF-069;Gyökérkezelés lépései;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, végleges gyökértömés, kontrollröntgen.;26;;26:gy03 26:rtg;;;;;;;elvégzett:kontroll
+gen-lf-069-ai1;LF-069;Gyökérkezelés lépései;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatoson végleges gyökértömés, utána kontroll röntgen.;36;;36:gy03 36:rtg;;;;;;;elvégzett:kontroll
+gen-lf-069-ai2;LF-069;Gyökérkezelés lépései;fejlesztési;AI;2026-12-22;claude-sonnet;A 36-os végleges gyökértömése kész, kontroll röntgen megvolt.;36;;36:gy03 36:rtg;;;;;;;elvégzett:kontroll
+gen-lf-069-ai3;LF-069;Gyökérkezelés lépései;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat, végleges gyökértömés és egy kontrollröntgen.;36;;36:gy03 36:rtg;;;;;;;elvégzett:kontroll
+gen-lf-069-ai4;LF-069;Gyökérkezelés lépései;vizsga;AI;2026-12-22;claude-sonnet;A harminchatos végleges gyökértömést kapott, kontroll röntgen.;36;;36:gy03 36:rtg;;;;;;;elvégzett:kontroll
+gen-lf-069-ai5;LF-069;Gyökérkezelés lépései;vizsga;AI;2026-12-22;claude-sonnet;Végleges gyökértömés a 36-oson, utána kontroll röntgenfelvétel.;36;;36:gy03 36:rtg;;;;;;;elvégzett:kontroll
+gen-lf-070-s1;LF-070;Jövő idő;fejlesztési;sablon;2026-12-22;;A harminchatos fogat majd ki kell húzni.;36;;;36:huzas;;;;;;elvégzett:36:huzas
+gen-lf-070-s2;LF-070;Jövő idő;fejlesztési;sablon;2026-12-22;;A 46-os fogat majd el kell távolítani.;46;;;46:huzas;;;;;;elvégzett:46:huzas
+gen-lf-070-s3;LF-070;Jövő idő;fejlesztési;sablon;2026-12-22;;A jobb felső hatos fogat majd ki kell venni.;16;;;16:huzas;;;;;;elvégzett:16:huzas
+gen-lf-070-ai1;LF-070;Jövő idő;fejlesztési;AI;2026-12-22;claude-sonnet;A huszonhatost később ki kell majd húzni.;26;;;26:huzas;;;;;;elvégzett:26:huzas
+gen-lf-070-ai2;LF-070;Jövő idő;fejlesztési;AI;2026-12-22;claude-sonnet;Majd a 26-ost ki kell húzni.;26;;;26:huzas;;;;;;elvégzett:26:huzas
+gen-lf-070-ai3;LF-070;Jövő idő;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhatos, azt majd ki kell húzni, ma nem.;26;;;26:huzas;;;;;;elvégzett:26:huzas
+gen-lf-070-ai4;LF-070;Jövő idő;vizsga;AI;2026-12-22;claude-sonnet;A 26-ost majd valamikor ki kell húzni.;26;;;26:huzas;;;;;;elvégzett:26:huzas
+gen-lf-070-ai5;LF-070;Jövő idő;vizsga;AI;2026-12-22;claude-sonnet;Huszonhatos fog: majd ki kell húzni.;26;;;26:huzas;;;;;;elvégzett:26:huzas
+gen-lf-071-s1;LF-071;Befejezett alak;fejlesztési;sablon;2026-12-22;;Jobb alsó ötös tejfog kihúzva.;85;;85:ss02;;;;85:hianyzik;;;
+gen-lf-071-s2;LF-071;Befejezett alak;fejlesztési;sablon;2026-12-22;;Jobb alsó ötös tejfog eltávolítva.;85;;85:ss02;;;;85:hianyzik;;;
+gen-lf-071-s3;LF-071;Befejezett alak;fejlesztési;sablon;2026-12-22;;Jobb alsó ötös tejfog kivéve.;85;;85:ss02;;;;85:hianyzik;;;
+gen-lf-071-ai1;LF-071;Befejezett alak;fejlesztési;AI;2026-12-22;claude-sonnet;A jobb alsó ötös tejfogat kihúztuk.;85;;85:ss02;;;;85:hianyzik;;;
+gen-lf-071-ai2;LF-071;Befejezett alak;fejlesztési;AI;2026-12-22;claude-sonnet;Jobb alsó ötös tejfog ki lett húzva.;85;;85:ss02;;;;85:hianyzik;;;
+gen-lf-071-ai3;LF-071;Befejezett alak;fejlesztési;AI;2026-12-22;claude-sonnet;Na, jobb alsó ötös, tejfog, kihúzva.;85;;85:ss02;;;;85:hianyzik;;;
+gen-lf-071-ai4;LF-071;Befejezett alak;vizsga;AI;2026-12-22;claude-sonnet;Kihúzva a jobb alsó ötös tejfog.;85;;85:ss02;;;;85:hianyzik;;;
+gen-lf-071-ai5;LF-071;Befejezett alak;vizsga;AI;2026-12-22;claude-sonnet;A jobb alsó ötös tejfogat ma kihúztam.;85;;85:ss02;;;;85:hianyzik;;;
+gen-lf-072-s1;LF-072;Ritka fogszám-alak (lent / balra);fejlesztési;sablon;2026-12-22;;Lent balra a hatost kihúztuk.;36;;36:huzas;;;;;;;
+gen-lf-072-s2;LF-072;Ritka fogszám-alak (lent / balra);fejlesztési;sablon;2026-12-22;;Lent balra a hatost eltávolítottuk.;36;;36:huzas;;;;;;;
+gen-lf-072-s3;LF-072;Ritka fogszám-alak (lent / balra);fejlesztési;sablon;2026-12-22;;Lent balra a hatost kivettük.;36;;36:huzas;;;;;;;
+gen-lf-072-ai1;LF-072;Ritka fogszám-alak (lent / balra);fejlesztési;AI;2026-12-22;claude-sonnet;Lent, bal oldalon a hatos ki lett húzva.;36;;36:huzas;;;;;;;
+gen-lf-072-ai2;LF-072;Ritka fogszám-alak (lent / balra);fejlesztési;AI;2026-12-22;claude-sonnet;Bal lent a hatost kihúztam.;36;;36:huzas;;;;;;;
+gen-lf-072-ai3;LF-072;Ritka fogszám-alak (lent / balra);fejlesztési;AI;2026-12-22;claude-sonnet;A hatost lent balra, azt kihúztuk.;36;;36:huzas;;;;;;;
+gen-lf-072-ai4;LF-072;Ritka fogszám-alak (lent / balra);vizsga;AI;2026-12-22;claude-sonnet;Lent balra kihúztuk a hatost.;36;;36:huzas;;;;;;;
+gen-lf-072-ai5;LF-072;Ritka fogszám-alak (lent / balra);vizsga;AI;2026-12-22;claude-sonnet;Ööö, lent balra a hatos ki lett húzva.;36;;36:huzas;;;;;;;
+gen-lf-073-s1;LF-073;Ritka fogszám-alak (mind a négy);fejlesztési;sablon;2026-12-22;;Mind a négy bölcsességfog hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-073-s2;LF-073;Ritka fogszám-alak (mind a négy);fejlesztési;sablon;2026-12-22;;Mind a 4 bölcsességfog hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-073-s3;LF-073;Ritka fogszám-alak (mind a négy);fejlesztési;sablon;2026-12-22;;Mindegyik, mind a négy bölcsességfog hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-073-ai1;LF-073;Ritka fogszám-alak (mind a négy);fejlesztési;AI;2026-12-22;claude-sonnet;Mind a négy bölcsességfoga hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-073-ai2;LF-073;Ritka fogszám-alak (mind a négy);fejlesztési;AI;2026-12-22;claude-sonnet;Bölcsességfog mind a négy hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-073-ai3;LF-073;Ritka fogszám-alak (mind a négy);fejlesztési;AI;2026-12-22;claude-sonnet;Na, mind a négy bölcsességfog hiányzik neki.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-073-ai4;LF-073;Ritka fogszám-alak (mind a négy);vizsga;AI;2026-12-22;claude-sonnet;Nincs meg egy bölcsességfog sem: mind a négy bölcsességfog hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-073-ai5;LF-073;Ritka fogszám-alak (mind a négy);vizsga;AI;2026-12-22;claude-sonnet;A páciensnek mind a négy bölcsességfog hiányzik.;18 28 38 48;;;;;;18:hianyzik 28:hianyzik 38:hianyzik 48:hianyzik;;;
+gen-lf-074-s1;LF-074;Felismerő-torzítás;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog kom pozit tömés.;46;;46:tomes;;komp;;;;;
+gen-lf-074-s2;LF-074;Felismerő-torzítás;fejlesztési;sablon;2026-12-22;;16-os fog kom pozit tömés.;16;;16:tomes;;komp;;;;;
+gen-lf-074-s3;LF-074;Felismerő-torzítás;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog kom pozit tömés.;26;;26:tomes;;komp;;;;;
+gen-lf-074-ai1;LF-074;Felismerő-torzítás;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos kom pozit tömés.;36;;36:tomes;;komp;;;;;
+gen-lf-074-ai2;LF-074;Felismerő-torzítás;fejlesztési;AI;2026-12-22;claude-sonnet;36 kompo zit tömés.;36;;36:tomes;;komp;;;;;
+gen-lf-074-ai3;LF-074;Felismerő-torzítás;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat, kom-pozit tömés.;36;;36:tomes;;komp;;;;;
+gen-lf-074-ai4;LF-074;Felismerő-torzítás;vizsga;AI;2026-12-22;claude-sonnet;A 36-os fogon kom pozit tömés.;36;;36:tomes;;komp;;;;;
+gen-lf-074-ai5;LF-074;Felismerő-torzítás;vizsga;AI;2026-12-22;claude-sonnet;Harminchatos, tömés, kom pozit.;36;;36:tomes;;komp;;;;;
+gen-lf-075-s1;LF-075;Felismerő-torzítás;fejlesztési;sablon;2026-12-22;;Harminc hatosz MOD.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-075-s2;LF-075;Felismerő-torzítás;fejlesztési;sablon;2026-12-22;;36-osz MOD.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-075-s3;LF-075;Felismerő-torzítás;fejlesztési;sablon;2026-12-22;;Harminc hatos MOD.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-075-ai1;LF-075;Felismerő-torzítás;fejlesztési;AI;2026-12-22;claude-sonnet;Harminc hatosz, em o dé.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-075-ai2;LF-075;Felismerő-torzítás;fejlesztési;AI;2026-12-22;claude-sonnet;Harmincha tos MOD.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-075-ai3;LF-075;Felismerő-torzítás;fejlesztési;AI;2026-12-22;claude-sonnet;Harminc hat, MOD.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-075-ai4;LF-075;Felismerő-torzítás;vizsga;AI;2026-12-22;claude-sonnet;Harminc hatosz MOD tömés.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-075-ai5;LF-075;Felismerő-torzítás;vizsga;AI;2026-12-22;claude-sonnet;Harminc hatosz, MOD.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-076-s1;LF-076;Töltelékszavak;fejlesztési;sablon;2026-12-22;;Szóval ugye a tizenhatos fogon, izé, MOD kompozit tömés.;16;16M 16O 16D;16:tomes;;komp;;;;;
+gen-lf-076-s2;LF-076;Töltelékszavak;fejlesztési;sablon;2026-12-22;;Szóval ugye a 26-os fogon, izé, MOD kompozitos tömés.;26;26M 26O 26D;26:tomes;;komp;;;;;
+gen-lf-076-s3;LF-076;Töltelékszavak;fejlesztési;sablon;2026-12-22;;Szóval ugye a bal alsó hatos fogon, izé, MOD kompozit anyagú tömés.;36;36M 36O 36D;36:tomes;;komp;;;;;
+gen-lf-076-ai1;LF-076;Töltelékszavak;fejlesztési;AI;2026-12-22;claude-sonnet;Hát, ööö, negyvenhatos, ugye, MOD kompozit tömés.;46;46M 46O 46D;46:tomes;;komp;;;;;
+gen-lf-076-ai2;LF-076;Töltelékszavak;fejlesztési;AI;2026-12-22;claude-sonnet;Na szóval a 46-on, hogy is mondjam, MOD kompozit tömés.;46;46M 46O 46D;46:tomes;;komp;;;;;
+gen-lf-076-ai3;LF-076;Töltelékszavak;fejlesztési;AI;2026-12-22;claude-sonnet;Izé, 46, MOD, kompozit tömés, ugye.;46;46M 46O 46D;46:tomes;;komp;;;;;
+gen-lf-076-ai4;LF-076;Töltelékszavak;vizsga;AI;2026-12-22;claude-sonnet;Ugye, a negyvenhatos, szóval, MOD kompozit tömés.;46;46M 46O 46D;46:tomes;;komp;;;;;
+gen-lf-076-ai5;LF-076;Töltelékszavak;vizsga;AI;2026-12-22;claude-sonnet;Na ja, a 46-oson, izé, MOD kompozit tömés.;46;46M 46O 46D;46:tomes;;komp;;;;;
+gen-lf-077-s1;LF-077;Tagadás (javító „nem”);fejlesztési;sablon;2026-12-22;;Három, nem, négy tampon.;;;;;tamp;tamp=4;;;;
+gen-lf-077-s2;LF-077;Tagadás (javító „nem”);fejlesztési;sablon;2026-12-22;;Három, nem, öt tampon.;;;;;tamp;tamp=5;;;;
+gen-lf-077-s3;LF-077;Tagadás (javító „nem”);fejlesztési;sablon;2026-12-22;;Három, nem, három tampon.;;;;;tamp;tamp=3;;;;
+gen-lf-077-ai1;LF-077;Tagadás (javító „nem”);fejlesztési;AI;2026-12-22;claude-sonnet;Három, nem, négy tampont használtunk.;;;;;tamp;tamp=4;;;;
+gen-lf-077-ai2;LF-077;Tagadás (javító „nem”);fejlesztési;AI;2026-12-22;claude-sonnet;Tampon: három, nem, négy.;;;;;tamp;tamp=4;;;;
+gen-lf-077-ai3;LF-077;Tagadás (javító „nem”);fejlesztési;AI;2026-12-22;claude-sonnet;Kettő, nem, négy tampon.;;;;;tamp;tamp=4;;;;
+gen-lf-077-ai4;LF-077;Tagadás (javító „nem”);vizsga;AI;2026-12-22;claude-sonnet;Kellett három, nem, négy tampon.;;;;;tamp;tamp=4;;;;
+gen-lf-077-ai5;LF-077;Tagadás (javító „nem”);vizsga;AI;2026-12-22;claude-sonnet;Elment három, nem, négy tampon.;;;;;tamp;tamp=4;;;;
+gen-lf-078-s1;LF-078;Tagadás (tervezett tétel);fejlesztési;sablon;2026-12-22;;A tömést ma nem csináltuk meg.;;;;;;;;;;elvégzett:tomes
+gen-lf-078-s2;LF-078;Tagadás (tervezett tétel);fejlesztési;sablon;2026-12-22;;A tömést ma nem készítettük el.;;;;;;;;;;elvégzett:tomes
+gen-lf-078-s3;LF-078;Tagadás (tervezett tétel);fejlesztési;sablon;2026-12-22;;A tömést ma nem végeztük el.;;;;;;;;;;elvégzett:tomes
+gen-lf-078-ai1;LF-078;Tagadás (tervezett tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Ma a tömés nem készült el.;;;;;;;;;;elvégzett:tomes
+gen-lf-078-ai2;LF-078;Tagadás (tervezett tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Tömést ma végül nem csináltunk.;;;;;;;;;;elvégzett:tomes
+gen-lf-078-ai3;LF-078;Tagadás (tervezett tétel);fejlesztési;AI;2026-12-22;claude-sonnet;A tömés ma elmaradt, nem csináltuk meg.;;;;;;;;;;elvégzett:tomes
+gen-lf-078-ai4;LF-078;Tagadás (tervezett tétel);vizsga;AI;2026-12-22;claude-sonnet;A mai napon a tömés nem történt meg, nem csináltuk meg.;;;;;;;;;;elvégzett:tomes
+gen-lf-078-ai5;LF-078;Tagadás (tervezett tétel);vizsga;AI;2026-12-22;claude-sonnet;Ma nem csináltuk meg a tömést.;;;;;;;;;;elvégzett:tomes
+gen-lf-079-s1;LF-079;Eltávolítás-ige (fog);fejlesztési;sablon;2026-12-22;;Kivettem a nyolcast alul balra.;38;;38:huzas;;;;;;;
+gen-lf-079-s2;LF-079;Eltávolítás-ige (fog);fejlesztési;sablon;2026-12-22;;Kihúztam a nyolcast alul balra.;38;;38:huzas;;;;;;;
+gen-lf-079-s3;LF-079;Eltávolítás-ige (fog);fejlesztési;sablon;2026-12-22;;Eltávolítottam a nyolcast alul balra.;38;;38:huzas;;;;;;;
+gen-lf-079-ai1;LF-079;Eltávolítás-ige (fog);fejlesztési;AI;2026-12-22;claude-sonnet;Alul balra a nyolcast kivettem.;38;;38:huzas;;;;;;;
+gen-lf-079-ai2;LF-079;Eltávolítás-ige (fog);fejlesztési;AI;2026-12-22;claude-sonnet;A bal alsó nyolcast kivettem.;38;;38:huzas;;;;;;;
+gen-lf-079-ai3;LF-079;Eltávolítás-ige (fog);fejlesztési;AI;2026-12-22;claude-sonnet;Na, kivettem alul balra a nyolcast.;38;;38:huzas;;;;;;;
+gen-lf-079-ai4;LF-079;Eltávolítás-ige (fog);vizsga;AI;2026-12-22;claude-sonnet;Kivettem a nyolcast, alul balra.;38;;38:huzas;;;;;;;
+gen-lf-079-ai5;LF-079;Eltávolítás-ige (fog);vizsga;AI;2026-12-22;claude-sonnet;Alul balra, a nyolcast kivettem.;38;;38:huzas;;;;;;;
+gen-lf-080-s1;LF-080;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;Negyvenhatos, végleges gyökértömés.;46;;46:gy03;;;;;;;
+gen-lf-080-s2;LF-080;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;16-os, végleges gyt.;16;;16:gy03;;;;;;;
+gen-lf-080-s3;LF-080;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;Bal felső hatos, végső gyökértömés.;26;;26:gy03;;;;;;;
+gen-lf-080-ai1;LF-080;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatosba végleges gyökértömés került.;36;;36:gy03;;;;;;;
+gen-lf-080-ai2;LF-080;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;A 36-oson végleges gyökértömés. Kérek két tampont.;36;;36:gy03;;tamp;tamp=2;;;;
+gen-lf-080-ai3;LF-080;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat, na, végleges gyökértömés.;36;;36:gy03;;;;;;;
+gen-lf-080-ai4;LF-080;Díjlista (új tétel);vizsga;AI;2026-12-22;claude-sonnet;Végleges gyökértömés a harminchatoson.;36;;36:gy03;;;;;;;
+gen-lf-080-ai5;LF-080;Díjlista (új tétel);vizsga;AI;2026-12-22;claude-sonnet;A 36-os fog végleges gyökértömést kapott.;36;;36:gy03;;;;;;;
+gen-lf-081-s1;LF-081;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;Tizenhatos, korona eltávolítása.;16;;16:ko06;;;;;;;
+gen-lf-081-s2;LF-081;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;26-os, koronát levettük.;26;;26:ko06;;;;;;;
+gen-lf-081-s3;LF-081;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;Bal alsó hatos, korona levétele.;36;;36:ko06;;;;;;;
+gen-lf-081-ai1;LF-081;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;A negyvenhatosról eltávolítottuk a koronát.;46;;46:ko06;;;;;;;
+gen-lf-081-ai2;LF-081;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Negyvenhatos, korona eltávolítás. Kérek két tampont.;46;;46:ko06;;tamp;tamp=2;;;;
+gen-lf-081-ai3;LF-081;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;A 46-os koronáját levettem.;46;;46:ko06;;;;;;;
+gen-lf-081-ai4;LF-081;Díjlista (új tétel);vizsga;AI;2026-12-22;claude-sonnet;Eltávolítottam a koronát a negyvenhatos fogról.;46;;46:ko06;;;;;;;
+gen-lf-081-ai5;LF-081;Díjlista (új tétel);vizsga;AI;2026-12-22;claude-sonnet;A 46-os, korona eltávolítása.;46;;46:ko06;;;;;;;
+gen-lf-082-s1;LF-082;Díjlista (tejfog);fejlesztési;sablon;2026-12-22;;Tejfog nyolcvanötös, foghúzás.;85;;85:ss02;;;;;;;
+gen-lf-082-s2;LF-082;Díjlista (tejfog);fejlesztési;sablon;2026-12-22;;Tejfog 55-ös, extrakció.;55;;55:ss02;;;;;;;
+gen-lf-082-s3;LF-082;Díjlista (tejfog);fejlesztési;sablon;2026-12-22;;Tejfog hatvanötös, eltávolítás.;65;;65:ss02;;;;;;;
+gen-lf-082-ai1;LF-082;Díjlista (tejfog);fejlesztési;AI;2026-12-22;claude-sonnet;A hetvenötös tejfogat kihúztuk.;75;;75:ss02;;;;;;;
+gen-lf-082-ai2;LF-082;Díjlista (tejfog);fejlesztési;AI;2026-12-22;claude-sonnet;Hetvenötös tejfog eltávolítása.;75;;75:ss02;;;;;;;
+gen-lf-082-ai3;LF-082;Díjlista (tejfog);fejlesztési;AI;2026-12-22;claude-sonnet;Na, a 75-ös tejfog ki lett húzva.;75;;75:ss02;;;;;;;
+gen-lf-082-ai4;LF-082;Díjlista (tejfog);vizsga;AI;2026-12-22;claude-sonnet;Kihúztuk a hetvenötös tejfogat.;75;;75:ss02;;;;;;;
+gen-lf-082-ai5;LF-082;Díjlista (tejfog);vizsga;AI;2026-12-22;claude-sonnet;Tejfog, hetvenöt, extrakció.;75;;75:ss02;;;;;;;
+gen-lf-083-s1;LF-083;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;Harminchatos, a régi gyökértömés eltávolítása, revízió.;36;;36:gy06;;;;;;;
+gen-lf-083-s2;LF-083;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;46-os, a régi gyökértömés eltávolítása, revíziós kezelés.;46;;46:gy06;;;;;;;
+gen-lf-083-s3;LF-083;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;Jobb felső hatos, a régi gyökértömés eltávolítása, gyökérkezelés revízió.;16;;16:gy06;;;;;;;
+gen-lf-083-ai1;LF-083;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhatos revízió, a régi gyökértömést eltávolítottam.;26;;26:gy06;;;;;;;
+gen-lf-083-ai2;LF-083;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;A 26-osból kiszedtem a régi gyökértömést, revízió.;26;;26:gy06;;;;;;;
+gen-lf-083-ai3;LF-083;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhat, revízió, régi gyökértömés eltávolítása.;26;;26:gy06;;;;;;;
+gen-lf-083-ai4;LF-083;Díjlista (új tétel);vizsga;AI;2026-12-22;claude-sonnet;A huszonhatos régi gyökértömését eltávolítottam, revízió.;26;;26:gy06;;;;;;;
+gen-lf-083-ai5;LF-083;Díjlista (új tétel);vizsga;AI;2026-12-22;claude-sonnet;Revízió a 26-oson, a régi gyökértömés eltávolítása.;26;;26:gy06;;;;;;;
+gen-lf-084-s1;LF-084;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;CBCT felvétel készült.;;;vd11;;;;;;;
+gen-lf-084-s2;LF-084;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;3D röntgen, CBCT felvétel készült.;;;vd11;;;;;;;
+gen-lf-084-s3;LF-084;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;Cone beam CT, CBCT felvétel készült.;;;vd11;;;;;;;
+gen-lf-084-ai1;LF-084;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Csináltunk egy CBCT-t.;;;vd11;;;;;;;
+gen-lf-084-ai2;LF-084;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Na, megvan a CBCT felvétel.;;;vd11;;;;;;;
+gen-lf-084-ai3;LF-084;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;CBCT lement.;;;vd11;;;;;;;
+gen-lf-084-ai4;LF-084;Díjlista (új tétel);vizsga;AI;2026-12-22;claude-sonnet;Készült egy CBCT felvétel is.;;;vd11;;;;;;;
+gen-lf-084-ai5;LF-084;Díjlista (új tétel);vizsga;AI;2026-12-22;claude-sonnet;CBCT-t csináltattunk.;;;vd11;;;;;;;
+gen-lf-085-s1;LF-085;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;Barázdazárás a negyvenhatos fogon.;46;;46:sz05;;;;;;;
+gen-lf-085-s2;LF-085;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;Barázdazárást végeztem a 16-os fogon.;16;;16:sz05;;;;;;;
+gen-lf-085-s3;LF-085;Díjlista (új tétel);fejlesztési;sablon;2026-12-22;;Fissurazárás, barázdazárás a bal felső hatos fogon.;26;;26:sz05;;;;;;;
+gen-lf-085-ai1;LF-085;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatoson barázdazárás.;36;;36:sz05;;;;;;;
+gen-lf-085-ai2;LF-085;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;A 36-os barázdáit lezártam, barázdazárás.;36;;36:sz05;;;;;;;
+gen-lf-085-ai3;LF-085;Díjlista (új tétel);fejlesztési;AI;2026-12-22;claude-sonnet;Barázdazárást kapott a harminchatos.;36;;36:sz05;;;;;;;
+gen-lf-085-ai4;LF-085;Díjlista (új tétel);vizsga;AI;2026-12-22;claude-sonnet;A harminchatos fogon barázdazárás történt.;36;;36:sz05;;;;;;;
+gen-lf-085-ai5;LF-085;Díjlista (új tétel);vizsga;AI;2026-12-22;claude-sonnet;36, barázdazárás.;36;;36:sz05;;;;;;;
+gen-lf-086-s1;LF-086;Díjlista (változat);fejlesztési;sablon;2026-12-22;;Negyvennyolcas, bölcsességfog eltávolítása, harmadik fokozat.;48;;48:ss05_3;;;;;;;
+gen-lf-086-s2;LF-086;Díjlista (változat);fejlesztési;sablon;2026-12-22;;18-as, bölcsességfog eltávolítása, III. fokozat.;18;;18:ss05_3;;;;;;;
+gen-lf-086-s3;LF-086;Díjlista (változat);fejlesztési;sablon;2026-12-22;;Bal felső nyolcas, bölcsességfog eltávolítása, 3. fokozat.;28;;28:ss05_3;;;;;;;
+gen-lf-086-ai1;LF-086;Díjlista (változat);fejlesztési;AI;2026-12-22;claude-sonnet;Harmincnyolcas bölcsességfog, harmadik fokozatú eltávolítás.;38;;38:ss05_3;;;;;;;
+gen-lf-086-ai2;LF-086;Díjlista (változat);fejlesztési;AI;2026-12-22;claude-sonnet;A 38-as bölcsességfogat eltávolítottuk, harmadik fokozat.;38;;38:ss05_3;;;;;;;
+gen-lf-086-ai3;LF-086;Díjlista (változat);fejlesztési;AI;2026-12-22;claude-sonnet;Harmincnyolc, hármas fokozatú bölcsességfog eltávolítás.;38;;38:ss05_3;;;;;;;
+gen-lf-086-ai4;LF-086;Díjlista (változat);vizsga;AI;2026-12-22;claude-sonnet;Harmadik fokozatú bölcsességfog eltávolítás, harmincnyolcas.;38;;38:ss05_3;;;;;;;
+gen-lf-086-ai5;LF-086;Díjlista (változat);vizsga;AI;2026-12-22;claude-sonnet;A 38-as bölcsességfog eltávolítása, III. fokozat.;38;;38:ss05_3;;;;;;;
+gen-lf-087-s1;LF-087;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb fenn hatos, foghúzás.;16;;16:huzas;;;;;;;
+gen-lf-087-s2;LF-087;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb fenn hatos, extrakció.;16;;16:huzas;;;;;;;
+gen-lf-087-s3;LF-087;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb fenn hatos, kihúzás.;16;;16:huzas;;;;;;;
+gen-lf-087-ai1;LF-087;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Jobb fenn a hatost kihúztuk.;16;;16:huzas;;;;;;;
+gen-lf-087-ai2;LF-087;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A jobb fenn hatos foghúzása megvolt.;16;;16:huzas;;;;;;;
+gen-lf-087-ai3;LF-087;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Na, jobb fenn, hatos, húzás.;16;;16:huzas;;;;;;;
+gen-lf-087-ai4;LF-087;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Foghúzás jobb fenn hatos.;16;;16:huzas;;;;;;;
+gen-lf-087-ai5;LF-087;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Kihúztuk a jobb fenn hatost.;16;;16:huzas;;;;;;;
+gen-lf-088-s1;LF-088;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal fönt ötös, foghúzás.;25;;25:huzas;;;;;;;
+gen-lf-088-s2;LF-088;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal fönt ötös, extrakció.;25;;25:huzas;;;;;;;
+gen-lf-088-s3;LF-088;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal fönt ötös, kihúzás.;25;;25:huzas;;;;;;;
+gen-lf-088-ai1;LF-088;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Bal fönt az ötöst kihúztam.;25;;25:huzas;;;;;;;
+gen-lf-088-ai2;LF-088;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Bal fönt ötös ki lett húzva.;25;;25:huzas;;;;;;;
+gen-lf-088-ai3;LF-088;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Hát, bal fönt ötös, foghúzás volt.;25;;25:huzas;;;;;;;
+gen-lf-088-ai4;LF-088;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Extrakció bal fönt ötös.;25;;25:huzas;;;;;;;
+gen-lf-088-ai5;LF-088;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Kihúztam a bal fönt ötöst.;25;;25:huzas;;;;;;;
+gen-lf-089-s1;LF-089;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb fönn hetes, foghúzás.;17;;17:huzas;;;;;;;
+gen-lf-089-s2;LF-089;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb fönn hetes, extrakció.;17;;17:huzas;;;;;;;
+gen-lf-089-s3;LF-089;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb fönn hetes, kihúzás.;17;;17:huzas;;;;;;;
+gen-lf-089-ai1;LF-089;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Jobb fönn a hetest kihúztuk.;17;;17:huzas;;;;;;;
+gen-lf-089-ai2;LF-089;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A jobb fönn hetes extrakciója megtörtént.;17;;17:huzas;;;;;;;
+gen-lf-089-ai3;LF-089;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Jobb fönn hetes, na, foghúzás.;17;;17:huzas;;;;;;;
+gen-lf-089-ai4;LF-089;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Foghúzás, jobb fönn hetes.;17;;17:huzas;;;;;;;
+gen-lf-089-ai5;LF-089;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Kivettem a jobb fönn hetest, extrakció.;17;;17:huzas;;;;;;;
+gen-lf-090-s1;LF-090;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb felül négyes, foghúzás.;14;;14:huzas;;;;;;;
+gen-lf-090-s2;LF-090;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb felül négyes, extrakció.;14;;14:huzas;;;;;;;
+gen-lf-090-s3;LF-090;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb felül négyes, kihúzás.;14;;14:huzas;;;;;;;
+gen-lf-090-ai1;LF-090;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Jobb felül a négyest kihúztuk.;14;;14:huzas;;;;;;;
+gen-lf-090-ai2;LF-090;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Jobb felül négyes húzva, foghúzás.;14;;14:huzas;;;;;;;
+gen-lf-090-ai3;LF-090;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Akkor jobb felül négyes, extrakció.;14;;14:huzas;;;;;;;
+gen-lf-090-ai4;LF-090;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Extrakció jobb felül négyes.;14;;14:huzas;;;;;;;
+gen-lf-090-ai5;LF-090;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Kihúztam a jobb felül négyest.;14;;14:huzas;;;;;;;
+gen-lf-091-s1;LF-091;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal lenn hetes, foghúzás.;37;;37:huzas;;;;;;;
+gen-lf-091-s2;LF-091;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal lenn hetes, extrakció.;37;;37:huzas;;;;;;;
+gen-lf-091-s3;LF-091;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal lenn hetes, kihúzás.;37;;37:huzas;;;;;;;
+gen-lf-091-ai1;LF-091;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Bal lenn a hetest kihúztam.;37;;37:huzas;;;;;;;
+gen-lf-091-ai2;LF-091;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Bal lenn hetes, extrakció megvolt.;37;;37:huzas;;;;;;;
+gen-lf-091-ai3;LF-091;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Na, bal lenn hetes, húzás.;37;;37:huzas;;;;;;;
+gen-lf-091-ai4;LF-091;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Foghúzás bal lenn hetes.;37;;37:huzas;;;;;;;
+gen-lf-091-ai5;LF-091;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Kihúztuk a bal lenn hetest.;37;;37:huzas;;;;;;;
+gen-lf-092-s1;LF-092;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb alul hatos, foghúzás.;46;;46:huzas;;;;;;;
+gen-lf-092-s2;LF-092;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb alul hatos, extrakció.;46;;46:huzas;;;;;;;
+gen-lf-092-s3;LF-092;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb alul hatos, kihúzás.;46;;46:huzas;;;;;;;
+gen-lf-092-ai1;LF-092;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Jobb alul a hatost kihúztuk.;46;;46:huzas;;;;;;;
+gen-lf-092-ai2;LF-092;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Jobb alul hatos extrakció volt.;46;;46:huzas;;;;;;;
+gen-lf-092-ai3;LF-092;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Hát jobb alul hatos, kihúzva.;46;;46:huzas;;;;;;;
+gen-lf-092-ai4;LF-092;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Extrakció, jobb alul hatos.;46;;46:huzas;;;;;;;
+gen-lf-092-ai5;LF-092;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Kihúztam a jobb alul hatost.;46;;46:huzas;;;;;;;
+gen-lf-093-s1;LF-093;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Negyvenötös fog, okkluzodisztális tömés.;45;45O 45D;45:tomes;;;;;;;
+gen-lf-093-s2;LF-093;Gyári szinonima;fejlesztési;sablon;2026-12-22;;15-ös fog, okklúzodisztális tömés.;15;15O 15D;15:tomes;;;;;;;
+gen-lf-093-s3;LF-093;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal felső ötös fog, OD tömés.;25;25O 25D;25:tomes;;;;;;;
+gen-lf-093-ai1;LF-093;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Harmincötösön okkluzodisztális tömés.;35;35O 35D;35:tomes;;;;;;;
+gen-lf-093-ai2;LF-093;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 35-ösre okkluzodisztális tömés ment.;35;35O 35D;35:tomes;;;;;;;
+gen-lf-093-ai3;LF-093;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Harmincöt, na, okkluzodisztális tömés.;35;35O 35D;35:tomes;;;;;;;
+gen-lf-093-ai4;LF-093;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Okkluzodisztális tömés a harmincötösön.;35;35O 35D;35:tomes;;;;;;;
+gen-lf-093-ai5;LF-093;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A harmincötös fog okkluzodisztális tömést kapott.;35;35O 35D;35:tomes;;;;;;;
+gen-lf-094-s1;LF-094;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Negyvenhetes fog, diszto-okkluzális tömés.;47;47O 47D;47:tomes;;;;;;;
+gen-lf-094-s2;LF-094;Gyári szinonima;fejlesztési;sablon;2026-12-22;;17-es fog, disztookkluzális tömés.;17;17O 17D;17:tomes;;;;;;;
+gen-lf-094-s3;LF-094;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal felső hetes fog, DO tömés.;27;27O 27D;27:tomes;;;;;;;
+gen-lf-094-ai1;LF-094;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchetesen diszto-okkluzális tömés.;37;37O 37D;37:tomes;;;;;;;
+gen-lf-094-ai2;LF-094;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 37-es diszto-okkluzális tömést kapott.;37;37O 37D;37:tomes;;;;;;;
+gen-lf-094-ai3;LF-094;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchét, diszto-okkluzális tömés.;37;37O 37D;37:tomes;;;;;;;
+gen-lf-094-ai4;LF-094;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Diszto-okkluzális tömés a harminchetesen.;37;37O 37D;37:tomes;;;;;;;
+gen-lf-094-ai5;LF-094;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;37, diszto-okkluzális tömés.;37;37O 37D;37:tomes;;;;;;;
+gen-lf-095-s1;LF-095;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Harminchatos fog, okkluzomeziális tömés.;36;36M 36O;36:tomes;;;;;;;
+gen-lf-095-s2;LF-095;Gyári szinonima;fejlesztési;sablon;2026-12-22;;46-os fog, okklúzomeziális tömés.;46;46M 46O;46:tomes;;;;;;;
+gen-lf-095-s3;LF-095;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb felső hatos fog, MO tömés.;16;16M 16O;16:tomes;;;;;;;
+gen-lf-095-ai1;LF-095;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhatoson okkluzomeziális tömés.;26;26M 26O;26:tomes;;;;;;;
+gen-lf-095-ai2;LF-095;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 26-osra okkluzomeziális tömést csináltam.;26;26M 26O;26:tomes;;;;;;;
+gen-lf-095-ai3;LF-095;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhat, okkluzomeziális tömés.;26;26M 26O;26:tomes;;;;;;;
+gen-lf-095-ai4;LF-095;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Okkluzomeziális tömés a huszonhatoson.;26;26M 26O;26:tomes;;;;;;;
+gen-lf-095-ai5;LF-095;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;26, okkluzomeziális tömés.;26;26M 26O;26:tomes;;;;;;;
+gen-lf-096-s1;LF-096;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Tizennégyes fog, mezio-okkluzális tömés.;14;14M 14O;14:tomes;;;;;;;
+gen-lf-096-s2;LF-096;Gyári szinonima;fejlesztési;sablon;2026-12-22;;24-es fog, meziookkluzális tömés.;24;24M 24O;24:tomes;;;;;;;
+gen-lf-096-s3;LF-096;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal alsó négyes fog, MO tömés.;34;34M 34O;34:tomes;;;;;;;
+gen-lf-096-ai1;LF-096;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Negyvennégyesen mezio-okkluzális tömés.;44;44M 44O;44:tomes;;;;;;;
+gen-lf-096-ai2;LF-096;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 44-es mezio-okkluzális tömést kapott.;44;44M 44O;44:tomes;;;;;;;
+gen-lf-096-ai3;LF-096;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Negyvennégy, mezio-okkluzális tömés.;44;44M 44O;44:tomes;;;;;;;
+gen-lf-096-ai4;LF-096;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Mezio-okkluzális tömés a negyvennégyesen.;44;44M 44O;44:tomes;;;;;;;
+gen-lf-096-ai5;LF-096;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;44, mezio-okkluzális tömés.;44;44M 44O;44:tomes;;;;;;;
+gen-lf-097-s1;LF-097;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Harminchetes fog, disztookkluzomeziális tömés.;37;37M 37O 37D;37:tomes;;;;;;;
+gen-lf-097-s2;LF-097;Gyári szinonima;fejlesztési;sablon;2026-12-22;;47-es fog, MOD tömés.;47;47M 47O 47D;47:tomes;;;;;;;
+gen-lf-097-s3;LF-097;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb felső hetes fog, mezio-okkluzo-disztális tömés.;17;17M 17O 17D;17:tomes;;;;;;;
+gen-lf-097-ai1;LF-097;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhetesen disztookkluzomeziális tömés.;27;27M 27O 27D;27:tomes;;;;;;;
+gen-lf-097-ai2;LF-097;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 27-es disztookkluzomeziális tömést kapott.;27;27M 27O 27D;27:tomes;;;;;;;
+gen-lf-097-ai3;LF-097;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhét, disztookkluzomeziális tömés.;27;27M 27O 27D;27:tomes;;;;;;;
+gen-lf-097-ai4;LF-097;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Disztookkluzomeziális tömés a huszonhetesen.;27;27M 27O 27D;27:tomes;;;;;;;
+gen-lf-097-ai5;LF-097;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;27, disztookkluzomeziális tömés.;27;27M 27O 27D;27:tomes;;;;;;;
+gen-lf-098-s1;LF-098;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Tizenhetes fog, okkluzo-bukkális tömés.;17;17O 17V;17:tomes;;;;;;;
+gen-lf-098-s2;LF-098;Gyári szinonima;fejlesztési;sablon;2026-12-22;;27-es fog, okkluzobukkális tömés.;27;27O 27V;27:tomes;;;;;;;
+gen-lf-098-s3;LF-098;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal alsó hetes fog, OB tömés.;37;37O 37V;37:tomes;;;;;;;
+gen-lf-098-ai1;LF-098;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Negyvenhetesen okkluzo-bukkális tömés.;47;47O 47V;47:tomes;;;;;;;
+gen-lf-098-ai2;LF-098;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 47-esre okkluzo-bukkális tömés került.;47;47O 47V;47:tomes;;;;;;;
+gen-lf-098-ai3;LF-098;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Negyvenhét, okkluzo-bukkális tömés.;47;47O 47V;47:tomes;;;;;;;
+gen-lf-098-ai4;LF-098;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Okkluzo-bukkális tömés a negyvenhetesen.;47;47O 47V;47:tomes;;;;;;;
+gen-lf-098-ai5;LF-098;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;47, okkluzo-bukkális tömés.;47;47O 47V;47:tomes;;;;;;;
+gen-lf-099-s1;LF-099;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Huszonötös fog, OD tömés.;25;25O 25D;25:tomes;;;;;;;
+gen-lf-099-s2;LF-099;Gyári szinonima;fejlesztési;sablon;2026-12-22;;35-ös fog, OD tömés készült.;35;35O 35D;35:tomes;;;;;;;
+gen-lf-099-s3;LF-099;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb alsó ötös fog, OD töméssel ellátva.;45;45O 45D;45:tomes;;;;;;;
+gen-lf-099-ai1;LF-099;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Tizenötösön OD tömés.;15;15O 15D;15:tomes;;;;;;;
+gen-lf-099-ai2;LF-099;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 15-ös OD tömést kapott.;15;15O 15D;15:tomes;;;;;;;
+gen-lf-099-ai3;LF-099;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Tizenöt, ó dé tömés.;15;15O 15D;15:tomes;;;;;;;
+gen-lf-099-ai4;LF-099;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;OD tömés a tizenötösön.;15;15O 15D;15:tomes;;;;;;;
+gen-lf-099-ai5;LF-099;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A tizenötös fog OD tömése.;15;15O 15D;15:tomes;;;;;;;
+gen-lf-100-s1;LF-100;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, DOM tömés.;46;46M 46O 46D;46:tomes;;;;;;;
+gen-lf-100-s2;LF-100;Gyári szinonima;fejlesztési;sablon;2026-12-22;;16-os fog, DOM tömés készült.;16;16M 16O 16D;16:tomes;;;;;;;
+gen-lf-100-s3;LF-100;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, DOM töméssel ellátva.;26;26M 26O 26D;26:tomes;;;;;;;
+gen-lf-100-ai1;LF-100;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatoson DOM tömés.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-100-ai2;LF-100;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 36-osra DOM tömés került.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-100-ai3;LF-100;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat, dé ó em tömés.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-100-ai4;LF-100;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;DOM tömés a harminchatoson.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-100-ai5;LF-100;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A harminchatos fog DOM tömése.;36;36M 36O 36D;36:tomes;;;;;;;
+gen-lf-101-s1;LF-101;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Harmincnégyes fog, D-O tömés.;34;34O 34D;34:tomes;;;;;;;
+gen-lf-101-s2;LF-101;Gyári szinonima;fejlesztési;sablon;2026-12-22;;44-es fog, D-O tömés készült.;44;44O 44D;44:tomes;;;;;;;
+gen-lf-101-s3;LF-101;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb felső négyes fog, D-O töméssel ellátva.;14;14O 14D;14:tomes;;;;;;;
+gen-lf-101-ai1;LF-101;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonnégyesen D-O tömés.;24;24O 24D;24:tomes;;;;;;;
+gen-lf-101-ai2;LF-101;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 24-es D-O tömést kapott.;24;24O 24D;24:tomes;;;;;;;
+gen-lf-101-ai3;LF-101;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonnégy, dé-ó tömés.;24;24O 24D;24:tomes;;;;;;;
+gen-lf-101-ai4;LF-101;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;D-O tömés a huszonnégyesen.;24;24O 24D;24:tomes;;;;;;;
+gen-lf-101-ai5;LF-101;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A huszonnégyes fog D-O tömése.;24;24O 24D;24:tomes;;;;;;;
+gen-lf-102-s1;LF-102;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Tizenhetes fog, B tömés.;17;17V;17:tomes;;;;;;;
+gen-lf-102-s2;LF-102;Gyári szinonima;fejlesztési;sablon;2026-12-22;;27-es fog, B tömés készült.;27;27V;27:tomes;;;;;;;
+gen-lf-102-s3;LF-102;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal alsó hetes fog, B töméssel ellátva.;37;37V;37:tomes;;;;;;;
+gen-lf-102-ai1;LF-102;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Negyvenhetesen B tömés.;47;47V;47:tomes;;;;;;;
+gen-lf-102-ai2;LF-102;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 47-es bé tömést kapott.;47;47V;47:tomes;;;;;;;
+gen-lf-102-ai3;LF-102;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Negyvenhét, B tömés.;47;47V;47:tomes;;;;;;;
+gen-lf-102-ai4;LF-102;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;B tömés a negyvenhetesen.;47;47V;47:tomes;;;;;;;
+gen-lf-102-ai5;LF-102;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A negyvenhetes fog B tömése.;47;47V;47:tomes;;;;;;;
+gen-lf-103-s1;LF-103;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Harminchatos fog, P tömés.;36;36L;36:tomes;;;;;;;
+gen-lf-103-s2;LF-103;Gyári szinonima;fejlesztési;sablon;2026-12-22;;46-os fog, P tömés készült.;46;46L;46:tomes;;;;;;;
+gen-lf-103-s3;LF-103;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb felső hatos fog, P töméssel ellátva.;16;16L;16:tomes;;;;;;;
+gen-lf-103-ai1;LF-103;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhatoson P tömés.;26;26L;26:tomes;;;;;;;
+gen-lf-103-ai2;LF-103;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 26-os pé tömést kapott.;26;26L;26:tomes;;;;;;;
+gen-lf-103-ai3;LF-103;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhat, P tömés.;26;26L;26:tomes;;;;;;;
+gen-lf-103-ai4;LF-103;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;P tömés a huszonhatoson.;26;26L;26:tomes;;;;;;;
+gen-lf-103-ai5;LF-103;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A huszonhatos fog P tömése.;26;26L;26:tomes;;;;;;;
+gen-lf-104-s1;LF-104;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, L tömés.;46;46L;46:tomes;;;;;;;
+gen-lf-104-s2;LF-104;Gyári szinonima;fejlesztési;sablon;2026-12-22;;16-os fog, L tömés készült.;16;16L;16:tomes;;;;;;;
+gen-lf-104-s3;LF-104;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, L töméssel ellátva.;26;26L;26:tomes;;;;;;;
+gen-lf-104-ai1;LF-104;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatoson L tömés.;36;36L;36:tomes;;;;;;;
+gen-lf-104-ai2;LF-104;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 36-os el tömést kapott.;36;36L;36:tomes;;;;;;;
+gen-lf-104-ai3;LF-104;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat, L tömés.;36;36L;36:tomes;;;;;;;
+gen-lf-104-ai4;LF-104;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;L tömés a harminchatoson.;36;36L;36:tomes;;;;;;;
+gen-lf-104-ai5;LF-104;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A harminchatos fog L tömése.;36;36L;36:tomes;;;;;;;
+gen-lf-105-s1;LF-105;Gyári szinonima;fejlesztési;sablon;2026-12-22;;OP felvétel készült.;;;opg;;;;;;;
+gen-lf-105-s2;LF-105;Gyári szinonima;fejlesztési;sablon;2026-12-22;;OP felvétel megvolt.;;;opg;;;;;;;
+gen-lf-105-s3;LF-105;Gyári szinonima;fejlesztési;sablon;2026-12-22;;OP felvétel elkészült.;;;opg;;;;;;;
+gen-lf-105-ai1;LF-105;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Csináltunk egy OP felvételt.;;;opg;;;;;;;
+gen-lf-105-ai2;LF-105;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Na, megvan az OP felvétel.;;;opg;;;;;;;
+gen-lf-105-ai3;LF-105;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;OP lement.;;;opg;;;;;;;
+gen-lf-105-ai4;LF-105;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Készült OP felvétel.;;;opg;;;;;;;
+gen-lf-105-ai5;LF-105;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;OP felvételt készítettünk.;;;opg;;;;;;;
+gen-lf-106-s1;LF-106;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Panoráma készült.;;;opg;;;;;;;
+gen-lf-106-s2;LF-106;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Panoráma megvolt.;;;opg;;;;;;;
+gen-lf-106-s3;LF-106;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Panoráma elkészült.;;;opg;;;;;;;
+gen-lf-106-ai1;LF-106;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Csináltunk egy panorámát.;;;opg;;;;;;;
+gen-lf-106-ai2;LF-106;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Na, panoráma felvétel megvan.;;;opg;;;;;;;
+gen-lf-106-ai3;LF-106;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Panoráma is lement.;;;opg;;;;;;;
+gen-lf-106-ai4;LF-106;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Készült panoráma.;;;opg;;;;;;;
+gen-lf-106-ai5;LF-106;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Panorámát készítettünk.;;;opg;;;;;;;
+gen-lf-107-s1;LF-107;Gyári szinonima;fejlesztési;sablon;2026-12-22;;CT felvétel készült.;;;vd11;;;;;;;
+gen-lf-107-s2;LF-107;Gyári szinonima;fejlesztési;sablon;2026-12-22;;CT felvétel megvolt.;;;vd11;;;;;;;
+gen-lf-107-s3;LF-107;Gyári szinonima;fejlesztési;sablon;2026-12-22;;CT felvétel elkészült.;;;vd11;;;;;;;
+gen-lf-107-ai1;LF-107;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Csináltunk egy CT felvételt.;;;vd11;;;;;;;
+gen-lf-107-ai2;LF-107;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Megvan a CT.;;;vd11;;;;;;;
+gen-lf-107-ai3;LF-107;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Na, CT felvétel lement.;;;vd11;;;;;;;
+gen-lf-107-ai4;LF-107;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Készült CT felvétel.;;;vd11;;;;;;;
+gen-lf-107-ai5;LF-107;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;CT felvételt készítettünk.;;;vd11;;;;;;;
+gen-lf-108-s1;LF-108;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Kúpsugaras CT készült.;;;vd11;;;;;;;
+gen-lf-108-s2;LF-108;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Kúpsugaras CT megvolt.;;;vd11;;;;;;;
+gen-lf-108-s3;LF-108;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Kúpsugaras CT elkészült.;;;vd11;;;;;;;
+gen-lf-108-ai1;LF-108;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Csináltunk egy kúpsugaras CT-t.;;;vd11;;;;;;;
+gen-lf-108-ai2;LF-108;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Megvan a kúpsugaras CT.;;;vd11;;;;;;;
+gen-lf-108-ai3;LF-108;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Na, kúpsugaras CT lement.;;;vd11;;;;;;;
+gen-lf-108-ai4;LF-108;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Készült kúpsugaras CT.;;;vd11;;;;;;;
+gen-lf-108-ai5;LF-108;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Kúpsugaras CT-t készítettünk.;;;vd11;;;;;;;
+gen-lf-109-s1;LF-109;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, kisröntgen.;46;;46:rtg;;;;;;;
+gen-lf-109-s2;LF-109;Gyári szinonima;fejlesztési;sablon;2026-12-22;;16-os fog, kis röntgen.;16;;16:rtg;;;;;;;
+gen-lf-109-s3;LF-109;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, kisröntgen-felvétel.;26;;26:rtg;;;;;;;
+gen-lf-109-ai1;LF-109;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A harminchatosról kisröntgen.;36;;36:rtg;;;;;;;
+gen-lf-109-ai2;LF-109;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Kisröntgen készült a 36-osról.;36;;36:rtg;;;;;;;
+gen-lf-109-ai3;LF-109;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos, csináltunk kisröntgent.;36;;36:rtg;;;;;;;
+gen-lf-109-ai4;LF-109;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Kisröntgen a harminchatosról.;36;;36:rtg;;;;;;;
+gen-lf-109-ai5;LF-109;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A 36-os fogról kisröntgen készült.;36;;36:rtg;;;;;;;
+gen-lf-110-s1;LF-110;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Tizennyolcas fog, exó.;18;;18:huzas;;;;;;;
+gen-lf-110-s2;LF-110;Gyári szinonima;fejlesztési;sablon;2026-12-22;;28-as fog, exo.;28;;28:huzas;;;;;;;
+gen-lf-110-s3;LF-110;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal alsó nyolcas fog, extrakció.;38;;38:huzas;;;;;;;
+gen-lf-110-ai1;LF-110;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Negyvennyolcas exó megvolt.;48;;48:huzas;;;;;;;
+gen-lf-110-ai2;LF-110;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 48-ason exó.;48;;48:huzas;;;;;;;
+gen-lf-110-ai3;LF-110;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Na, negyvennyolc, exó.;48;;48:huzas;;;;;;;
+gen-lf-110-ai4;LF-110;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Exó, negyvennyolcas.;48;;48:huzas;;;;;;;
+gen-lf-110-ai5;LF-110;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A negyvennyolcas exója megvolt.;48;;48:huzas;;;;;;;
+gen-lf-111-s1;LF-111;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Harminchatos fog, gyk. folytatása.;36;;36:gyoker;;;;;;;
+gen-lf-111-s2;LF-111;Gyári szinonima;fejlesztési;sablon;2026-12-22;;46-os fog, gyökérkezelés folytatása.;46;;46:gyoker;;;;;;;
+gen-lf-111-s3;LF-111;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb felső hatos fog, gyk. folytatva.;16;;16:gyoker;;;;;;;
+gen-lf-111-ai1;LF-111;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhatoson folytattuk a gyk.-t.;26;;26:gyoker;;;;;;;
+gen-lf-111-ai2;LF-111;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 26-os gyökérkezelését folytattuk.;26;;26:gyoker;;;;;;;
+gen-lf-111-ai3;LF-111;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhat, gyk. folytatása.;26;;26:gyoker;;;;;;;
+gen-lf-111-ai4;LF-111;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A huszonhatos gyk. folytatása.;26;;26:gyoker;;;;;;;
+gen-lf-111-ai5;LF-111;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Folytattuk a gyk.-t a 26-oson.;26;;26:gyoker;;;;;;;
+gen-lf-112-s1;LF-112;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Negyvennyolcas fog, foghúzás, szutúra.;48;;48:huzas 48:varras;;varrat;;;;;
+gen-lf-112-s2;LF-112;Gyári szinonima;fejlesztési;sablon;2026-12-22;;18-as fog, extrakció, sutura, szutúra.;18;;18:huzas 18:varras;;varrat;;;;;
+gen-lf-112-s3;LF-112;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Bal felső nyolcas fog, exó, szutúrát tettem.;28;;28:huzas 28:varras;;varrat;;;;;
+gen-lf-112-ai1;LF-112;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Harmincnyolcas foghúzás és szutúra.;38;;38:huzas 38:varras;;varrat;;;;;
+gen-lf-112-ai2;LF-112;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 38-ast kihúztam, szutúra.;38;;38:huzas 38:varras;;varrat;;;;;
+gen-lf-112-ai3;LF-112;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Na, harmincnyolc, foghúzás, utána szutúra.;38;;38:huzas 38:varras;;varrat;;;;;
+gen-lf-112-ai4;LF-112;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Foghúzás a harmincnyolcason, szutúrával.;38;;38:huzas 38:varras;;varrat;;;;;
+gen-lf-112-ai5;LF-112;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Harmincnyolcas extrakció, majd szutúra.;38;;38:huzas 38:varras;;varrat;;;;;
+gen-lf-113-s1;LF-113;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Harmincötös fog, fedőtömés.;35;;35:tomes;;;;;;;
+gen-lf-113-s2;LF-113;Gyári szinonima;fejlesztési;sablon;2026-12-22;;45-ös fog, fedőtömés készült.;45;;45:tomes;;;;;;;
+gen-lf-113-s3;LF-113;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Jobb felső ötös fog, fedő tömés.;15;;15:tomes;;;;;;;
+gen-lf-113-ai1;LF-113;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonötösre fedőtömés került.;25;;25:tomes;;;;;;;
+gen-lf-113-ai2;LF-113;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 25-ös fedőtömést kapott.;25;;25:tomes;;;;;;;
+gen-lf-113-ai3;LF-113;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Huszonöt, fedőtömés.;25;;25:tomes;;;;;;;
+gen-lf-113-ai4;LF-113;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Fedőtömés a huszonötösön.;25;;25:tomes;;;;;;;
+gen-lf-113-ai5;LF-113;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A huszonötös fogra fedőtömést tettem.;25;;25:tomes;;;;;;;
+gen-lf-114-s1;LF-114;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Következő ülésben a negyvenhatos fog gyökérkezelése.;46;;;46:gyoker;;;;;;
+gen-lf-114-s2;LF-114;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Következő alkalommal a 16-os fog gyökérkezelése.;16;;;16:gyoker;;;;;;
+gen-lf-114-s3;LF-114;Gyári szinonima;fejlesztési;sablon;2026-12-22;;Következő kezelésen a bal felső hatos fog gyökérkezelése.;26;;;26:gyoker;;;;;;
+gen-lf-114-ai1;LF-114;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Legközelebb a harminchatos gyökérkezelése jön.;36;;;36:gyoker;;;;;;
+gen-lf-114-ai2;LF-114;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;A 36-os gyökérkezelése a következő ülésben.;36;;;36:gyoker;;;;;;
+gen-lf-114-ai3;LF-114;Gyári szinonima;fejlesztési;AI;2026-12-22;claude-sonnet;Következő alkalomra marad a harminchatos gyökérkezelése.;36;;;36:gyoker;;;;;;
+gen-lf-114-ai4;LF-114;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;A következő ülésben jön a harminchatos gyökérkezelése.;36;;;36:gyoker;;;;;;
+gen-lf-114-ai5;LF-114;Gyári szinonima;vizsga;AI;2026-12-22;claude-sonnet;Következő alkalommal: 36, gyökérkezelés.;36;;;36:gyoker;;;;;;
+gen-lf-115-s1;LF-115;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Harminchatos fog, okkluzális tömés, alábélelésnek Ionoseal.;36;36O;36:tomes;;ionoseal;;;;;elvégzett:ki08 elvégzett:36:to04
+gen-lf-115-s2;LF-115;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;46-os fog, okkluzális tömés, Ionoseal alábélelés.;46;46O;46:tomes;;ionoseal;;;;;elvégzett:ki08 elvégzett:46:to04
+gen-lf-115-s3;LF-115;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Jobb felső hatos fog, okkluzális tömés, alá Ionoseal.;16;16O;16:tomes;;ionoseal;;;;;elvégzett:ki08 elvégzett:16:to04
+gen-lf-115-ai1;LF-115;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhatos okkluzális tömés, alá Ionoseal került.;26;26O;26:tomes;;ionoseal;;;;;elvégzett:ki08 elvégzett:26:to04
+gen-lf-115-ai2;LF-115;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;A 26-oson okkluzális tömés, Ionoseallal alábélelve.;26;26O;26:tomes;;ionoseal;;;;;elvégzett:ki08 elvégzett:26:to04
+gen-lf-115-ai3;LF-115;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Huszonhat, Ionoseal alábélelés, okkluzális tömés.;26;26O;26:tomes;;ionoseal;;;;;elvégzett:ki08 elvégzett:26:to04
+gen-lf-115-ai4;LF-115;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Ionoseal az alábélelés, huszonhatos okkluzális tömés.;26;26O;26:tomes;;ionoseal;;;;;elvégzett:ki08 elvégzett:26:to04
+gen-lf-115-ai5;LF-115;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;A huszonhatoson alábélelésnek Ionoseal, okkluzális tömés.;26;26O;26:tomes;;ionoseal;;;;;elvégzett:ki08 elvégzett:26:to04
+gen-lf-116-s1;LF-116;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Felső fogsor alábélelése.;;;ki08;;;;;;;
+gen-lf-116-s2;LF-116;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Felső fogsor alábélelése megtörtént.;;;ki08;;;;;;;
+gen-lf-116-s3;LF-116;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Felső fogsor alábélelve.;;;ki08;;;;;;;
+gen-lf-116-ai1;LF-116;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;A felső fogsort alábéleltük.;;;ki08;;;;;;;
+gen-lf-116-ai2;LF-116;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Alábéleltem a felső fogsort.;;;ki08;;;;;;;
+gen-lf-116-ai3;LF-116;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Na, felső fogsor alábélelése megvolt.;;;ki08;;;;;;;
+gen-lf-116-ai4;LF-116;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Alábélelés a felső fogsoron, felső fogsor alábélelése.;;;ki08;;;;;;;
+gen-lf-116-ai5;LF-116;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Megtörtént a felső fogsor alábélelése.;;;ki08;;;;;;;
+gen-lf-117-s1;LF-117;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Tizenhetes fog, gyökérkezelés, harmincötös csúcsig tágítva.;17;;17:gyoker;;;;;;;fogszám:45 anyag:gutta anyag:resz
+gen-lf-117-s2;LF-117;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;27-es fog, gyökérkezelés, 35-ös csúcsig tágítva.;27;;27:gyoker;;;;;;;fogszám:15 anyag:gutta anyag:resz
+gen-lf-117-s3;LF-117;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Bal alsó hetes fog, gyökérkezelés, 35-ös méretig, harmincötös csúcsig tágítva.;37;;37:gyoker;;;;;;;fogszám:25 anyag:gutta anyag:resz
+gen-lf-117-ai1;LF-117;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Negyvenhetes gyökérkezelés, csúcsig tágítottam harmincötösre.;47;;47:gyoker;;;;;;;fogszám:35 anyag:gutta anyag:resz
+gen-lf-117-ai2;LF-117;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;A 47-es gyökérkezelése, harmincötös csúcsig tágítva.;47;;47:gyoker;;;;;;;fogszám:35 anyag:gutta anyag:resz
+gen-lf-117-ai3;LF-117;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Negyvenhét, gyökérkezelés, apikálisan harmincötösig tágítva.;47;;47:gyoker;;;;;;;fogszám:35 anyag:gutta anyag:resz
+gen-lf-117-ai4;LF-117;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Gyökérkezelés a negyvenhetesen, csúcsig tágítva harmincötösig.;47;;47:gyoker;;;;;;;fogszám:35 anyag:gutta anyag:resz
+gen-lf-117-ai5;LF-117;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;A negyvenhetes gyökérkezelése: a tágítás harmincötös csúcsig.;47;;47:gyoker;;;;;;;fogszám:35 anyag:gutta anyag:resz
+gen-lf-118-s1;LF-118;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Negyvenhatos fog, gyökérkezelés, kalcium-hidroxid paszta.;46;;46:gyoker 46:gy04;;caoh;;;;;anyag:polir
+gen-lf-118-s2;LF-118;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;16-os fog, gyökérkezelés, kalcium-hidroxidos paszta.;16;;16:gyoker 16:gy04;;caoh;;;;;anyag:polir
+gen-lf-118-s3;LF-118;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Bal felső hatos fog, gyökérkezelés, Ca-hidroxid, kalcium-hidroxid paszta.;26;;26:gyoker 26:gy04;;caoh;;;;;anyag:polir
+gen-lf-118-ai1;LF-118;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchatos gyökérkezelés, betettem kalcium-hidroxid pasztát.;36;;36:gyoker 36:gy04;;caoh;;;;;anyag:polir
+gen-lf-118-ai2;LF-118;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;A 36-os gyökérkezelése, kalcium-hidroxid paszta be.;36;;36:gyoker 36:gy04;;caoh;;;;;anyag:polir
+gen-lf-118-ai3;LF-118;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Harminchat, gyökérkezelés, majd kalcium-hidroxid paszta.;36;;36:gyoker 36:gy04;;caoh;;;;;anyag:polir
+gen-lf-118-ai4;LF-118;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Gyökérkezelés a harminchatoson, kalcium-hidroxid pasztával.;36;;36:gyoker 36:gy04;;caoh;;;;;anyag:polir
+gen-lf-118-ai5;LF-118;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;A harminchatos gyökérkezelésénél kalcium-hidroxid paszta került be.;36;;36:gyoker 36:gy04;;caoh;;;;;anyag:polir
+gen-lf-119-s1;LF-119;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Huszonötös fog, végleges gyökértömés, guttapercha, Gradia A3 fedőtömés.;25;;25:gy03 25:tomes;;gutta komp3;;;;;anyag:komp
+gen-lf-119-s2;LF-119;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;35-ös fog, végleges gyökértömés, guttaperchával, Gradia A3 fedőtömés.;35;;35:gy03 35:tomes;;gutta komp3;;;;;anyag:komp
+gen-lf-119-s3;LF-119;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Jobb alsó ötös fog, végleges gyökértömés, gutta percha, Gradia A3 fedőtömés.;45;;45:gy03 45:tomes;;gutta komp3;;;;;anyag:komp
+gen-lf-119-ai1;LF-119;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Tizenötös végleges gyökértömés guttaperchával, fedőtömés Gradia A3.;15;;15:gy03 15:tomes;;gutta komp3;;;;;anyag:komp
+gen-lf-119-ai2;LF-119;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;A 15-ösön végleges gyökértömés, guttapercha, majd Gradia A3 fedőtömés.;15;;15:gy03 15:tomes;;gutta komp3;;;;;anyag:komp
+gen-lf-119-ai3;LF-119;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Tizenöt, végleges gyökértömés, guttapercha, A3-as Gradia fedőtömés.;15;;15:gy03 15:tomes;;gutta komp3;;;;;anyag:komp
+gen-lf-119-ai4;LF-119;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Végleges gyökértömés a tizenötösön guttaperchával, rá Gradia A3 fedőtömés.;15;;15:gy03 15:tomes;;gutta komp3;;;;;anyag:komp
+gen-lf-119-ai5;LF-119;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;A tizenötös: végleges gyökértömés, guttapercha, Gradia A3 fedőtömés.;15;;15:gy03 15:tomes;;gutta komp3;;;;;anyag:komp
+gen-lf-120-s1;LF-120;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Jobb alsó 5-ös, 7-es okkluzális tömés.;45 47;45O 47O;45:tomes 47:tomes;;;;;;;
+gen-lf-120-s2;LF-120;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Jobb alsó 5-ös, 7-es okklúzális tömés.;45 47;45O 47O;45:tomes 47:tomes;;;;;;;
+gen-lf-120-s3;LF-120;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Jobb alsó 5-ös, 7-es rágófelszíni, okkluzális tömés.;45 47;45O 47O;45:tomes 47:tomes;;;;;;;
+gen-lf-120-ai1;LF-120;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Jobb alsó ötös és hetes, okkluzális tömés.;45 47;45O 47O;45:tomes 47:tomes;;;;;;;
+gen-lf-120-ai2;LF-120;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;A jobb alsó 5-ösön meg 7-esen okkluzális tömés.;45 47;45O 47O;45:tomes 47:tomes;;;;;;;
+gen-lf-120-ai3;LF-120;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Jobb alsó ötös, hetes, mindkettőn okkluzális tömés.;45 47;45O 47O;45:tomes 47:tomes;;;;;;;
+gen-lf-120-ai4;LF-120;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Okkluzális tömés a jobb alsó 5-ösön és 7-esen.;45 47;45O 47O;45:tomes 47:tomes;;;;;;;
+gen-lf-120-ai5;LF-120;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Jobb alsó ötös meg hetes: okkluzális tömés.;45 47;45O 47O;45:tomes 47:tomes;;;;;;;
+gen-lf-121-s1;LF-121;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Jobb felső 3-as, 5-ös cirkónium híd.;13 14 15;;13+14+15:hid_2;;;;14:hidtag;;;elvégzett:13:ko03 elvégzett:15:ko03 elvégzett:13+14+15:hid
+gen-lf-121-s2;LF-121;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Jobb felső 3-as, 5-ös cirkon híd.;13 14 15;;13+14+15:hid_2;;;;14:hidtag;;;elvégzett:13:ko03 elvégzett:15:ko03 elvégzett:13+14+15:hid
+gen-lf-121-s3;LF-121;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Jobb felső 3-as, 5-ös cirkónium-oxid híd.;13 14 15;;13+14+15:hid_2;;;;14:hidtag;;;elvégzett:13:ko03 elvégzett:15:ko03 elvégzett:13+14+15:hid
+gen-lf-121-ai1;LF-121;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Jobb felső hármas-ötös cirkónium híd.;13 14 15;;13+14+15:hid_2;;;;14:hidtag;;;elvégzett:13:ko03 elvégzett:15:ko03 elvégzett:13+14+15:hid
+gen-lf-121-ai2;LF-121;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;A jobb felső 3-asról az 5-ösre cirkónium híd.;13 14 15;;13+14+15:hid_2;;;;14:hidtag;;;elvégzett:13:ko03 elvégzett:15:ko03 elvégzett:13+14+15:hid
+gen-lf-121-ai3;LF-121;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Jobb felső hármas, ötös, cirkónium híd készült.;13 14 15;;13+14+15:hid_2;;;;14:hidtag;;;elvégzett:13:ko03 elvégzett:15:ko03 elvégzett:13+14+15:hid
+gen-lf-121-ai4;LF-121;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Cirkónium híd a jobb felső 3-astól az 5-ösig.;13 14 15;;13+14+15:hid_2;;;;14:hidtag;;;elvégzett:13:ko03 elvégzett:15:ko03 elvégzett:13+14+15:hid
+gen-lf-121-ai5;LF-121;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Jobb felső hármas, ötös: cirkónium híd.;13 14 15;;13+14+15:hid_2;;;;14:hidtag;;;elvégzett:13:ko03 elvégzett:15:ko03 elvégzett:13+14+15:hid
+gen-lf-122-s1;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Következő alkalommal korona átadás, ragasztás.;;;;cementezes;;;;;;anyag:bond anyag:cement
+gen-lf-122-s2;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Következő ülésben korona átadás, ragasztás.;;;;cementezes;;;;;;anyag:bond anyag:cement
+gen-lf-122-s3;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;sablon;2026-12-22;;Következő kezelésen korona átadás, ragasztás.;;;;cementezes;;;;;;anyag:bond anyag:cement
+gen-lf-122-ai1;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Legközelebb átadjuk a koronát és ragasztjuk.;;;;cementezes;;;;;;anyag:bond anyag:cement
+gen-lf-122-ai2;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;Következő alkalomra: korona átadás és ragasztás.;;;;cementezes;;;;;;anyag:bond anyag:cement
+gen-lf-122-ai3;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;A koronát majd a következő alkalommal adjuk át, ragasztás akkor.;;;;cementezes;;;;;;anyag:bond anyag:cement
+gen-lf-122-ai4;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Következő alkalommal jön a korona átadás és ragasztás.;;;;cementezes;;;;;;anyag:bond anyag:cement
+gen-lf-122-ai5;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;A következő ülésben korona átadás, ragasztás.;;;;cementezes;;;;;;anyag:bond anyag:cement
