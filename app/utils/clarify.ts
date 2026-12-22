@@ -21,6 +21,8 @@ export interface AskQ {
   suggested?: string
   /** szabad választás is: bármely fog / meglévő anyag; új anyagnál a név javítható */
   pick?: 'tooth' | 'item'
+  /** v2.26b 5. pont 4.: AI-javaslat (AI-jelölés; csak koppintásra kerül be) */
+  ai?: boolean
   name?: string
   /** ha megválaszolatlan marad: ezekből lesz a „Tisztázandó” tétel (nincs: a válasz nem érinti a díjat és a készletet) */
   hold?: { typeIds?: string[]; pairs?: string[]; tooth?: number | null; item?: string; qty?: number; name?: string; next?: boolean; surfaces?: Surface[] }

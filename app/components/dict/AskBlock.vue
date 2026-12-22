@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // v2.25 5. pont 1., 1a.: a diktálás utáni kérdések egy helyen – „N tétel rögzítve”, legfeljebb 3 egysoros kérdés kész válaszokkal (fog › kezelés › anyag),
 // egyetlen „Rendben”, alul egy összecsukott sor a nem értett részekkel és a hiányzó adatokkal. A megválaszolatlan kérdés nem akadályozza a mentést.
+// v2.26b 5. pont: a hangzásos keresés és az AI-javaslat (AI-jelöléssel) ugyanitt; kijelölt válaszuk nincs, a „Rendben” nem veszi át őket. Mobilon kártyák.
 import { useTreatmentStore } from '~/stores/treatment'
 import { useDataStore } from '~/stores/data'
 import { selectTeeth } from '~/utils/teeth'
@@ -27,7 +28,7 @@ const label = computed(() => [b.value.notUnderstood.length && `Nem értettem (${
   <section v-if="on && (b.done || b.questions.length || b.rest.length || quiet)" class="ask" :class="{ open: b.questions.length }" data-test="kerdesek" aria-label="Kérdések a diktálásról">
     <div class="ask-h"><b data-test="rogzitve">{{ b.done }} tétel rögzítve</b><span v-if="b.questions.length" class="badge b-yellow">{{ b.questions.length }} kérdés</span></div>
     <div v-for="q in b.questions" :key="q.key" class="ask-q" :data-group="q.group" data-test="kerdes">
-      <div class="ask-t"><input v-if="q.name !== undefined && q.suggested === 'new'" class="inp ask-name" aria-label="Az új anyag neve" :value="nameOf(q)" data-test="kerdes-nev" @input="names[q.key] = ($event.target as HTMLInputElement).value"><span v-else>{{ q.title }}</span><small v-if="q.heard" class="muted">„{{ q.heard }}”</small></div>
+      <div class="ask-t"><input v-if="q.name !== undefined && q.suggested === 'new'" class="inp ask-name" aria-label="Az új anyag neve" :value="nameOf(q)" data-test="kerdes-nev" @input="names[q.key] = ($event.target as HTMLInputElement).value"><span v-else>{{ q.title }}</span><span v-if="q.ai" class="badge b-blue ask-ai" title="AI-javaslat a nem értett részre – csak a koppintásodra kerül be; nem diagnosztikai és nem kezelési javaslat" data-test="kerdes-ai">AI</span><small v-if="q.heard" class="muted">„{{ q.heard }}”</small></div>
       <div class="ask-a">
         <button v-for="c in q.choices" :key="c.id" class="btn" :class="{ go: q.suggested === c.id }" type="button" :aria-pressed="q.suggested === c.id" data-test="kerdes-valasz" @click="choose(q, c.id)">{{ c.id === 'new' ? 'Új anyag' : c.label }}</button>
         <select v-if="q.pick === 'tooth'" class="inp" aria-label="Más fog" data-test="kerdes-fog" @change="other(q, $event)"><option value="">{{ q.choices.length ? 'Más fog…' : 'Fog…' }}</option><option v-for="n in teeth" :key="n" :value="n">{{ n }}</option></select>
@@ -62,6 +63,7 @@ const label = computed(() => [b.value.notUnderstood.length && `Nem értettem (${
 .ask-q + .ask-q { margin-top: 0 }
 .ask-t { min-width: 0; flex: 1 1 240px; font-weight: 600; overflow-wrap: anywhere }
 .ask-t small { display: block; font-weight: 400 }
+.ask-ai { margin-left: 6px; font-size: 11px; vertical-align: middle }
 .ask-name { max-width: 240px; min-height: 40px; font-weight: 600 }
 .ask-a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end }
 .ask .btn { justify-content: center; text-align: center }

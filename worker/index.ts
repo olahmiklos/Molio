@@ -23,6 +23,7 @@ import { dropUnsaid } from '../app/utils/v225'
 import { plainAiItems } from '../app/utils/v220'
 import { allowedTeeth, cleanHints, saidMaterials, screenAiTeeth } from '../app/utils/v221'
 import { parseAiResult, screenAiOps } from '../app/utils/v223'
+import { cleanGaps, GAP_RULE, gapPrompt, screenGapHints } from '../app/utils/v226b'
 
 interface KVList { keys: { name: string }[]; list_complete: boolean; cursor?: string }
 interface KV {
@@ -185,12 +186,13 @@ export async function transcribe(req: Request, env: Env): Promise<Response> {
 
 const SYSTEM = `Te egy fogorvosi diktálás értelmező vagy. A bemenet egy magyar nyelvű, kimondott kezelési jegyzet átirata. A feladatod: strukturált tételeket adni, KIZÁRÓLAG a megadott kódkészletekből választva.
 Szabályok: fogszám csak FDI (11–48, tejfog 51–85); a kvadráns + pozíció átszámítása: jobb felső n = 1n, bal felső n = 2n, bal alsó n = 3n, jobb alsó n = 4n (pl. „jobb alsó 5” = 45; fent / fenn = felső, lent / lenn = alsó); ha a kérés megadja az elhangzott fogak FDI-számát, kizárólag azokat használd; felszín csak M, O, D, V, L; a művelet (typeId) és az anyag (item) kizárólag a kapott listák azonosítói lehetnek; nem létezőt ne találj ki. Speciális díjlista-változatot (nehéz, sebészi, fogszétvágással, mikroszkópos, prémium, fokozat) CSAK akkor adj, ha a szövegben szó szerint elhangzott; különben az egyszerű alaptételt add (pl. „foghúzás, extrakció” → Foghúzás, nem Nehéz foghúzás). Ugyanarra a fogra ugyanazt a műveletet csak egyszer add vissza; a több fogra mondott híd egyetlen tétel, az első fogán. Anyagot (materials) CSAK akkor adj, ha a neve elhangzott, és csak a kimondott mennyiséggel; a tágító, reszelő, csúcs mérete, kónicitása és gyártója, a fogszín és a csatornák száma nem anyag és nem mennyiség. A „következő ülésben / alkalommal” kezdetű mondat tételeinek status értéke "suggested". Ha valami nem dönthető el, hagyd ki. A „szükséges / javasolt / kell” jelzésű tétel status értéke "suggested", a már elvégzetté "done". Betegazonosító adatot ne adj vissza.
-Válaszod KIZÁRÓLAG egy JSON objektum: {"items":[{"tooth":<FDI-szám>|null,"typeId":"...","surfaces":["M","O"],"status":"done|suggested","urgency":"urgent|recommended|later|null"}],"materials":[{"item":"...","qty":2}]}`
+${GAP_RULE}
+Válaszod KIZÁRÓLAG egy JSON objektum: {"items":[{"tooth":<FDI-szám>|null,"typeId":"...","surfaces":["M","O"],"status":"done|suggested","urgency":"urgent|recommended|later|null"}],"materials":[{"item":"...","qty":2}],"gaps":[]}`
 
 /** v2.23 (B-126): az értelmezés teljes ideje (az újrapróbával együtt) a kliens 10 másodperces várakozása alatt marad; ennél kevesebb maradék időnél nincs újrapróba */
 const INTERPRET_MS = 9_500, RETRY_MIN_MS = 2_000
 async function interpret(req: Request, env: Env): Promise<Response> {
-  let body: { text?: string; types?: { id: string; name: string; code?: string; variantOf?: string; kw?: string[] }[]; items?: { id: string; name: string; unit: string; kw?: string[] }[]; planned?: { tooth: number | null; typeId: string }[]; chart?: Record<string, string[]>; hints?: unknown; teeth?: unknown; ops?: unknown }
+  let body: { text?: string; types?: { id: string; name: string; code?: string; variantOf?: string; kw?: string[] }[]; items?: { id: string; name: string; unit: string; kw?: string[] }[]; planned?: { tooth: number | null; typeId: string }[]; chart?: Record<string, string[]>; hints?: unknown; teeth?: unknown; ops?: unknown; gaps?: unknown }
   try { body = await req.json() } catch { return json({ ok: false, error: 'hibás kérés' }, 400) }
   const text = String(body.text || '').slice(0, 1500)
   if (!text.trim()) return json({ ok: false, error: 'nincs szöveg' }, 400)
@@ -201,7 +203,9 @@ async function interpret(req: Request, env: Env): Promise<Response> {
   // v2.21 (B-107): a szabályalapú értelmező fogszámai; a régi (gyorsítótárazott) kliensnél a Worker maga vezeti le a szövegből
   const hints = cleanHints(body.hints)
   const teeth = Array.isArray(body.teeth) ? body.teeth.map(Number) : allowedTeeth(text, (body.planned || []).map(p => p.tooth))
-  const user = `Kezelési típusok (typeId – név): ${(body.types || []).map(t => `${t.id} – ${t.name}`).join('; ')}\nAnyagok (item – név, egység): ${(body.items || []).map(i => `${i.id} – ${i.name} (${i.unit})`).join('; ')}\nElőjegyzett tételek: ${JSON.stringify(body.planned || [])}\nA páciens fogtérképének releváns állapota: ${JSON.stringify(body.chart || {})}${hints.length ? `\nAz elhangzott fogak FDI-száma: ${hints.map(h => `„${h.said}” = ${h.n}`).join('; ')}` : ''}\n\nDiktált szöveg:\n"""${text}"""`
+  // v2.26b 5. pont 4.: a nem értett szakaszok (legfeljebb 5) – a javaslat csak az orvos koppintására kerül be (a kliens kérdésblokkjában)
+  const gaps = cleanGaps(body.gaps)
+  const user = `Kezelési típusok (typeId – név): ${(body.types || []).map(t => `${t.id} – ${t.name}`).join('; ')}\nAnyagok (item – név, egység): ${(body.items || []).map(i => `${i.id} – ${i.name} (${i.unit})`).join('; ')}\nElőjegyzett tételek: ${JSON.stringify(body.planned || [])}\nA páciens fogtérképének releváns állapota: ${JSON.stringify(body.chart || {})}${hints.length ? `\nAz elhangzott fogak FDI-száma: ${hints.map(h => `„${h.said}” = ${h.n}`).join('; ')}` : ''}${gapPrompt(gaps)}\n\nDiktált szöveg:\n"""${text}"""`
   let calls = 0
   /** egy modellhívás a hátralévő időn belül; a keretben minden megválaszolt hívás szerepel */
   const call = async (o: Record<string, unknown>, extra: { role: string; content: string }[] = []) => {
@@ -230,6 +234,9 @@ async function interpret(req: Request, env: Env): Promise<Response> {
     parsed.items = scr.items; parsed.dropped = [...new Set([...ops.dropped, ...scr.dropped])]
     // v2.21 (B-109): csak kimondott anyag, kimondott mennyiséggel
     parsed.materials = saidMaterials(parsed.materials.filter((m: any) => m && typeof m.item === 'string').map((m: any) => ({ ...m, qty: Number(m.qty) })), text, body.items || [])
+    // v2.26b 5. pont 4.: a hézag-javaslatok ugyanazzal a szűrővel (B-107: levezethető fog; B-125: a szakaszban nyoma van)
+    const gh = gaps.length ? screenGapHints((parsed as any).gaps, gaps, body.types || [], body.items || [], teeth) : { hints: [], dropped: 0 }
+    ;(parsed as any).gaps = gh.hints
     return json({ ok: true, model, result: parsed, leftPct: leftPct(await quotaGet(env)), ms: Date.now() - t0, calls })
   } catch (e) { return json({ ok: false, error: String((e as Error).message || e), calls }, 502) }
 }

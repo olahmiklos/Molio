@@ -52,6 +52,7 @@ import { aiErrOf, approvalLog, checkProSummary, dropFabricated, logAiCall, proIn
 import { usePerioStore } from './perio'
 import { clinicalWords, matAt, opAt } from '~/utils/dict/segment'
 import { rankAsks, toClarify, type AskQ } from '~/utils/clarify'
+import { gapItems, gapOps, gapQty, gapTeeth, screenGapHints, type GapHint } from '~/utils/v226b'
 import { resolveForTooth } from '~/utils/v219'
 import { fillPlan, fixLaySurfaces, planAskText, type PlanAsk } from '~/utils/v215'
 import { fixSurfaceTerms, nextPlanType, proSignature, startView, surfaceFacts, typeVisitKind, viewAfter, visitKinds, visitMismatch, visitLine, type VisitKind } from '~/utils/v214b'
@@ -149,7 +150,7 @@ interface Session {
   /** v2.10 3. pont 6.: a lefolyás / megjegyzés / egyéb sor a laikus változatba is (kapcsoló); az orvos által egyenként engedett (jelölt) mondatok */
   sumLayFree?: boolean
   sumLayForce?: string[]
-  ai: { state: 'idle' | 'run' | 'done' | 'err'; model: string; items: { tooth: number | null; typeId: string; status: string }[]; materials: { item: string; qty: number }[]; error: string; /** v2.21 (B-107): a le nem vezethető fogszám miatt kiesett AI-tételek kezeléstípusai */ dropped?: string[] }
+  ai: { state: 'idle' | 'run' | 'done' | 'err'; model: string; items: { tooth: number | null; typeId: string; status: string }[]; materials: { item: string; qty: number }[]; error: string; /** v2.21 (B-107): a le nem vezethető fogszám miatt kiesett AI-tételek kezeléstípusai */ dropped?: string[]; /** v2.26b 5. pont 4.: AI-javaslat a nem értett szakaszokra (csak koppintásra kerül be) */ gaps?: GapHint[] }
   /** v2.11 7. pont: a visszakérdezésre adott válaszok (kétértelműség-kulcs → jelölt) */
   ambAns?: Record<string, string>
   /** B-083: a fogszín-visszakérdezés válaszai (kulcs → fog; 0 = egyik sem) */
@@ -1625,7 +1626,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const un = unplaced.value, setT = (keys: string[], n: number) => { if (!validTooth(n)) return; x.askTooth = { ...(x.askTooth || {}), ...Object.fromEntries(keys.map(k => [k, n])) }; applyParse(); saveDraft() }
     if (un.length) {
       const pos = posFlags.value.flatMap(f => f.choices.map(c => Number(c.id)).filter(n => validTooth(n)))
-      const cand = [...un.flatMap(plannedTeeth), ...pos, ...x.planItems.map(p => p.tooth || 0).filter(Boolean), ...parsed.value.teeth]
+      // v2.26b 5. pont 2.: a fog hiányzik – a nem értett rész a 32 fog kimondásaihoz hangzás szerint (bizonytalan: csak választható, nem kijelölt)
+      const cand = [...gapTeeth(un.map(heardType).join(' | ')), ...un.flatMap(plannedTeeth), ...pos, ...x.planItems.map(p => p.tooth || 0).filter(Boolean), ...parsed.value.teeth]
       // az egymás után, fog nélkül mondott műveletek egy kérdés („Gyökérkezelés, gyógyszeres betét – melyik fog?”)
       out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: [...new Set(un.map(heardType))].join(' … '), choices: toothCh(cand), pick: 'tooth', hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
         run: c => { posFlags.value.forEach(f => { x.resolved[f.key] = c }); setT(un, Number(c)) } })
@@ -1653,6 +1655,40 @@ export const useTreatmentStore = defineStore('treatment', () => {
   }
   /** anyagnál a törzsadatbeli név („Ionoseal”), nem a belső kulcsszó */
   const simLabel = (id: string, label: string, g: AskQ['group']) => { const it = g === 'anyag' ? db.value.items.filter(i => (i.kw || []).some(k => !k.trim().includes(' ') && id.startsWith(norm(k).replace(/\*$/, '')))) : []; return it.length === 1 ? inm(it[0]!.id) : label.replace(/\?$/, '') }
+  /* v2.26b 5. pont 2.: hiányzó adat szerinti hangzásos keresés – a foga megvan, a kezelése / anyaga nincs: a szakasz nem értett szavai a kezelésekhez,
+   * illetve az anyagokhoz; a találat kérdés (kijelölt válasz nélkül), magától semmi nem kerül be, és nem lesz belőle szótári szabály */
+  const gapWords = (c: string) => { const i = clauseInfo(c); return i.unknown.filter(w => w.length >= 5 && !STOP_W.has(w) && !TOOTHY.test(w) && !NOISE.test(w) && !i.flags.some(f => norm(f).includes(w))) }
+  const gapAsks = computed<Ask[]>(() => {
+    const x = s.value; if (!x || x.recordId || x.mode !== 'treat') return []
+    const out: Ask[] = [], seen = new Set<string>()
+    rawClauses.value.forEach(c => {
+      const i = clauseInfo(c), unk = gapWords(c); if (!unk.length) return
+      const txt = unk.join(' '), tooth = i.teeth.length === 1 ? i.teeth[0]! : null
+      if (i.teeth.length && !i.types.length) {
+        const ops = gapOps(txt, db.value.types).filter(id => !doneAll.value.some(d => d.typeId === id && (d.tooth === tooth || !tooth)))
+        const key = `hez:op:${unk[0]}`
+        if (ops.length && !seen.has(key) && !x.resolved[key]) { seen.add(key); out.push({ key, group: 'kezeles', title: `„${unk[0]}”${tooth ? ` a ${tooth}-on` : ''} – ${tnm(ops[0]!)}?`, heard: around(c, w => unk.includes(w)), choices: [...ops.map(id => ({ id, label: tnm(id) })), { id: '__none', label: 'Egyik sem' }], hold: { typeIds: [ops[0]!], tooth },
+          run: v => { x.resolved[key] = v; if (v !== '__none') addItemRaw(tooth, v); applyParse() } }) }
+        if (ops.length) return
+      }
+      // a szakasz műveletének nevéhez tartozó szó („kopozmt tömés”) nem anyag
+      if (!i.facts || (i.types.length && gapOps(txt, db.value.types.filter(t => i.types.includes(t.id))).length)) return
+      const its = gapItems(txt, db.value.items).filter(id => !rows.value.some(r => r.id === id) && !i.mats.includes(id)), key = `hez:mat:${unk[0]}`
+      if (its.length && !seen.has(key) && !x.resolved[key]) { seen.add(key); const q = gapQty(c); out.push({ key, group: 'anyag', title: `„${unk[0]}” = ${inm(its[0]!)}?`, heard: around(c, w => unk.includes(w)), choices: [...its.map(id => ({ id, label: inm(id) })), { id: '__none', label: 'Egyik sem' }], hold: { item: its[0]!, qty: q },
+        run: v => { x.resolved[key] = v; if (v !== '__none') { addMaterial(v, false); setQty(v, q) } } }) }
+    })
+    return out
+  })
+  /* v2.26b 5. pont 4.: az AI javaslata a nem értett szakaszra – csak az orvos koppintására kerül be, ugyanabban a kérdésblokkban, AI-jelöléssel */
+  const aiGapAsks = computed<Ask[]>(() => {
+    const x = s.value; if (!x || x.recordId || x.ai?.state !== 'done' || !x.ai.gaps?.length) return []
+    return x.ai.gaps.map((h, k) => ({ h, key: `aihez:${k}:${h.typeId || h.item}` })).filter(({ key }) => !x.resolved[key]).map(({ h, key }) => ({ key, group: h.typeId ? 'kezeles' as const : 'anyag' as const, ai: true,
+      title: `AI-javaslat: ${h.typeId ? `${h.tooth ? h.tooth + ' – ' : ''}${tnm(h.typeId)}` : `${inm(h.item!)} ${String(h.qty ?? 1).replace('.', ',')} ${db.value.items.find(i => i.id === h.item)?.unit || ''}`.trim()}?`, heard: h.gap,
+      choices: [{ id: 'ai', label: 'Igen (AI)' }, { id: '__none', label: 'Nem' }],
+      run: (v: string) => { x.resolved[key] = v; dictStore().addLog({ source: 'auto', kind: 'ai-hezag', raw: x.dict.live || x.text, interpreted: h.gap, final: `„${h.gap}” → ${v === 'ai' ? (h.typeId ? tnm(h.typeId) : inm(h.item!)) + ' (AI-javaslat elfogadva)' : 'elvetve'}`, recognizer: x.dict.recognizer, ai: { on: true, agree: v === 'ai', picked: v === 'ai' ? 'ai' : 'szabaly' } })
+        if (v !== 'ai') return
+        if (h.typeId) { addItemRaw(h.tooth ?? null, h.typeId); applyParse() } else if (h.item) { addMaterial(h.item, false); setQty(h.item, h.qty ?? 1) } } }))
+  })
   const asks = computed<Ask[]>(() => {
     const x = s.value; if (!x || x.recordId || x.mode !== 'treat') return []
     const out: Ask[] = [...pairAsks.value], setT = (k: string, n: number) => { if (!validTooth(n)) return; x.askTooth = { ...(x.askTooth || {}), [k]: n }; applyParse(); saveDraft() }
@@ -1668,13 +1704,14 @@ export const useTreatmentStore = defineStore('treatment', () => {
     aiItemFlags.value.filter(open).forEach(f => out.push({ key: f.key, group: 'kezeles', title: f.data?.swap ? f.title : `${f.title.replace(/^(AI|Szabály) szerint: /, '')}?`, heard: f.data?.typeId ? heardType(String(f.data.typeId)) : '', choices: f.data?.swap ? f.choices.map(c => ({ id: c.id, label: c.label + (c.id === 'ai' ? ' (AI)' : '') })) : f.data?.add ? [{ id: 'rule', label: 'Nem' }, { id: 'ai', label: 'Igen (AI)' }] : [{ id: 'rule', label: 'Igen' }, { id: 'ai', label: 'Nem (AI)' }], suggested: 'rule', run: c => resolveFlag(f, c) }))
     macroConflicts.value.filter(c => c.ask).forEach(c => out.push({ key: c.key, group: 'kezeles', title: `„${c.phrase}” – rövidítés vagy egy tétel?`, heard: c.phrase, choices: [{ id: 'macro', label: `${c.macroName} (${c.count} tétel)` }, { id: 'item', label: c.itemLabel }], suggested: 'macro', run: v => setMacroSource(c, v as 'macro' | 'item') }))
     ambOpen.value.forEach(q => out.push({ key: q.key, group: 'anyag', title: `„${q.phrase}” – melyik?`, heard: heardWord(q.words[0] || q.phrase), choices: q.cands.map(c => ({ id: c.id, label: c.label })), suggested: q.winner, hold: { item: q.item, qty: rows.value.find(r => r.id === q.item)?.qty ?? q.n }, run: c => answerAmb(q.key, c as CandId) }))
-    flags.value.filter(f => f.kind === 'material' && open(f)).forEach(f => out.push({ key: f.key, group: 'anyag', title: `Új anyag: ${f.data?.name}`, heard: heardWord(String(f.data?.heard || '')), choices: [...f.choices.map(c => ({ id: c.id, label: c.label }))], suggested: 'new', pick: 'item', name: String(f.data?.name || ''), hold: { name: String(f.data?.name || ''), qty: 1, ...(f.data?.next ? { next: true } : {}) }, run: c => resolveFlag(f, c) }))
+    flags.value.filter(f => f.kind === 'material' && open(f)).forEach(f => out.push({ key: f.key, group: 'anyag', title: `Új anyag: ${f.data?.name}`, heard: heardWord(String(f.data?.heard || '')), choices: [...gapItems(String(f.data?.heard || f.data?.name || ''), db.value.items).map(id => ({ id: 'item:' + id, label: inm(id) + '?' })), ...f.choices.map(c => ({ id: c.id, label: c.label }))], suggested: 'new', pick: 'item', name: String(f.data?.name || ''), hold: { name: String(f.data?.name || ''), qty: 1, ...(f.data?.next ? { next: true } : {}) }, run: c => resolveFlag(f, c) }))
     lifeOpen.value.filter(n => n.kind === 'mennyiseg' && n.item).forEach(n => { const r = rows.value.find(v => v.id === n.item), u = db.value.items.find(i => i.id === n.item)?.unit || ''; out.push({ key: n.key, group: 'anyag', title: `${inm(n.item!)}: ${String(r?.qty ?? '').replace('.', ',')} ${u}? (szokásos: legfeljebb ${n.fix?.qty})`, heard: heardWord(''), choices: [{ id: 'ok', label: `${String(r?.qty ?? '').replace('.', ',')} ${u}` }, { id: 'fix', label: `${n.fix?.qty} ${u}` }], hold: { item: n.item!, qty: r?.qty || 1 }, run: c => { acceptLife(n.key, c as 'ok' | 'fix'); if (c === 'ok') confirmRow(n.item!) } }) })
     ;[...reviewC.value.filter(f => (f.kind === 'qty' || f.kind === 'life') && !f.info), ...aiMatFlags.value].filter(open).forEach(f => out.push({ key: f.key, group: 'anyag', title: f.title, heard: '', choices: f.choices.map(c => ({ id: c.id, label: c.label })), suggested: f.kind === 'ai' ? 'rule' : f.suggested, ...(f.kind === 'ai' ? {} : { hold: { item: String(f.data?.item || ''), qty: rows.value.find(r => r.id === f.data?.item)?.qty || 1 } }), run: c => resolveFlag(f, c) }))
     shadeAsks.value.forEach(q => out.push({ key: 'szin:' + q.key, group: 'anyag', title: `${q.shade} fogszín – melyik fog?`, heard: q.shade, choices: [...toothCh(q.cands), { id: '0', label: 'Egyik sem' }], run: c => answerShadeAsk(q.key, Number(c)) }))
     // hangzás alapján csak valószínűsített anyagnév
     const life = new Set(lifeOpen.value.map(n => n.item))
     rows.value.filter(r => rowAsk.value.has(r.id) && !r.rmWarn && !life.has(r.id)).forEach(r => { const w = (pipe.value.sound || []).find(v => (db.value.items.find(i => i.id === r.id)?.kw || []).some(k => norm(v.to).startsWith(norm(k).replace(/\*.*$/, '')))); out.push({ key: 'hang:' + r.id, group: 'anyag', title: `„${w?.from || inm(r.id)}” = ${inm(r.id)}`, heard: w ? heardWord(w.from) : '', choices: [{ id: 'ok', label: 'Igen' }, { id: 'no', label: 'Nem' }], suggested: 'ok', hold: { item: r.id, qty: r.qty }, run: c => { confirmRow(r.id); if (c === 'no') setChecked(r.id, false) } }) })
+    out.push(...gapAsks.value, ...aiGapAsks.value)
     flags.value.filter(f => f.kind === 'learn' && !x.resolved[f.key] && simGroup({ ...f, choices: [{ id: norm(String(f.choices.find(c => c.id === 'to')?.label || '')).replace(/[^a-z ]/g, '').trim(), label: '' }] })).forEach(f => out.push({ key: f.key, group: 'anyag', title: f.title.replace('Korábbi javításod alapján: ', ''), heard: '', choices: f.choices.map(c => ({ id: c.id, label: c.label })), suggested: 'to', run: c => resolveFlag(f, c) }))
     return out
   })
@@ -1872,9 +1909,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const teeth = [...new Set([...allowedTeeth(parseText.value, x.planItems.map(p => p.tooth), db.value), ...parsed.value.teeth, ...[...itemParse.value.done, ...itemParse.value.suggested].flatMap(p => [...(p.tooth ? [p.tooth] : []), ...(p.range || [])])])]
       // v2.23 (B-125): a szabályalapú értelmező műveletei – más művelet csak akkor fogadható el az AI-tól, ha a szövegben nyoma van
       const ruleOps = [...new Set([...itemParse.value.done, ...itemParse.value.suggested].map(p => p.typeId))]
+      // v2.26b 5. pont 4.: a nem értett szakaszok (betegazonosító nélkül) – a javaslat a kérdésblokkba kerül, magától nem
+      const gaps = notUnderstood.value.map(g => stripIds(g, patient.value).replace(/…/g, ' ').trim()).filter(g => g.length > 2).slice(0, 5)
       const r = await fetch('/api/diktalas/ertelmezes', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', 'x-molio-device': d.s.deviceId },
         // v2.13 4. pont: betegazonosító (név, TAJ, születési dátum, cím, telefon, e-mail) nem kerül az AI-hívásba
-        body: JSON.stringify({ text: aiText, hints: toothHints(aiText, db.value), teeth, ops: ruleOps, types: db.value.types.map(t => ({ id: t.id, name: t.name, code: t.code, variantOf: t.variantOf, kw: t.kw })), items: db.value.items.map(i => ({ id: i.id, name: i.name, unit: i.unit, kw: i.kw })), planned: x.planItems.map(p => ({ tooth: p.tooth, typeId: p.typeId })), chart: Object.fromEntries(x.planItems.filter(p => p.tooth).map(p => [p.tooth, chart[p.tooth!] || []])) }) })
+        body: JSON.stringify({ text: aiText, hints: toothHints(aiText, db.value), teeth, ops: ruleOps, gaps, types: db.value.types.map(t => ({ id: t.id, name: t.name, code: t.code, variantOf: t.variantOf, kw: t.kw })), items: db.value.items.map(i => ({ id: i.id, name: i.name, unit: i.unit, kw: i.kw })), planned: x.planItems.map(p => ({ tooth: p.tooth, typeId: p.typeId })), chart: Object.fromEntries(x.planItems.filter(p => p.tooth).map(p => [p.tooth, chart[p.tooth!] || []])) }) })
       const j = await r.json().catch(() => null) as { ok?: boolean; model?: string; result?: { items?: any[]; materials?: any[]; dropped?: string[] }; exhausted?: boolean; leftPct?: number | null; badShape?: boolean } | null
       if (j?.leftPct !== undefined) d.aiInfo.leftPct = j.leftPct
       // v2.4 19. pont 3.: a keret elfogyásakor magától kikapcsol és szavakkal jelez
@@ -1888,7 +1927,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
       // v2.20 (B-101): speciális díjlista-változat (nehéz, sebészi, fogszétvágás…) csak akkor, ha kimondták; B-107: csak a szövegből levezethető fogon
       const ops = screenAiOps(plainAiItems(items, x.text, db.value.types), [aiText, parseText.value], db.value.types, ruleOps, x.planItems.map(p => p.typeId))
       const scr = screenAiTeeth(ops.items, teeth)
-      x.ai = { state: 'done', model: j.model || '', items: scr.items, materials, error: '', dropped: [...ops.dropped, ...scr.dropped, ...(j.result.dropped || [])] }
+      const gh = screenGapHints((j.result as { gaps?: unknown }).gaps, gaps, db.value.types, db.value.items, teeth)
+      x.ai = { state: 'done', model: j.model || '', items: scr.items, materials, error: '', dropped: [...ops.dropped, ...scr.dropped, ...(j.result.dropped || [])], gaps: gh.hints }
       d.s.aiStats.runs++
     } catch (e) { log(false, { aborted: (e as Error)?.name === 'AbortError' }); x.ai = { state: 'err', model: '', items: [], materials: [], error: 'az AI-értelmezés nem érhető el' } } finally { clearTimeout(to) }
   }
