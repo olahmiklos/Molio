@@ -35,6 +35,17 @@ export function bnoHits(text: string, teethOf: (sentence: string) => number[]): 
   }
   return out
 }
+/** B-154: a kimondott BNO-megnevezés szavai nélküli szöveg (az írásjelek maradnak); a 6 fogállapot-sor szavai („szuvas”, „retineált”…) nem maszkolódnak */
+export function maskBno(text: string): string {
+  const status = new Set(BASE_ROWS.filter(r => r.bno && !isBnoRow(r)).flatMap(r => [...r.forms, r.official].map(f => phrase(f))))
+  const words = [...String(text || '').matchAll(/[\p{L}\p{N}]+/gu)].map(m => ({ at: m.index!, end: m.index! + m[0].length, n: norm(m[0]) }))
+  const cut: [number, number][] = []
+  forms().filter(x => !status.has(x.f)).forEach(({ f }) => {
+    const w = f.trim().split(' ')
+    for (let i = 0; i + w.length <= words.length; i++) if (w.every((v, k) => words[i + k]!.n === v)) { cut.push([words[i]!.at, words[i + w.length - 1]!.end]); words.splice(i, w.length); i-- }
+  })
+  return cut.sort((a, b) => b[0] - a[0]).reduce((t, [a, b]) => t.slice(0, a) + t.slice(b), String(text || ''))
+}
 /** a kezelési összefoglaló (Diagnózis) sora: „36-os fog: K02.1 Dentin caries.” */
 export const bnoLine = (h: Pick<BnoHit, 'tooth' | 'code' | 'name'>) => `${h.tooth ? toothLabel(h.tooth) + ': ' : ''}${bnoDot(h.code)} ${h.name}.`
 

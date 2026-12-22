@@ -59,7 +59,7 @@ import { fillPlan, fixLaySurfaces, planAskText, type PlanAsk } from '~/utils/v21
 import { fixSurfaceTerms, nextPlanType, proSignature, startView, surfaceFacts, typeVisitKind, viewAfter, visitKinds, visitMismatch, visitLine, type VisitKind } from '~/utils/v214b'
 import { mentionLine, perioMentions } from '~/utils/perio'
 import { perioOn } from '~/utils/v212b'
-import { bnoHits, bnoLine, itemDiag, reportOk, refreshRecordReport, reportRows, reportSig, saveReport, siteFin, type BnoHit, type Fin, type RepPick, type ReportIn } from '~/utils/v226'
+import { bnoHits, bnoLine, maskBno, itemDiag, reportOk, refreshRecordReport, reportRows, reportSig, saveReport, siteFin, type BnoHit, type Fin, type RepPick, type ReportIn } from '~/utils/v226'
 import { classifySentence, dropViewCmds, nextStatusCtx, restTeeth, rmWarnIds, routeDictation, splitSentences, splitStatus, statusOfSentences, type RouteResult } from '~/utils/v212c'
 import { acceptPkgUpdate, applyChoice, assembleItems, matchesPlan, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
 export type { SItem, SItemState } from '~/utils/v27d'
@@ -568,6 +568,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // v2.11 2. pont (b), (e): a leletszó (szuvas, törött, mozgatható, retineált…) kezelés közben is fogállapot; a híd köztes tagja hídtag
     dictStatus.value = treatStatus(ptext, db.value.settings.statusDict, db.value, dentition.value)
     Object.entries(stS.teeth).forEach(([n, l]) => { dictStatus.value[n] = [...new Set([...(dictStatus.value[n] || []), ...l])] })
+    // B-154 (6. pont 3c.): a kimondott BNO-diagnózis nem új fogállapot, ha ugyanarra a fogra kezelés is elhangzott
+    const dxTeeth = itemParse.value.done.map(p => p.tooth).filter((n): n is number => !!n)
+    if (dxTeeth.length && maskBno(ptext + ' ' + sp.status.join(' ')) !== ptext + ' ' + sp.status.join(' ')) {
+      const a = treatStatus(maskBno(ptext), db.value.settings.statusDict, db.value, dentition.value), b = statusOfSentences(sp.status.map(maskBno), db.value.settings.statusDict, dentition.value).teeth
+      dxTeeth.forEach(n => { const l = [...new Set([...(a[n] || []), ...(b[n] || [])])]; if (l.length) dictStatus.value[n] = l; else delete dictStatus.value[n] })
+    }
     // a csak állapotként említett fog (pl. „16-os hiányzik”) nem kezelt fog
     const doneTeeth = new Set(ip.done.map(d => d.tooth))
     const statusOnly = Object.keys(dictStatus.value).map(Number).filter(n => !doneTeeth.has(n))
@@ -1738,7 +1744,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const inQ = (w: string) => qs.some(q => norm(`${q.title} ${q.heard}`).replace(/[^a-z0-9 ]/g, '').includes(w))
     const add = (t: string) => { const k = norm(t); if (k.replace(/[^a-z0-9]/g, '').length > 2 && !out.some(v => norm(v) === k)) out.push(t) }
     const verb = (w: string) => /(?:tt|tt(?:am|em|om|uk|unk|ak|ek|a|e)|t(?:am|em|om|uk|unk)|juk|jak|ni|va|ve)$/.test(w)
-    rawClauses.value.forEach(c => {
+    rawClauses.value.forEach(c0 => {
+      // B-154: a felismert BNO-diagnózis nem „nem értett” rész
+      const c = maskBno(c0).trim(); if (!c) return
       const n = norm(c), sh = /(?<![a-z0-9])[a-d][1-4]/.test(n) && !clinicalWords(n, vocab.value)
       if (!sh && free.some(f => f.includes(n))) return
       const i = clauseInfo(c), known = new Set((pipe.value.steps || []).filter(v => v.kind === 'pick' || v.kind === 'personal').map(v => norm(v.from)))
