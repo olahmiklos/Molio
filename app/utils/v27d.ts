@@ -81,15 +81,20 @@ export function assembleItems(x: AssembleIn): SItem[] {
   loose.forEach(p => { if (!pairs.some(q => q.tooth === null && q.typeId === p.typeId)) pairs.push({ tooth: null, typeId: p.typeId }) })
   // v2.23 (B-120): a csak következő teendőként / javaslatként mondott pár nem lesz elvégzett tétel
   const later = (n: number, tid: string) => (x.later || []).some(p => p.tooth === n && p.typeId === tid)
+  // B-155: a törölt tétel (rmPairs) kifejezett döntés a fogról és a műveletről – a kijelölt fogak × műveletek kitöltése nem tölti újra:
+  // a törölt tétel foga nem „üres” fog (nem kapja meg a többi műveletet), a művelete nem „fog nélküli” művelet (nem terjed a többi fogra)
+  const rm = x.rmPairs.map(k => { const [n, tid] = k.split(':'); return { tooth: Number(n) || null, typeId: tid! } })
+  rm.forEach(p => { if (p.tooth !== null && x.teeth.includes(p.tooth)) covered.add(p.tooth) })
   x.types.forEach(tid => {
     if (x.isBound(tid)) {
       const has = [...explicit, ...plan].some(p => p.typeId === tid && p.tooth !== null && x.teeth.includes(p.tooth))
       if (!has && loose.some(p => p.typeId === tid)) return
+      const rmHas = rm.some(p => p.typeId === tid && p.tooth !== null && x.teeth.includes(p.tooth))
       x.teeth.forEach(n => {
         if (pairs.some(p => p.tooth === n && p.typeId === tid) || plan.some(p => p.tooth === n && p.typeId === tid)) return
         // v2.25 5. pont 1.: a diktált, fog nélküli művelet nem kerül olyan fogra, amelyen más művelet hangzott el – a program kérdez
         if (x.said?.includes(n) && x.dictDone.some(d => d.typeId === tid && (d.tooth !== null || (d as { broken?: boolean }).broken))) return
-        if (!later(n, tid) && ((!has && !x.dictDone.some(d => d.typeId === tid && d.tooth === null)) || !covered.has(n)) && !x.rmPairs.includes(pairKey(n, tid))) pairs.push({ tooth: n, typeId: tid })
+        if (!later(n, tid) && ((!has && !rmHas && !x.dictDone.some(d => d.typeId === tid && d.tooth === null)) || !covered.has(n)) && !x.rmPairs.includes(pairKey(n, tid))) pairs.push({ tooth: n, typeId: tid })
       })
     } else if (!x.rmPairs.includes(pairKey(null, tid)) && !plan.some(p => p.typeId === tid)) pairs.push({ tooth: null, typeId: tid })
   })
