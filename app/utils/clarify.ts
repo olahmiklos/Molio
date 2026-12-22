@@ -6,7 +6,7 @@ import { itemFee, pkgForItems } from './logic'
 import { consumeStock } from './stock'
 import { toothLabel } from './teeth'
 import { resolveForTooth } from './v219'
-import { summaryAfterClarify } from './v226'
+import { refreshRecordReport, summaryAfterClarify } from './v226'
 import type { DB, Surface, TreatmentRecord } from './types'
 
 export type AskGroup = 'fog' | 'kezeles' | 'anyag'
@@ -128,6 +128,8 @@ export function approveClarify(db: DB, rid: string, cid: string, by: string): { 
   log(r, by, `Orvos jóváhagyta (tisztázott tétel): ${c.title}${c.tooth ? ' → ' + toothLabel(c.tooth) : ''}`)
   // B-150: az összefoglaló tényrésze magától frissül (az új tétellel és a kezelés összes anyagával); a régi AI-összefoglaló elavult – nem látszik, újragenerálódik
   if (!c.next) summaryAfterClarify(db, r, (r.items || []).slice(n0))
+  // B-153: a rögzített Jelentés az új tétellel
+  if (!c.next && c.kind !== 'anyag') refreshRecordReport(db, r)
   return { fee: eff.fee, statusOffer }
 }
 /** „Nem kell”: a tétel lezárul, díj és készlet nélkül */

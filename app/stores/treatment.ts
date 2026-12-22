@@ -59,7 +59,7 @@ import { fillPlan, fixLaySurfaces, planAskText, type PlanAsk } from '~/utils/v21
 import { fixSurfaceTerms, nextPlanType, proSignature, startView, surfaceFacts, typeVisitKind, viewAfter, visitKinds, visitMismatch, visitLine, type VisitKind } from '~/utils/v214b'
 import { mentionLine, perioMentions } from '~/utils/perio'
 import { perioOn } from '~/utils/v212b'
-import { bnoHits, bnoLine, itemDiag, reportOk, reportRows, reportSig, saveReport, siteFin, type BnoHit, type Fin, type RepPick, type ReportIn } from '~/utils/v226'
+import { bnoHits, bnoLine, itemDiag, reportOk, refreshRecordReport, reportRows, reportSig, saveReport, siteFin, type BnoHit, type Fin, type RepPick, type ReportIn } from '~/utils/v226'
 import { classifySentence, dropViewCmds, nextStatusCtx, restTeeth, rmWarnIds, routeDictation, splitSentences, splitStatus, statusOfSentences, type RouteResult } from '~/utils/v212c'
 import { acceptPkgUpdate, applyChoice, assembleItems, matchesPlan, countPkgMods, deductible, pairKey, pkgModCandidates, planMaterials, prefillPlan, saveQuestion, taskMarks, unconfirmed, type PlanChoice, type SItem } from '~/utils/v27d'
 export type { SItem, SItemState } from '~/utils/v27d'
@@ -2152,6 +2152,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
       })
       rec.editLog = [...(rec.editLog || []), { at: today() + ' ' + fromMin(nowMin()), by: db.value.doctors.find(d => d.id === x.doctorId)?.name || '', note: 'Utólagos módosítás' }]
       Object.assign(rec, common, { materials: newMats.map(m => ({ ...m, lots: m.lots?.length ? m.lots : undefined, cost: m.qty * (item(m.item)?.price || 0) })) }); recId = rec.id
+      // B-153: utólagos szerkesztés után a Jelentés a módosult tételekből
+      refreshRecordReport(db.value, rec)
       // v2.14 6. pont (B-074): az utólag átírt (vagy kifejezett ↻-re újraírt) szakmai összefoglaló a kartonba; az átírás a jóváhagyási naplóba
       // (ki, mikor, az eredeti AI-szöveg, az előző és az új szöveg). Változatlan szövegnél a mentett összefoglaló érintetlen marad.
       const proNew = x.pro?.state === 'done' ? x.pro.text?.trim() : ''

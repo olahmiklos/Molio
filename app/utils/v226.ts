@@ -160,6 +160,27 @@ export function recordProSrc(db: Pick<DB, 'types'>, r: TreatmentRecord): { dicta
   return { dictated: stripHeld(r.text || '', openHeld(r), r.teeth), facts, teeth: [...r.teeth] }
 }
 const openHeld = (r: TreatmentRecord) => (r.clarify || []).filter(c => !c.approved && !c.dropped)
+
+/* ---------- B-153: a rögzített Jelentés újraszámolása a módosult tételekből ---------- */
+/** a sorok az elvégzett tételekből; a már meglévő (kiválasztott) diagnózis és NEAK-kód megmarad; a finanszírozás, a rögzítő és az időpont nem változik */
+export function refreshRecordReport(db: Pick<DB, 'types'>, r: TreatmentRecord) {
+  const rep = r.report; if (!rep) return
+  const done = (r.items || []).filter(i => i.state === 'done')
+  const said = bnoHits(r.text || '', s => allowedTeeth(s))
+  const rows = reportRows({ items: done.map(i => ({ key: i.id, tooth: i.tooth, typeId: i.typeId, surfaces: [...((i.tooth && r.surfaces?.[i.tooth]) || i.surfaces)] })), types: db.types, said, statusOf: () => [], picks: {} })
+  const free = [...rep.rows]
+  done.forEach((it, k) => {
+    const row = rows[k]!
+    let j = free.findIndex(o => o.itemId === it.id)
+    if (j < 0) j = free.findIndex(o => o.tooth === it.tooth && o.typeName === row.typeName)
+    const old = j < 0 ? undefined : free.splice(j, 1)[0]
+    const bno = old?.bno || it.diag?.code
+    if (bno) { row.bnoSel = bno; row.bnoFrom = old?.bnoFrom || it.diag?.from || 'picked'; if (!row.bno.includes(bno)) row.bno = [...row.bno, bno] }
+    if (old?.neak && row.neak.includes(old.neak)) row.neakSel = old.neak
+  })
+  r.report = saveReport(rows, rep.fin, rep.by, rep.at)
+  r.report.rows.forEach((row, k) => { const it = done[k]!; row.itemId = it.id; const d = itemDiag(rows[k]!); if (d) it.diag = d })
+}
 /** B-150: a tényrész frissítése; a meglévő AI-összefoglaló elavult (proRegen: 'run') – a karton a frissítésig nem mutatja */
 export function summaryAfterClarify(db: Pick<DB, 'types' | 'items'>, r: TreatmentRecord, added: VisitItem[]) {
   const text = refreshSummaryText(db, r, added)
