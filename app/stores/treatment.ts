@@ -51,7 +51,8 @@ import { parseDelay, PRO_DELAY_DEFAULT, PRO_WAIT_LIMIT } from '~/utils/v218'
 import { aiErrOf, approvalLog, checkProSummary, dropFabricated, logAiCall, proInput, proSentenceSources, stripIds, withAiFooter } from '~/utils/v213c'
 import { usePerioStore } from './perio'
 import { clinicalWords, matAt, opAt } from '~/utils/dict/segment'
-import { rankAsks, toClarify, type AskQ } from '~/utils/clarify'
+import { openClarify, rankAsks, toClarify, type AskQ } from '~/utils/clarify'
+import { screenProText, stripHeld } from '~/utils/proScreen'
 import { gapItems, gapOps, gapQty, gapTeeth, screenGapHints, type GapHint } from '~/utils/v226b'
 import { resolveForTooth } from '~/utils/v219'
 import { fillPlan, fixLaySurfaces, planAskText, type PlanAsk } from '~/utils/v215'
@@ -1348,8 +1349,15 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // v2.16 (B-081): a nézetváltó mondatok nélkül (az AI-hívás szövegébe nem kerülnek)
     // v2.18 (B-090): az elvégzett tételek kulcsszavai – a kezelést leíró mondat nem vehető ki egészében (csak jelez)
     const doneKw = [...new Set(doneItems.value.flatMap(i => db.value.types.find(t => t.id === i.typeId)?.kw || []))]
-    return { dictated: dropViewCmds(x.recordId ? x.text : keptText(x)), facts: [...summaryLines.value.map(l => `${l.section}: ${l.text}`), ...(consents.value.length ? [`Aláírt beleegyező nyilatkozat: ${consents.value.map(c => c.title).join(', ')}`] : []), ...surfaceFacts(surf)], teeth: [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b), surfaces: surf, doneKw }
+    // B-152: a megválaszolatlan (Tisztázandó) tétel tagmondata nem megy az AI-nak
+    const teeth = [...new Set(doneItems.value.map(i => i.tooth).filter((n): n is number => !!n))].sort((a, b) => a - b)
+    return { dictated: stripHeld(dropViewCmds(x.recordId ? x.text : keptText(x)), heldOps(), teeth), facts: [...summaryLines.value.map(l => `${l.section}: ${l.text}`), ...(consents.value.length ? [`Aláírt beleegyező nyilatkozat: ${consents.value.map(c => c.title).join(', ')}`] : []), ...surfaceFacts(surf)], teeth, surfaces: surf, doneKw }
   })
+  /** B-152: a megválaszolatlan tételek – új kezelésnél a nyitott kérdésekből, lezártnál a karton Tisztázandó tételeiből */
+  function heldOps() {
+    const x = s.value; if (!x) return []
+    return x.recordId ? openClarify(db.value.records.find(r => r.id === x.recordId) || {}) : clarifyNow.value
+  }
   /** v2.14 7. pont (B-075): a lenyomat csak a diktálásból, a tételekből és az anyagokból – a megfogalmazott mondatok (AI-mondatok) elkészülte nem indít újragenerálást */
   const proSig = computed(() => {
     const x = s.value; if (!x) return ''
@@ -1455,8 +1463,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const fl = fixLaySurfaces(fx0.text, proSrc.value.surfaces)
       const fx = { text: fl.text, fixes: [...fx0.fixes, ...fl.fixes] }
       // v2.18 (B-090): a kitalált klinikai tartalmú mondat (panasz, jelentkezés oka, diagnózis – nem hangzott el, a tételekben sincs) automatikusan kikerül
-      const cut = dropFabricated(fx.text, proSrc.value)
-      const t = cut.text
+      const cut0 = dropFabricated(fx.text, proSrc.value)
+      // B-152: ki nem mondott fog és a megválaszolatlan tétel mondata kiesik
+      const scr = screenProText(cut0.text, proSrc.value, heldOps(), db.value.types)
+      const cut = { removed: [...cut0.removed, ...scr.removed] }, t = scr.text
+      if (!t) { x.pro = { state: 'err', ai: null, text: null, error: 'az AI válasza nem a diktálást foglalja össze', sig, isig }; return }
       // v2.14 7. pont: ha már volt elkészült összefoglaló, és most a módosult bemenet miatt újra elkészült, az látható jelölést kap
       x.pro = { ...(x.pro?.saved ? { saved: true } : {}), state: 'done', ai: t, text: t, model: j!.model || '', sig, ...(x.recordId ? {} : { isig }), ...(fx.fixes.length ? { fixes: fx.fixes } : {}), ...(cut.removed.length ? { removed: cut.removed } : {}), ...(prevAi && prevAi !== t ? { refreshed: true } : {}) }
     } catch {

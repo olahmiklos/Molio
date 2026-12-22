@@ -5,6 +5,8 @@ import { norm } from './dates'
 import { BASE_ROWS, bnoDot, bnoName, codeList, dictNeakRows, isBnoRow, isV06New, statusBno, type BaseRow } from './dict/base'
 import { NEAK_LIST } from './dict/baseData06'
 import { toothLabel } from './teeth'
+import { allowedTeeth } from './v221'
+import { screenProText, stripHeld } from './proScreen'
 import type { DB, Surface, TreatmentRecord, TreatmentType, VisitItem } from './types'
 
 export type Fin = 'neak' | 'magan'
@@ -152,11 +154,12 @@ export function refreshSummaryText(db: Pick<DB, 'types' | 'items'>, r: Treatment
   }
   return lines.join('\n')
 }
-/** a mentett szakmai (AI-) összefoglaló forrása a kartonon tárolt adatokból (a frissítéshez) */
+/** a mentett szakmai (AI-) összefoglaló forrása a kartonon tárolt adatokból (a frissítéshez); B-152: a még nyitott Tisztázandó tétel tagmondata nélkül */
 export function recordProSrc(db: Pick<DB, 'types'>, r: TreatmentRecord): { dictated: string; facts: string[]; teeth: number[] } {
   const facts = (r.summary?.text || '').split('\n').filter(Boolean)
-  return { dictated: r.text || '', facts, teeth: [...r.teeth] }
+  return { dictated: stripHeld(r.text || '', openHeld(r), r.teeth), facts, teeth: [...r.teeth] }
 }
+const openHeld = (r: TreatmentRecord) => (r.clarify || []).filter(c => !c.approved && !c.dropped)
 /** B-150: a tényrész frissítése; a meglévő AI-összefoglaló elavult (proRegen: 'run') – a karton a frissítésig nem mutatja */
 export function summaryAfterClarify(db: Pick<DB, 'types' | 'items'>, r: TreatmentRecord, added: VisitItem[]) {
   const text = refreshSummaryText(db, r, added)
@@ -173,7 +176,9 @@ export async function regenRecordPro(db: DB, rid: string, o: { ai: boolean; devi
   try {
     const res = await (o.fetcher || fetch)('/api/osszefoglalo/szakmai', { method: 'POST', headers: { 'content-type': 'application/json', 'x-molio-device': o.device }, body: JSON.stringify(o.input(recordProSrc(db, r))) })
     const j = await res.json().catch(() => null) as { ok?: boolean; text?: string; model?: string } | null
-    const t = j?.ok && res.ok ? j.text?.trim().slice(0, 1500) : ''
+    const raw = j?.ok && res.ok ? j.text?.trim().slice(0, 1500) : ''
+    // B-152: ki nem mondott fog és a még nyitott tétel mondata nem kerülhet a kartonra
+    const t = raw ? screenProText(raw, recordProSrc(db, r), openHeld(r), db.types).text : ''
     if (!t || !r.summary) return fail()
     const prev = r.summary.pro.text, at = new Date().toISOString()
     r.summary.pro = { text: t, ai: t, edited: false, ...(j!.model ? { model: j!.model } : {}) }
