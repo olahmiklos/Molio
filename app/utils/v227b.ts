@@ -140,6 +140,7 @@ export function dropPerio(segs: { text: string; kind: string; to: string }[]): s
 /** a díjlista foghúzás-változatai (tejfog, nehéz, sebészi, bölcsességfog és fokozatai) */
 const SPECIFIC_EXTR = /^ss0[2-5](?:_\d)?$/
 export function dedupeExtraction<T extends { tooth: number | null; typeId: string }>(done: T[]): T[] {
-  const spec = new Set(done.filter(d => d.tooth !== null && SPECIFIC_EXTR.test(d.typeId)).map(d => d.tooth))
-  return done.filter(d => !(d.typeId === 'huzas' && d.tooth !== null && spec.has(d.tooth)))
+  // B-164: a fog nélküli változat mellett a fog nélküli általános foghúzás sem külön tétel (a fogra egy kérdés, egy tétel)
+  const spec = new Set(done.filter(d => SPECIFIC_EXTR.test(d.typeId)).map(d => d.tooth))
+  return done.filter(d => !(d.typeId === 'huzas' && spec.has(d.tooth)))
 }

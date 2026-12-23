@@ -1653,8 +1653,10 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const pos = posFlags.value.flatMap(f => f.choices.map(c => Number(c.id)).filter(n => validTooth(n)))
       // v2.26b 5. pont 2.: a fog hiányzik – a nem értett rész a 32 fog kimondásaihoz hangzás szerint (bizonytalan: csak választható, nem kijelölt)
       const cand = [...gapTeeth(un.map(heardType).join(' | ')), ...un.flatMap(plannedTeeth), ...pos, ...x.planItems.map(p => p.tooth || 0).filter(Boolean), ...parsed.value.teeth]
+      // B-164: a fog nélküli bölcsességfog-eltávolításnál a felajánlott fogak a nyolcasok
+      const wisdom = un.some(id => { const t = db.value.types.find(v => v.id === id); return !!(t?.kw?.includes('bolcsessegfog*') || db.value.types.find(v => v.id === t?.variantOf)?.kw?.includes('bolcsessegfog*')) })
       // az egymás után, fog nélkül mondott műveletek egy kérdés („Gyökérkezelés, gyógyszeres betét – melyik fog?”)
-      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: [...new Set(un.map(heardType))].join(' … '), choices: toothCh(cand), pick: 'tooth', hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
+      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: [...new Set(un.map(heardType))].join(' … '), choices: toothCh(wisdom ? [18, 28, 38, 48] : cand), pick: 'tooth', hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
         run: c => { posFlags.value.forEach(f => { x.resolved[f.key] = c }); setT(un, Number(c)) } })
     }
     lifePairs.value.filter(n => !x.lifeOk?.[n.key]).forEach(n => {
@@ -1757,7 +1759,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // B-163: a bölcsességfog-eltávolítás a fokozatból lesz tétel (az alapszótár a „bölcsességfog” szót „nyolcas”-ra írja) – a mondatrész így önmagában üresnek látszik
     const wise = db.value.types.find(t => (t.kw || []).includes('bolcsessegfog*'))?.id
     const isWise = (id: string) => !!wise && (id === wise || db.value.types.find(t => t.id === id)?.variantOf === wise)
-    const wiseDone = new Set(doneItems.value.map(i => i.typeId).filter(isWise))
+    const wiseDone = new Set(doneAll.value.map(i => i.typeId).filter(isWise))
     const WISE_WORD = /^(?:bolcsesseg|nyolcas)/, WISE_PART = /^(?:bolcsesseg|nyolcas|retinalt|eltavolit|kivetel|kihuzas|sebeszi|mutet|fog)/
     /** azok a mondatrészek (rawClauses sorszám), amelyek mondatában a kimondott fokozat adta az elvégzett tételt */
     const wiseSent = new Set<number>()

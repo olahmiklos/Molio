@@ -976,6 +976,20 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     if (t.code === 'KO05') return !pulled.has(n) && (crowned.has(n) || !worked.has(n))
     return !(pulled.has(n) && ['KO', 'TO', 'GY'].includes(t.group || '') && !t.span)
   }
+  // B-164: a bölcsességfog-eltávolítás (ss05 és fokozatai, illetve a „nyolcas” + eltávolítás) mondatai – nem öröklik az előző mondat NEM nyolcas fogát
+  const isWise = (t: TreatmentType | undefined) => !!t && !!(t.kw?.includes('bolcsessegfog*') || st.types.find(u => u.id === t.variantOf)?.kw?.includes('bolcsessegfog*'))
+  const wiseSent = new Set<number>()
+  clauses.forEach(c => {
+    let word = false, removal = false
+    for (let i = c.from; i <= c.to; i++) {
+      if (toothIdx.has(i)) continue
+      if (/^(?:bolcsesseg|nyolcas)/.test(toks[i]!)) word = true
+      if (/^(?:ki)?(?:huz|vett|vet|vesz)|eltavolit|extrak|mutet/.test(toks[i]!)) removal = true
+      if (typeHit(i).some(isWise)) word = removal = true
+    }
+    if (word && removal) wiseSent.add(sentOf(c.from))
+  })
+  const wisdomOnly = (l: number[]) => l.filter(n => n % 10 === 8)
   clauses.forEach((c, ci) => {
     const rng = ranges.find(r => r.start >= c.from && r.start <= c.to)
     const own = mentions.filter(m => m.start >= c.from && m.start <= c.to)
@@ -1013,8 +1027,15 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     if (!teeth.length && !future && unknownBefore(c)) current = []
     // B-160: az előző mondatból öröklött fog helyett a művelet után, ugyanabban a mondatban mondott fog („Harminchatos, foghúzás. Bölcsességfog
     // eltávolítása, harmadik fokozat, a 48-ason.” – a III. fokozat a 48-asé, nem a 36-osé); a mondaton belül öröklött fog marad
-    const curStale = current.length > 0 && curSent < sentOf(c.from)
-    if (!teeth.length && (!current.length || postposed || curStale)) { const a = toothAfter(ci, !current.length || postposed); if (a.length) { current = a; curSent = sentOf(c.from); postposed = true; curInvalid = null } }
+    let curStale = current.length > 0 && curSent < sentOf(c.from)
+    const wise = wiseSent.has(sentOf(c.from))
+    if (!teeth.length && wise && curStale) { current = wisdomOnly(current); lastSurg = wisdomOnly(lastSurg); curStale = current.length > 0 }
+    if (!teeth.length && (!current.length || postposed || curStale)) {
+      let a = toothAfter(ci, !current.length || postposed)
+      // B-164: másik mondatból utólag mondott fog a bölcsességfog-eltávolításnak csak nyolcas lehet
+      if (wise && a.length && tx.sentEnd.has(clauses[ci]!.to + 1)) a = wisdomOnly(a)
+      if (a.length) { current = a; curSent = sentOf(c.from); postposed = true; curInvalid = null }
+    }
     const target = bridgeFix ? fixTeeth(ci, future, teeth, rng) : teeth.length ? teeth : current
     // v2.20 (B-104): a felsorolt fogakra mondott híd egy tétel; v2.22 3. pont: a kimondott pillérek közötti fog pótolt fogként a hídhoz tartozik
     // v2.23 (B-124): a fogszám nélkül mondott híd pillérei az előtte előkészített fogak; B-121: az ideiglenes híd tagjai (a pótolt fog is)

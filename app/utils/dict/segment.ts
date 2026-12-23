@@ -97,6 +97,7 @@ export function bareName(n: string, v: Vocab): boolean {
   return ws.length > 0 && ws.length <= 3 && ws.every(w => unkNoun(w, v) || NEW_NOUN.test(w)) && ws.some(w => w.length >= 5)
 }
 const SOFT_STOP = /(?<![a-z])(?:(?:nem|megsem|megis|inkabb|vagyis|azaz|hanem|ep|epek|ma|most|paro)(?![a-z])|(?:helyes|helyett|tobbi|maradek|hianyz|szuvas|statusz|tomott|retin))/
+const WISE_REMOVAL = /(?<![a-z])(?:bolcsesseg|nyolcas)/
 /** a fog nélküli szakmai töredék előtti pont vessző lesz: ugyanaz az eredmény ponttal és vesszővel; `free`: a szabad közlés (panasz, tanács, lefolyás) külön mondat marad */
 export function softenStops(t: string, v: Vocab, free: (s: string) => boolean): string {
   const p = t.split(/([.;]+(?!\d)\s*)/)
@@ -106,6 +107,8 @@ export function softenStops(t: string, v: Vocab, free: (s: string) => boolean): 
     const s = p[i]!, prev = p[i - 2]!
     if (!s.trim() || !prev.trim() || SOFT_STOP.test(s.trim()) || free(s) || free(prev)) continue
     const a = info(prev), b = info(s)
+    // B-164: a fogszám nélkül mondott bölcsességfog-eltávolítás külön mondat marad – nem az előző mondat fogáé
+    if (!b.tooth && WISE_REMOVAL.test(s)) continue
     if (b.tooth || b.ws.length > 8 || !a.clin || !(b.clin || bareName(s, v))) continue
     // a puszta művelet („Gyökérkezelés.”) külön mondatként is az előző fogé – a pont marad
     if (b.ws.every((w, k) => opAt(b.ws, k, v) > 0 && !GLUE_OP.test(w))) continue

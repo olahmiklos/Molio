@@ -81,3 +81,34 @@ describe('B-163: a tételt adó mondatrész nem kerül a „Nem értettem” sor
     expect(dictate('A 38-as bölcsességfog eltávolítása harmadik fokozat. Bölcsességfog eltávolítása.').nu).toEqual(['Bölcsességfog eltávolítása'])
   })
 })
+
+describe('B-164: a fogszám nélkül mondott bölcsességfog-eltávolítás nem örökli az előző mondat nem nyolcas fogát', () => {
+  const nyolcasok = ['18', '28', '38', '48']
+  const cases: [string, string[]][] = [
+    ['Harminchatos, foghúzás. Bölcsességfog eltávolítása, harmadik fokozat.', ['36:huzas']],
+    ['Harminchatos, foghúzás. Kivettem a bölcsességfogat, harmadik fokozat.', ['36:huzas']],
+    ['36 tömés. Kihúztam a bölcsességfogat, harmadik fokozat.', ['36:tomes']],
+    ['Harminchatos, foghúzás. Bölcsességfog eltávolítása, harmadik fokozat. A 37-es szuvas.', ['36:huzas']],
+  ]
+  it.each(cases)('„%s” → kérdés a nyolcasokra, válasz után 48 III.', async (text, before) => {
+    const { t, dictate } = await load()
+    const r = dictate(text)
+    expect(r.items).toEqual(before)
+    expect(r.nu).toEqual([])
+    const q = t.askBlock.questions.find(v => v.title.includes('III. fokozat'))!
+    expect(q.title).toContain('melyik fog?')
+    expect(q.choices.map(c => c.id)).toEqual(nyolcasok)
+    t.answerAsk(q.key, '48')
+    expect(t.doneItems.map(i => `${i.tooth}:${i.typeId}`).sort()).toEqual([...before, '48:ss05_3'])
+  })
+  it('az örökölt nyolcas fog marad', async () => {
+    const { dictate } = await load()
+    const r = dictate('Harmincnyolcas, foghúzás. Bölcsességfog eltávolítása, harmadik fokozat.')
+    expect(r.items).toEqual(['38:ss05_3'])
+    expect(r.qs).toEqual([])
+  })
+  it('fokozat nélkül a 36-os foghúzás megmarad', async () => {
+    const { dictate } = await load()
+    expect(dictate('Harminchatos, foghúzás. Bölcsességfog eltávolítása.').items).toEqual(['36:huzas'])
+  })
+})
