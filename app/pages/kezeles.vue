@@ -320,12 +320,25 @@ async function removeAtt(id: string) {
   db.value.attachments = db.value.attachments.filter(x => x.id !== id)
 }
 
+/** v2.28 1. pont (B-167): a Mégse nem mentett tartalomnál két külön választást ad – „Törlés” (a kezelés elvetése, még egy megerősítéssel) és
+ * „Kilépés, piszkozat marad” (a v2.2 4. pont szerinti piszkozat) –, mellette „Vissza” (a kezelésben marad). Lezárt kezelés szerkesztésénél a „Törlés”
+ * csak a szerkesztést dobja el (piszkozat ott nincs). Az alkalmazás saját ablakai, nem böngésző-dialógus. */
 async function cancel() {
   voice.stop()
-  if (tx.hasUnsaved && !(await ui.confirm('A kezelés még nincs mentve. A diktált szöveg <b>piszkozatként 7 napig megmarad</b> (a készlet nem változik), a csatolmányok és az aláírt nyilatkozatok viszont elvesznek. Kilépsz?', 'Kilépés', true))) return
+  const editing = !!s.value?.recordId
+  let how: string | null = 'keep'
+  if (tx.hasUnsaved) {
+    how = editing
+      ? await ui.choose('A kezelés módosításai még nincsenek mentve. <b>Törlés:</b> a módosítások (és a szerkesztés közben feltöltött csatolmányok) elvesznek, a mentett kezelés változatlan marad.', [{ id: 'del', label: 'Törlés', kind: 'danger', test: 'megse-torles' }], { title: 'Kilépés mentés nélkül' })
+      : await ui.choose('A kezelés még nincs mentve.<br><b>Törlés:</b> a diktálás, a tételek, az anyagok és a kérdések elvesznek, piszkozat sem marad; a munkamenetben feltöltött csatolmányok és nyilatkozatok is törlődnek.<br><b>Kilépés, piszkozat marad:</b> a diktált szöveg <b>piszkozatként 7 napig megmarad</b> (a készlet nem változik), „Folytatás”-sal visszaállítható; a csatolmányok és az aláírt nyilatkozatok elvesznek.',
+        [{ id: 'keep', label: 'Kilépés, piszkozat marad', kind: 'pri', test: 'megse-piszkozat' }, { id: 'del', label: 'Törlés', kind: 'danger', test: 'megse-torles' }], { title: 'Kilépés mentés nélkül' })
+    if (!how) return
+    // a „Törlés” még egy megerősítést kér (felhasználói döntés, 2026-12-23)
+    if (how === 'del' && !(await ui.confirm(editing ? 'Biztosan elveted a kezelés módosításait? Ez nem vonható vissza.' : 'Biztosan törlöd a nem mentett kezelést? Ez nem vonható vissza.', 'Törlés', true))) return
+  }
   const pid = s.value?.patientId
   if (pe.patientId === pid) pe.discard()
-  tx.cancel()
+  if (how === 'del') tx.discard(); else tx.cancel()
   if (pid) navigateTo(`/paciensek/${pid}`)
 }
 // v2.7d (6. pont): a tervezett tételek kártyái, a mentéskori összesítő kérdés

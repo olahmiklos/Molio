@@ -33,7 +33,7 @@ const nav = [
 // PWA: új verzió esetén a teszt ágon a program magától frissít, hogy senki ne ragadjon egy régi verzióban; a main ágon a felugró ablak jelzi (v2.3 6. pont, v2.5 1. pont).
 // Ha éppen folyamatban lévő kezelés vagy nyitott ablak van, megvárja a végét (addig a sáv kínálja a kézi újratöltést).
 const { $pwa } = useNuxtApp() as any
-const busy = computed(() => tx.active || ui.modals.length > 0 || !!ui.confirmState)
+const busy = computed(() => tx.active || ui.modals.length > 0 || !!ui.confirmState || !!ui.choiceState)
 // az új service worker aktiválása; ha a lapot még nem ő vezérli (első látogatás), nincs controllerchange, ezért biztonsági újratöltés
 // v2.19a (B-091): ha nincs várakozó új worker (a régi worker a régi programot adja), a worker leregisztrálása és a program-gyorsítótár törlése után tölt újra
 function applyUpdate() {
@@ -124,7 +124,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') { void checkForUpdate(); void versionCheck() }
   })
-  window.addEventListener('keydown', e => { if (e.key === 'Escape') { if (ui.confirmState) ui.answer(false); else ui.close() } })
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') { if (ui.choiceState) ui.pick(null); else if (ui.confirmState) ui.answer(false); else ui.close() } })
 })
 </script>
 
@@ -205,6 +205,17 @@ onMounted(() => {
         <div class="mf">
           <button class="btn" @click="ui.answer(false)">{{ ui.confirmState.no }}</button>
           <button class="btn" :class="ui.confirmState.danger ? 'danger' : 'pri'" @click="ui.answer(true)">{{ ui.confirmState.yes }}</button>
+        </div>
+      </div>
+    </div>
+    <!-- v2.28 1. pont: több választású megerősítés (pl. Kezelés „Mégse”: Törlés / Kilépés, piszkozat marad / Vissza); telefonon a gombok egymás alatt -->
+    <div v-if="ui.choiceState" class="backdrop" style="z-index:250" data-test="valasztas-ablak" @mousedown.self="ui.pick(null)">
+      <div class="modal" style="width:520px">
+        <div class="mh"><h2>{{ ui.choiceState.title }}</h2></div>
+        <div class="mb" style="line-height:1.55" v-html="ui.choiceState.msg" />
+        <div class="mf choice-btns">
+          <button class="btn" data-test="valasztas-vissza" @click="ui.pick(null)">{{ ui.choiceState.back }}</button>
+          <button v-for="c in ui.choiceState.choices" :key="c.id" class="btn" :class="c.kind === 'danger' ? 'danger' : c.kind === 'pri' ? 'pri' : ''" :data-test="c.test" @click="ui.pick(c.id)">{{ c.label }}</button>
         </div>
       </div>
     </div>

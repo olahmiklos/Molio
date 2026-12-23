@@ -3,7 +3,7 @@
 // Az AI-változat elvárt adata a lefedettségi soré; a sablonos mondaté a sor adata a behelyettesített fogszámmal, felszínnel és mennyiséggel.
 import { LF_ROWS, lfSetFacts, type LfFacts, type LfRow } from '../lfSet'
 import type { SetItem } from '../labSet'
-import { GEN_DEV } from './data'
+import { GEN_DEV, GEN_WISE } from './data'
 
 export const GEN_DATE = '2026-12-22'
 export const GEN_MODEL = 'claude-sonnet'
@@ -64,8 +64,21 @@ export const lfNo = (id: string) => Number(id.slice(3))
 export function genSentence(row: LfRow, source: GenSource, split: GenSplit, no: number, v: { text: string; facts: LfFacts; absent?: LfFacts }, date = GEN_DATE): GenSentence {
   return { id: `gen-${row.id.toLowerCase()}-${source === 'AI' ? 'ai' : 's'}${no}`, lf: row.id, cat: row.cat, source, split, date, ...(source === 'AI' ? { model: GEN_MODEL } : {}), ...v }
 }
-/** a fejlesztési készlet: soronként 3 sablonos + 3 AI */
+/** v2.28 2. pont 4.: a bölcsességfog-csoport kategóriája; a sorok azonosítója „BF-01”… (nem lefedettségi sor) */
+export const WISE_CAT = 'Bölcsességfog (v2.28)'
+export const WISE_DATE = '2026-12-23'
+/** v2.28 2. pont 4.: a bölcsességfog-csoport mondatai (sablonvázanként 3 sablonos mondat, a fejlesztési készletben) */
+export function wiseSentences(): GenSentence[] {
+  return GEN_WISE.flatMap(([skeleton, facts], i) => {
+    const row = { id: `BF-${String(i + 1).padStart(2, '0')}`, cat: WISE_CAT } as LfRow
+    return [0, 1, 2].map(k => genSentence(row, 'sablon', 'fejl', k + 1, renderTemplate(skeleton, { facts }, k), WISE_DATE))
+  })
+}
+/** a fejlesztési készlet: soronként 3 sablonos + 3 AI; v2.28: a végén a bölcsességfog-csoport */
 export function devSentences(): GenSentence[] {
+  return [...lfDevSentences(), ...wiseSentences()]
+}
+function lfDevSentences(): GenSentence[] {
   return LF_ROWS.flatMap(row => {
     const d = GEN_DEV[lfNo(row.id)]
     if (!d) return []

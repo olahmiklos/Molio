@@ -975,3 +975,33 @@ gen-lf-122-ai2;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesz
 gen-lf-122-ai3;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);fejlesztési;AI;2026-12-22;claude-sonnet;A koronát majd a következő alkalommal adjuk át, ragasztás akkor.;;;;cementezes;;;;;;anyag:bond anyag:cement
 gen-lf-122-ai4;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;Következő alkalommal jön a korona átadás és ragasztás.;;;;cementezes;;;;;;anyag:bond anyag:cement
 gen-lf-122-ai5;LF-122;Hibajavítás (valós mondatok nyelvi jelenségei);vizsga;AI;2026-12-22;claude-sonnet;A következő ülésben korona átadás, ragasztás.;;;;cementezes;;;;;;anyag:bond anyag:cement
+gen-bf-01-s1;BF-01;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A negyvenhatos foghúzás illetve bölcsességfog eltávolítása, harmadik fokozat.;46;;46:huzas ss05_3;;;;;;;
+gen-bf-01-s2;BF-01;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A 16-os foghúzás meg bölcsességfog eltávolítása, harmadik fokozat.;16;;16:huzas ss05_3;;;;;;;
+gen-bf-01-s3;BF-01;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A bal felső hatos foghúzás valamint bölcsességfog eltávolítása, harmadik fokozat.;26;;26:huzas ss05_3;;;;;;;
+gen-bf-02-s1;BF-02;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A negyvenhatos foghúzás, bölcsességfog eltávolítása, harmadik fokozat.;46;;46:huzas ss05_3;;;;;;;
+gen-bf-02-s2;BF-02;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A 16-os foghúzás és bölcsességfog eltávolítása, III. fokozat.;16;;16:huzas ss05_3;;;;;;;
+gen-bf-02-s3;BF-02;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A bal felső hatos foghúzás, valamint bölcsességfog eltávolítása, harmadfokú.;26;;26:huzas ss05_3;;;;;;;
+gen-bf-03-s1;BF-03;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Bölcsességfog eltávolítása és a negyvenhatos foghúzás.;46;;46:huzas ss05;;;;;;;
+gen-bf-03-s2;BF-03;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A bölcsességfog eltávolítása illetve a 16-os foghúzás.;16;;16:huzas ss05;;;;;;;
+gen-bf-03-s3;BF-03;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Bölcsességfog eltávolítása meg a bal felső hatos foghúzás.;26;;26:huzas ss05;;;;;;;
+gen-bf-04-s1;BF-04;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Negyvenhatos foghúzás és nyolcas eltávolítása.;46;;46:huzas ss05;;;;;;;
+gen-bf-04-s2;BF-04;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;16-os foghúzás meg nyolcas eltávolítása.;16;;16:huzas ss05;;;;;;;
+gen-bf-04-s3;BF-04;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Bal felső hatos foghúzás illetve nyolcas eltávolítása.;26;;26:huzas ss05;;;;;;;
+gen-bf-05-s1;BF-05;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Negyvenhatos, foghúzás. Bölcsességfog eltávolítása.;46;;46:huzas ss05;;;;;;;
+gen-bf-05-s2;BF-05;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;16-os, foghúzás. Kivettem a bölcsességfogat.;16;;16:huzas ss05;;;;;;;
+gen-bf-05-s3;BF-05;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Bal felső hatos, foghúzás. Eltávolítottam a bölcsességfogat.;26;;26:huzas ss05;;;;;;;
+gen-bf-06-s1;BF-06;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Tizennyolcas bölcsességfog eltávolítása.;18;;18:ss05;;;;;;;
+gen-bf-06-s2;BF-06;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;28-as bölcsességfog eltávolítása.;28;;28:ss05;;;;;;;
+gen-bf-06-s3;BF-06;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Bal alsó nyolcas bölcsességfog eltávolítása.;38;;38:ss05;;;;;;;
+gen-bf-07-s1;BF-07;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Retineált bölcsességfog műtéti eltávolítása, harmadik fokozat.;;;ss05_3;;;;;;;
+gen-bf-07-s2;BF-07;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Retineált bölcsességfog eltávolítása, harmadik fokozat.;;;ss05_3;;;;;;;
+gen-bf-07-s3;BF-07;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Retineált bölcsességfog műtéti eltávolítása, retineált, harmadik fokozat.;;;ss05_3;;;;;;;
+gen-bf-08-s1;BF-08;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A negyvenhatos bölcsességfog eltávolítása, harmadik fokozat.;46;;46:ss05_3;;;;;;;
+gen-bf-08-s2;BF-08;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A 16-os bölcsességfog eltávolítása, III. fokozat.;16;;16:ss05_3;;;;;;;
+gen-bf-08-s3;BF-08;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A bal felső hatos bölcsességfog eltávolítása, harmadfokú.;26;;26:ss05_3;;;;;;;
+gen-bf-09-s1;BF-09;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A negyvennyolcas bölcsességfog eltávolítása javasolt.;48;;;48:ss05;;;;;;
+gen-bf-09-s2;BF-09;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A 18-as bölcsességfog eltávolítása javasolt később.;18;;;18:ss05;;;;;;
+gen-bf-09-s3;BF-09;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;A bal felső nyolcas bölcsességfog eltávolítása javasolt.;28;;;28:ss05;;;;;;
+gen-bf-10-s1;BF-10;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Bölcsességfog eltávolítása, harmadik fokozat, és a negyvenhatos foghúzás.;46;;46:huzas ss05_3;;;;;;;
+gen-bf-10-s2;BF-10;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Bölcsességfog eltávolítása, harmadik fokozat, és a 16-os foghúzás.;16;;16:huzas ss05_3;;;;;;;
+gen-bf-10-s3;BF-10;Bölcsességfog (v2.28);fejlesztési;sablon;2026-12-23;;Harmadik fokozatú bölcsességfog-eltávolítás, és a bal felső hatos foghúzás.;26;;26:huzas ss05_3;;;;;;;

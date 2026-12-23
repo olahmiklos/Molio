@@ -883,6 +883,12 @@ const suturesLater = (toks: string[], a: number, b: number, sentEnd: Set<number>
 const ANAPHOR = /^(ugyan(itt|ott|ezen|azon|erre|arra)|itt|ott|ezen|azon|rajta|erre|arra|szinten|meg|is|mind(ket|harom|egyik)\w*)$/
 /** B-148: félrehallott fogjelölésre utaló nem értett szó: torzult oldalszó (jobb…/bal…) vagy pozíciószóra végződő torzult szám */
 const TOOTHLIKE = /^(?:jobb|bal)[a-z]+$|[a-z]+(?:egyes|kettes|harmas|negyes|otos|hatos|hetes|nyolcas)$/
+/** v2.28 2. pont: a bölcsességfog szava (az alapszótár a „bölcsességfog” szót „nyolcas”-ra írja), az eltávolítás igéi és a kötőszavak */
+const WISE_WORD_RE = /^(?:bolcsesseg|nyolcas)/
+const WISE_REMOVAL_RE = /^(?:ki)?(?:huz|vett|vet|vesz)|eltavolit|extrak|mutet/
+/** v2.28 2. pont: a bölcsességfog-eltávolítás tételt hozó igéi (szigorúbb: a „lenyomatot vettünk” nem eltávolítás) */
+const WISE_TAKE_RE = /eltavolit|huz|extrak|^exo$|^kivet|^kivesz|^kiszed|^kioperal|mutet/
+const WISE_CONJ = new Set(['es', 'illetve', 'meg', 'valamint'])
 export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Dentition; /** v2.22: a tervezett típusok – ezek nem olvadnak be más tételbe */ planned?: string[]; /** B-148: a diktálás nem értett szavai (preprocess.unknown) */ unknown?: string[] } = {}): ItemParse {
   const tx = tokenizeX(text)
   const toks = tx.toks.slice()
@@ -897,25 +903,40 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   // B-166: a más kezeléshez „és”-sel kapcsolt bölcsességfog-eltávolítás („A 36-os foghúzás és bölcsességfog eltávolítása”) külön
   // mondatrész, mint a vesszős változat (B-165); a javasolt / jövőre mondott mondatrész egyben marad (a „javasolt” mindkét felére szól)
   const splitFut = futureTokens(toks, tx.sentEnd)
+  // v2.28 2. pont 2.: a kötőszó „és”, „illetve”, „meg”, „valamint” – és a fordított sorrend („Bölcsességfog eltávolítása és a 36-os foghúzás”) is
   for (let i = 0, start = 0; i < toks.length; i++) {
     if (toks[i] === '|') { start = i + 1; continue }
-    if (toks[i] !== 'es') continue
+    if (!WISE_CONJ.has(toks[i]!)) continue
     let end = i
     while (end + 1 < toks.length && toks[end + 1] !== '|') end++
     const whole = toks.slice(start, end + 1)
     if (whole.some(t => isCue(t) || t === 'majd') || isFuture(toks, start, end) || splitFut.has(end)) continue
     let other = false
-    for (let k = start; k < i; k++) if (!toothIdx.has(k)) { if (/^(?:bolcsesseg|nyolcas)/.test(toks[k]!)) { other = false; break } if (typeHit(k).some(t => !isWise(t))) other = true }
-    if (!other) continue
-    let word = false, removal = false
-    for (let k = i + 1; k <= end; k++) {
-      // a bölcsességfog előtt kimondott saját fog („… és a 48-as bölcsességfog”) nem ez az eset
-      if (toothIdx.has(k)) { if (!word) break; continue }
-      if (/^(?:bolcsesseg|nyolcas)/.test(toks[k]!)) word = true
-      if (/^(?:ki)?(?:huz|vett|vet|vesz)|eltavolit|extrak|mutet/.test(toks[k]!)) removal = true
+    for (let k = start; k < i; k++) if (!toothIdx.has(k)) { if (WISE_WORD_RE.test(toks[k]!)) { other = false; break } if (typeHit(k).some(t => !isWise(t))) other = true }
+    if (other) {
+      let word = false, removal = false
+      for (let k = i + 1; k <= end; k++) {
+        // a bölcsességfog előtt kimondott saját fog („… és a 48-as bölcsességfog”) nem ez az eset
+        if (toothIdx.has(k)) { if (!word) break; continue }
+        if (WISE_WORD_RE.test(toks[k]!)) word = true
+        if (WISE_REMOVAL_RE.test(toks[k]!)) removal = true
+        if (typeHit(k).some(isWise)) word = removal = true
+      }
+      if (word && removal) { toks[i] = '|'; start = i + 1 }
+      continue
+    }
+    // v2.28 2. pont 2.: fordított sorrend – elöl a (saját fog nélküli) bölcsességfog-eltávolítás, utána a másik kezelés
+    let word = false, removal = false, own = false
+    for (let k = start; k < i; k++) {
+      if (toothIdx.has(k)) { if (!WISE_WORD_RE.test(toks[k]!)) own = true; continue }
+      if (WISE_WORD_RE.test(toks[k]!)) word = true
+      if (WISE_REMOVAL_RE.test(toks[k]!)) removal = true
       if (typeHit(k).some(isWise)) word = removal = true
     }
-    if (word && removal) { toks[i] = '|'; start = i + 1 }
+    if (!word || !removal || own) continue
+    let rest = false
+    for (let k = i + 1; k <= end; k++) if (!toothIdx.has(k)) { if (WISE_WORD_RE.test(toks[k]!)) { rest = false; break } if (typeHit(k).some(t => !isWise(t))) rest = true }
+    if (rest) { toks[i] = '|'; start = i + 1 }
   }
 
   // v2.19b 5. pont: a felsorolás (vesszővel / „és”-sel, mondaton belül) fogai a közös műveletet mind megkapják
@@ -1019,6 +1040,10 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   /** B-165: a `current` fogat bölcsességfog-mondatrészben mondták ki („A 36-os bölcsességfog eltávolítása, harmadik fokozat.”) – a folytatás is azé */
   let saidAsWise = false
   const wisdomOnly = (l: number[]) => l.filter(n => n % 10 === 8)
+  /** v2.28 2. pont: a díjlista bölcsességfog-alaptétele (SS05) */
+  const wiseBase = st.types.find(t => t.kw?.includes('bolcsessegfog*') && !t.variantOf)?.id
+  /** v2.28: a mondatok, amelyekben a fokozat nélküli alaptétel a szóból keletkezett, illetve amelyekben kimondott fokozat (változat) volt */
+  const injected = new Set<number>(), gradedSent = new Set<number>()
   clauses.forEach((c, ci) => {
     const rng = ranges.find(r => r.start >= c.from && r.start <= c.to)
     const own = mentions.filter(m => m.start >= c.from && m.start <= c.to)
@@ -1032,6 +1057,29 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     for (let i = c.from; i <= c.to; i++) if (!toothIdx.has(i)) typeHit(i).forEach(t => types.add(t.id))
     if (sutId && sutureIn(toks, c.from, c.to) && !isFuture(toks, c.from, c.to) && !fut.has(c.to)) types.add(sutId)
     dropVariantBase(types, st.types)
+    // v2.28 2. pont 1.: a fokozat nélkül mondott bölcsességfog-eltávolítás („Bölcsességfog eltávolítása.”, „48-as bölcsességfog eltávolítása.”,
+    // „a nyolcast kihúztam”) is bölcsességfog-tétel (az alapszótár a szót „nyolcas”-ra írja, a díjlista alaptétele így nem hangzott el); a fokozatra a program rákérdez
+    let wiseLoose = false
+    if (wiseBase && ![...types].some(id => isWise(typeOf(id)))) {
+      let word = false, take = false
+      // a fogjelölés része („a nyolcast alul balra kivettem” – LF-079: 38 foghúzás) nem ez az eset: az a fog, a kezelése a kimondott művelet
+      for (let i = c.from; i <= c.to; i++) if (!toothIdx.has(i)) { if (WISE_WORD_RE.test(toks[i]!)) word = true; if (WISE_TAKE_RE.test(toks[i]!)) take = true }
+      // a már bölcsességfog-tételt kapott fog fogszám nélküli ismétlése („A 38-as … harmadik fokozat. Bölcsességfog eltávolítása.”) nem új tétel – jelzés marad (B-163)
+      const again = !teeth.length && done.some(d => d.tooth !== null && current.includes(d.tooth) && isWise(typeOf(d.typeId)))
+      // a mondatban fog nélkül álló oldal / állcsont szó („Kivettem a nyolcast, alul balra.”) – a „nyolcas” itt fogjelölés (LF-079: 38 foghúzás), nem a bölcsességfog szava
+      let a0 = c.from, b0 = c.to
+      while (a0 > 0 && !tx.sentEnd.has(a0 - 1)) a0--
+      while (b0 < toks.length - 1 && !tx.sentEnd.has(b0 + 1)) b0++
+      for (let i = a0; i <= b0; i++) if (!toothIdx.has(i) && (isSide(toks[i]) || isJaw(toks[i]))) word = false
+      if (word && take && !again) {
+        injected.add(sentOf(c.from))
+        types.add(wiseBase)
+        // a mondatrész nem nyolcas foga a másik kezelésé („A 36-os foghúzás és bölcsességfog eltávolítása javasolt.”) – a bölcsességfog-tétel fog nélküli
+        if (!teeth.some(n => n % 10 !== 8)) types.delete('huzas')
+        else if ([...types].some(id => id !== wiseBase)) { wiseLoose = true; types.delete(wiseBase) }
+      }
+    }
+    if ([...types].some(id => !!typeOf(id)?.variantOf && isWise(typeOf(id)))) gradedSent.add(sentOf(c.from))
     let cue = false
     for (let i = c.from; i <= c.to; i++) if (isCue(toks[i])) cue = true
     // v2.19b 8. pont 1.: „majd” + főnévi igenév / „később” → javasolt („A 26-ost majd ki kell húzni.”); a „tömés, majd polírozás” (utána) nem
@@ -1108,6 +1156,10 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
         ts.forEach(t => { if (!done.some(d => d.tooth === t && d.typeId === id && d.invalid === inv)) done.push({ tooth: t, typeId: id, ...(inv !== undefined ? { invalid: inv } : {}), ...(t === null && bound(id) && !teeth.length && brokenTooth(c) ? { broken: true } : {}) }); if (t) doneTeeth.add(t) })
       }
     })
+    if (wiseLoose && wiseBase) {
+      if (cue) { const p: SuggestPair = { tooth: null, typeId: wiseBase, dueDays: dueHere, urgent, ...(future ? { next: true } : {}) }; if (!suggested.some(q => q.tooth === null && q.typeId === wiseBase)) { suggested.push(p); group.push(p) } }
+      else { doneTypes.add(wiseBase); if (!done.some(d => d.tooth === null && d.typeId === wiseBase)) done.push({ tooth: null, typeId: wiseBase }) }
+    }
     if (group.length) lastSug = group
     // a következő mondatrész határidőt adhat
     const next = clauses[ci + 1]
@@ -1165,6 +1217,9 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   ;done.forEach(p => { const id = resolveForTooth(st.types, p.typeId, p.tooth); if (id !== p.typeId) { p.typeId = id; doneTypes.add(id) } })
   suggested.forEach(p => { p.typeId = resolveForTooth(st.types, p.typeId, p.tooth) })
   if (doneTypes.has('huzas') && !done.some(d => d.typeId === 'huzas')) doneTypes.delete('huzas')
+  // v2.28: a szóból keletkezett, fog nélküli alaptétel helyett az ugyanabban a mondatban kimondott fokozat (a fogát a fokozat mondatrésze adja:
+  // „Bölcsességfog eltávolítása …, harmadik fokozat, a 48-ason.”)
+  if (wiseBase && [...injected].some(n => gradedSent.has(n))) for (let k = done.length - 1; k >= 0; k--) if (done[k]!.typeId === wiseBase && done[k]!.tooth === null && done.some(e => isWise(typeOf(e.typeId)) && e.typeId !== wiseBase)) done.splice(k, 1)
   // v2.19a: a kimondott változat (külön mondatrészben is: „bölcsességfog eltávolítása, harmadik fokozat”) az alaptétel helyett
   for (let k = done.length - 1; k >= 0; k--) { const d = done[k]!; if (done.some(e => e !== d && e.tooth === d.tooth && st.types.find(t => t.id === e.typeId)?.variantOf === d.typeId)) { done.splice(k, 1); if (!done.some(e => e.typeId === d.typeId)) doneTypes.delete(d.typeId) } }
   return { done, suggested, suggestOnlyTeeth, doneTypes: [...doneTypes], conflicts, ...(absorbed.length ? { absorbed } : {}) }

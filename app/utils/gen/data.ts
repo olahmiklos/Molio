@@ -126,3 +126,18 @@ export const GEN_DEV: Record<number, [string, string, string, string]> = {
 121: ['Jobb felső 3-as, 5-ös {cirkónium híd|cirkon híd|cirkónium-oxid híd}.', 'Jobb felső hármas-ötös cirkónium híd.', 'A jobb felső 3-asról az 5-ösre cirkónium híd.', 'Jobb felső hármas, ötös, cirkónium híd készült.'],
 122: ['Következő {alkalommal|ülésben|kezelésen} korona átadás, ragasztás.', 'Legközelebb átadjuk a koronát és ragasztjuk.', 'Következő alkalomra: korona átadás és ragasztás.', 'A koronát majd a következő alkalommal adjuk át, ragasztás akkor.'],
 }
+
+/** Demó v2.28 – gyűjtő v2.28 2. pont 4.: a bölcsességfog-csoport (a pont példamondatai és változataik; sablonváz → 3 sablonos mondat, fejlesztési készlet).
+ * Az elvárt adat a sablonvázé (a fogszám a sablonnal együtt változik); a fog nélküli tétel (ss05, ss05_3) fog nélkül helyes – a program a nyolcasra rákérdez. */
+export const GEN_WISE: [string, { fogszám?: string[]; elvégzett?: string[]; javaslat?: string[] }][] = [
+  ['A {t:36} foghúzás {illetve|meg|valamint} bölcsességfog eltávolítása, harmadik fokozat.', { fogszám: ['36'], elvégzett: ['36:huzas', 'ss05_3'] }],
+  ['A {t:36} foghúzás{,| és|, valamint} bölcsességfog eltávolítása, {harmadik fokozat|III. fokozat|harmadfokú}.', { fogszám: ['36'], elvégzett: ['36:huzas', 'ss05_3'] }],
+  ['{Bölcsességfog eltávolítása|A bölcsességfog eltávolítása|Bölcsességfog eltávolítása} {és|illetve|meg} a {t:36} foghúzás.', { fogszám: ['36'], elvégzett: ['36:huzas', 'ss05'] }],
+  ['{t:36} foghúzás {és|meg|illetve} nyolcas eltávolítása.', { fogszám: ['36'], elvégzett: ['36:huzas', 'ss05'] }],
+  ['{t:36}, foghúzás. {Bölcsességfog eltávolítása|Kivettem a bölcsességfogat|Eltávolítottam a bölcsességfogat}.', { fogszám: ['36'], elvégzett: ['36:huzas', 'ss05'] }],
+  ['{t:48} bölcsességfog eltávolítása.', { fogszám: ['48'], elvégzett: ['48:ss05'] }],
+  ['Retineált bölcsességfog {műtéti eltávolítása|eltávolítása|műtéti eltávolítása, retineált}, harmadik fokozat.', { elvégzett: ['ss05_3'] }],
+  ['A {t:36} bölcsességfog eltávolítása, {harmadik fokozat|III. fokozat|harmadfokú}.', { fogszám: ['36'], elvégzett: ['36:ss05_3'] }],
+  ['A {t:38} bölcsességfog eltávolítása {javasolt|javasolt később|javasolt}.', { fogszám: ['38'], javaslat: ['38:ss05'] }],
+  ['{Bölcsességfog eltávolítása, harmadik fokozat|Bölcsességfog eltávolítása, harmadik fokozat|Harmadik fokozatú bölcsességfog-eltávolítás}, és a {t:36} foghúzás.', { fogszám: ['36'], elvégzett: ['36:huzas', 'ss05_3'] }],
+]

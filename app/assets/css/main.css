@@ -120,6 +120,8 @@ label.f span.n { text-transform: none; letter-spacing: 0; font-weight: 500 }
 .modal .mh h2 { margin: 0; font-size: 21px }
 .modal .mb { padding: 10px 24px 18px }
 .modal .mf { flex-wrap: wrap; padding: 14px 24px; border-top: 1px solid var(--line); display: flex; gap: 10px; justify-content: flex-end; background: #f8fafb }
+/* v2.28 1. pont: a több választású megerősítés gombjai – telefonon egymás alatt, teljes szélességben (a „Vissza” alul) */
+@media (max-width: 640px) { .modal .mf.choice-btns { flex-direction: column-reverse; align-items: stretch } .modal .mf.choice-btns .btn { width: 100%; justify-content: center } }
 .x { background: none; border: 0; font-size: 28px; color: var(--muted); margin-left: auto; line-height: 1; padding: 0 4px }
 .x:hover { color: var(--pink) }
 .toast { position: fixed; bottom: calc(26px + var(--safe-b)); left: 50%; transform: translateX(-50%); background: var(--dark); color: #fff; padding: 13px 22px; border-radius: 8px; z-index: 300; font-weight: 600; border-left: 5px solid var(--green); box-shadow: var(--shadow-lg); max-width: calc(100vw - 30px) }

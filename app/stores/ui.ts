@@ -6,6 +6,9 @@ import { readPreview, writePreview } from '~/utils/v212c'
 
 interface ModalEntry { id: number; component: Component; props: Record<string, unknown>; wide?: boolean }
 interface ConfirmState { msg: string; yes: string; no: string; danger?: boolean; resolve: (v: boolean) => void }
+/** v2.28 1. pont: több választású megerősítés (az alkalmazás saját ablaka); a „Vissza” / Esc / háttér: null */
+export interface ChoiceBtn { id: string; label: string; kind?: 'danger' | 'pri' | 'plain'; test?: string }
+interface ChoiceState { title: string; msg: string; choices: ChoiceBtn[]; back: string; resolve: (v: string | null) => void }
 
 export const useUiStore = defineStore('ui', () => {
   const toastMsg = ref('')
@@ -13,6 +16,7 @@ export const useUiStore = defineStore('ui', () => {
   let toastTimer: ReturnType<typeof setTimeout> | null = null
   const modals = ref<ModalEntry[]>([])
   const confirmState = ref<ConfirmState | null>(null)
+  const choiceState = ref<ChoiceState | null>(null)
   const online = ref(true)
   const updateAvailable = ref(false)
   let updateFn: (() => void) | null = null
@@ -38,6 +42,10 @@ export const useUiStore = defineStore('ui', () => {
     return new Promise<boolean>(resolve => { confirmState.value = { msg, yes, no, danger, resolve } })
   }
   function answer(v: boolean) { const c = confirmState.value; confirmState.value = null; c?.resolve(v) }
+  function choose(msg: string, choices: ChoiceBtn[], o: { title?: string; back?: string } = {}) {
+    return new Promise<string | null>(resolve => { choiceState.value = { title: o.title || 'Megerősítés', msg, choices, back: o.back || 'Vissza', resolve } })
+  }
+  function pick(v: string | null) { const c = choiceState.value; choiceState.value = null; c?.resolve(v) }
   function setUpdate(fn: () => void) { updateFn = fn; updateAvailable.value = true }
   function applyUpdate() { updateAvailable.value = false; updateFn?.() }
 
@@ -48,5 +56,5 @@ export const useUiStore = defineStore('ui', () => {
     if (toastTimer) { clearTimeout(toastTimer); toastTimer = null }
     act?.fn()
   }
-  return { toastMsg, toastAction, runToastAction, modals, confirmState, online, updateAvailable, mainPreview, devView, toast, open, close, closeAll, confirm, answer, setUpdate, applyUpdate }
+  return { toastMsg, toastAction, runToastAction, modals, confirmState, choiceState, online, updateAvailable, mainPreview, devView, toast, open, close, closeAll, confirm, answer, choose, pick, setUpdate, applyUpdate }
 })

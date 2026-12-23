@@ -53,7 +53,7 @@ export const DICT_ONLY_SEARCH: Record<string, string[]> = {
 const DICT_ADD: Record<string, string[]> = {
   SS08: ['cisztat eltavolit*', 'ciszta eltavolit*', 'cisztektomi*', 'cisztotomi*'],
   // az alapszótár SZ-013 a „bölcsességfog” szót fogszám-pozícióra („nyolcas”) írja át (meglévő viselkedés) – az alaptétel a fokozattal mondható
-  SS05: ['elso fokozat*', 'elsofoku*'],
+  SS05: ['elso fokozat*', 'elsofoku*', 'i fokozat*'],
   SS06: ['gyokercsucs rezekci*', 'gyokercsucs reszekci*', 'gyokercsucsrezekci*', 'gyokercsucsreszekci*'],
   SS09: ['talyogot megnyit*', 'talyog megnyitas*', 'talyogmegnyit*', 'talyogot felnyit*'],
   KO02: ['femkeramia koron*'],
@@ -64,7 +64,8 @@ const DICT_ADD: Record<string, string[]> = {
 }
 /** választható változatok kimondott alakjai (változat-sorszám szerint; az első változat az alaptétel kulcsszavaival) */
 const VARIANT_KW: Record<string, string[][]> = {
-  SS05: [[], ['masodik fokozat*', 'masodfoku*'], ['harmadik fokozat*', 'harmadfoku*']],
+  // v2.28 2. pont: a „kettes / hármas fokozatú” alak is a fokozat
+  SS05: [[], ['masodik fokozat*', 'masodfoku*', 'kettes fokozat*', 'ii fokozat*'], ['harmadik fokozat*', 'harmadfoku*', 'harmas fokozat*', 'iii fokozat*']],
   SS08: [[], ['kozepes ciszt*'], ['nagy ciszt*']],
   PA02: [[], ['zart kuret kvadrans*']],
   PA03: [[], ['nyitott kuret kvadrans*']],

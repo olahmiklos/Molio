@@ -32,7 +32,9 @@ const cell = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 /** Molio_diktalasi_mondatkeszlet.csv (pontosvesszővel, UTF-8 BOM-mal – Excelben és Drive-on is megnyílik) */
 export function sentenceCsv(): string {
   const head = ['azonosító', 'LF', 'kategória', 'készlet', 'forrás', 'dátum', 'modell', 'mondat', ...LF_CATS, 'nem várt (téves)']
-  const all = [...devSentences(), ...examSentences()].sort((a, b) => lfNo(a.lf) - lfNo(b.lf))
+  // v2.28: a bölcsességfog-csoport (BF-…) a lefedettségi sorok után
+  const lf = (s: GenSentence) => (s.lf.startsWith('LF-') ? lfNo(s.lf) : 10000 + Number(s.lf.slice(3)))
+  const all = [...devSentences(), ...examSentences()].sort((a, b) => lf(a) - lf(b))
   const rows = all.map(s => [s.id, s.lf, s.cat, s.split === 'fejl' ? 'fejlesztési' : 'vizsga', s.source, s.date, s.model || '', s.text, ...LF_CATS.map(c => factCell(s.facts, c)), LF_CATS.flatMap(c => (s.absent?.[c] || []).map(v => `${c}:${v}`)).join(' ')])
   return '\ufeff' + [head, ...rows].map(r => r.map(cell).join(';')).join('\r\n') + '\r\n'
 }
