@@ -14,7 +14,7 @@ async function load() {
   const t = useTreatmentStore()
   const dictate = (text: string) => {
     t.startNew('p160'); t.setText(text, 0); t.applyParse()
-    return { items: t.doneItems.map(i => `${i.tooth}:${i.typeId}`).sort(), qs: t.askBlock.questions.map(q => q.title), net: [...t.netLines] }
+    return { items: t.doneItems.map(i => `${i.tooth}:${i.typeId}`).sort(), qs: t.askBlock.questions.map(q => q.title), net: [...t.netLines], nu: [...t.askBlock.notUnderstood] }
   }
   return { t, dictate }
 }
@@ -38,5 +38,30 @@ describe('B-160: a művelet után, ugyanabban a mondatban mondott fog az előző
     expect(dictate('Bölcsességfog eltávolítása, harmadik fokozat, a 48-ason.').items).toEqual(['48:ss05_3'])
     expect(dictate('A 36-os okkluzális kompozit tömés. Polírozás.').items).toContain('36:tomes')
     expect(dictate('A 38-as bölcsességfogat eltávolítottuk, harmadik fokozat.').items).toEqual(['38:ss05_3'])
+  })
+})
+
+describe('B-161: fogállapot, javítószó és tasakmérés nem kerül a „Nem értettem” sorok közé', () => {
+  it('(1) „37 szuvas”, „18 hiányzik” nem jelez; a tömés a 37-esen', async () => {
+    const { dictate } = await load()
+    const r = dictate('37 szuvas, betömtük, tömés. 18 hiányzik. Tasakmérés. 46 bukkális: 4 3 4. Vissza a kezeléshez. Két tampont kérek.')
+    expect(r.items).toEqual(['37:tomes'])
+    expect(r.nu).toEqual([])
+  })
+  it('(2) „bocs” nem jelez; a tétel 36 Foghúzás', async () => {
+    const { dictate } = await load()
+    const r = dictate('Harminchetes, nem, bocs, harminchatos, foghúzás.')
+    expect(r.items).toEqual(['36:huzas'])
+    expect(r.nu).toEqual([])
+  })
+  it('(3) a „tasak + számok” mondatok (és a hozzájuk tartozó „vérzik”) nem jeleznek; a tömés a 37-esen', async () => {
+    const { dictate } = await load()
+    const r = dictate('Paro: tizenhatos tasak három kettő három, vérzik. Huszonhatos tasak négy három négy. A 37-es okkluzális kompozit tömés.')
+    expect(r.items).toEqual(['37:tomes'])
+    expect(r.nu).toEqual([])
+  })
+  it('a valóban nem értett rész továbbra is jelez', async () => {
+    const { dictate } = await load()
+    expect(dictate('A 36-os tömés. Barázdazácás savazó gél.').nu.length).toBeGreaterThan(0)
   })
 })

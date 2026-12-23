@@ -6,7 +6,7 @@ import { usePatientStore } from './patient'
 import { useSuggestionStore } from './suggestion'
 import { addDays, fmtDate, fromMin, nowMin, today, uid } from '~/utils/dates'
 import type { LotUse, Planned, PlannedItem, Surface, SurfaceMap, TreatmentRecord, VisitItem } from '~/utils/types'
-import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize, cardinalTooth, cardPos, numVal, ordinalOf } from '~/utils/parser'
+import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize, findTeeth, cardinalTooth, cardPos, numVal, ordinalOf } from '~/utils/parser'
 import { insertLines, negItemsExpand } from '~/utils/v219b'
 import { plainAiItems } from '~/utils/v220'
 import { screenAiOps } from '~/utils/v223'
@@ -37,8 +37,8 @@ import { findMacros, comboSig, shouldRecommend, type MacroHit, type SourceConfli
 import { correctionPairs, guessCat, isRiskyCat, scopeOf } from '~/utils/dict/learn'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { previousNextSteps, queueInfo } from '~/utils/v24'
-import { netLineText, recordContentSig, safetyNet, statusOfferOf, summaryAfterEdit } from '~/utils/v227'
-import { dedupeExtraction, dropPerio, rawPre227b, rewrite227b } from '~/utils/v227b'
+import { CORR_RE, PERIO_RE, netLineText, recordContentSig, safetyNet, statusOfferOf, summaryAfterEdit } from '~/utils/v227'
+import { dedupeExtraction, dropPerio, isFdi, rawPre227b, rewrite227b } from '~/utils/v227b'
 import { deviations, offerMute, statusFindingLine, summarySkeleton, summaryText, usualQty, type SummaryLine } from '~/utils/v26'
 import { norm } from '~/utils/dates'
 import { freeLine, freeStatements, layCheck, layIncluded, numberCheck, stmtId, tokenUse, type FreeLine, type TokenUse } from '~/utils/v210'
@@ -1752,10 +1752,20 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const inQ = (w: string) => qs.some(q => norm(`${q.title} ${q.heard}`).replace(/[^a-z0-9 ]/g, '').includes(w))
     const add = (t: string) => { const k = norm(t); if (k.replace(/[^a-z0-9]/g, '').length > 2 && !out.some(v => norm(v) === k)) out.push(t) }
     const verb = (w: string) => /(?:tt|tt(?:am|em|om|uk|unk|ak|ek|a|e)|t(?:am|em|om|uk|unk)|juk|jak|ni|va|ve)$/.test(w)
+    // B-161: a tasakmérés mondatai (tasak, szondázás, „bukkális: 4 3 4”) – a hálóval (v227 PERIO_RE) egyezően – nem „nem értett” részek
+    const perioSents = (pipe.value.cleaned || '').split(/[.!?;\n]+(?!\d)/).map(norm).filter(v => PERIO_RE.test(v))
     rawClauses.value.forEach(c0 => {
       // B-154: a felismert BNO-diagnózis nem „nem értett” rész
       const c = maskBno(c0).trim(); if (!c) return
-      const n = norm(c), sh = /(?<![a-z0-9])[a-d][1-4]/.test(n) && !clinicalWords(n, vocab.value)
+      const n = norm(c)
+      // B-161: a javító szó („bocs”, „nem, bocs”, „javítom”) és a paro-mérés mondatrésze nem „nem értett” rész
+      if (CORR_RE.test(n.replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()) || perioSents.some(v => v.includes(n))) return
+      // B-161: a fogállapot-mondat („37 szuvas”, „18 hiányzik”) a fogállapot-változások közé kerül – nem „nem értett” rész
+      if (statusWord(n) && !clauseInfo(c).unknown.length) {
+        const tk = tokenize(n), cand = [...findTeeth(tk).map(m => m.n), ...tk.map(t => (/^\d\d$/.test(t) ? Number(t) : cardinalTooth(t))).filter((v): v is number => !!v && isFdi(v))]
+        if (cand.some(v => dictStatus.value[v]?.length)) return
+      }
+      const sh = /(?<![a-z0-9])[a-d][1-4]/.test(n) && !clinicalWords(n, vocab.value)
       if (!sh && free.some(f => f.includes(n))) return
       const i = clauseInfo(c), known = new Set((pipe.value.steps || []).filter(v => v.kind === 'pick' || v.kind === 'personal').map(v => norm(v.from)))
       // „korona <nem értett szó>”: a korona mellett más művelet hangozhatott el (eltávolítás, rögzítés) – legalább látszik
