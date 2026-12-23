@@ -158,3 +158,39 @@ describe('B-165: a bölcsességfog-eltávolítás mondaton belül (vesszővel) s
     expect(dictate('A 36-os bölcsességfog eltávolítása, harmadik fokozat.').items).toEqual(['36:ss05_3'])
   })
 })
+
+describe('B-166: az „és”-sel összekötött foghúzás és bölcsességfog-eltávolítás', () => {
+  const nyolcasok = ['18', '28', '38', '48']
+  const cases: [string, string[]][] = [
+    ['A 36-os foghúzás és bölcsességfog eltávolítása, harmadik fokozat.', ['36:huzas']],
+    ['36 húzás és kivettem a bölcsességfogat, harmadik fokozat.', ['36:huzas']],
+    ['A 36-os tömés és a bölcsességfog eltávolítása, harmadik fokozat.', ['36:tomes']],
+  ]
+  it.each(cases)('„%s” → kérdés a nyolcasokra, válasz után 48 III.', async (text, before) => {
+    const { t, dictate } = await load()
+    const r = dictate(text)
+    expect(r.items).toEqual(before)
+    expect(r.nu).toEqual([])
+    const q = t.askBlock.questions.find(v => v.title.includes('III. fokozat'))!
+    expect(q.title).toContain('melyik fog?')
+    expect(q.choices.map(c => c.id)).toEqual(nyolcasok)
+    t.answerAsk(q.key, '48')
+    expect(t.doneItems.map(i => `${i.tooth}:${i.typeId}`).sort()).toEqual([...before, '48:ss05_3'])
+  })
+  it('a végén mondott nyolcas fog a bölcsességfogé', async () => {
+    const { dictate } = await load()
+    expect(dictate('A 36-os foghúzás és bölcsességfog eltávolítása a 48-ason, harmadik fokozat.').items).toEqual(['36:huzas', '48:ss05_3'])
+  })
+  it('a leírás „Nem romolhat el” mondatai', async () => {
+    const { dictate } = await load()
+    expect(dictate('A 36-os bölcsességfog eltávolítása, harmadik fokozat.').items).toEqual(['36:ss05_3'])
+    expect(dictate('A 38-as bölcsességfogat eltávolítottuk, harmadik fokozat.').items).toEqual(['38:ss05_3'])
+    expect(dictate('A 36-os tömés és érzéstelenítés.').items).toEqual(['36:tomes'])
+    expect(dictate('A 46-os gyökérkezelés és ideiglenes tömés.').items).toEqual(['46:gyoker', '46:ideigtomes'])
+  })
+  it('a javasolt mondat egyik fele sem lesz elvégzett', async () => {
+    const { dictate } = await load()
+    expect(dictate('Javasolt a 36-os foghúzás és bölcsességfog eltávolítása.').items).toEqual([])
+    expect(dictate('A 36-os foghúzás és bölcsességfog eltávolítása javasolt.').items).toEqual([])
+  })
+})

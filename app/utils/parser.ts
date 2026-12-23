@@ -887,14 +887,39 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   const tx = tokenizeX(text)
   const toks = tx.toks.slice()
   const mentions = findTeeth(toks, { ctx: st, primary: opts.dentition === 'primary' })
-  // v2.19b 5. pont: a felsorolás (vesszővel / „és”-sel, mondaton belül) fogai a közös műveletet mind megkapják
-  const groups = listGroups(toks, mentions, tx.sentEnd)
   const ranges = findRanges(toks, mentions)
   const typeHit = (i: number) => typeHitAt(toks, i, st.types)
   const spanType = (id: string) => !!st.types.find(t => t.id === id)?.span
   const toothIdx = new Set<number>(); mentions.forEach(m => { for (let k = m.start; k <= m.end; k++) toothIdx.add(k) })
   const bound = (id: string) => !!st.types.find(t => t.id === id)?.toothBound
 
+  const isWise = (t: TreatmentType | undefined) => !!t && !!(t.kw?.includes('bolcsessegfog*') || st.types.find(u => u.id === t.variantOf)?.kw?.includes('bolcsessegfog*'))
+  // B-166: a más kezeléshez „és”-sel kapcsolt bölcsességfog-eltávolítás („A 36-os foghúzás és bölcsességfog eltávolítása”) külön
+  // mondatrész, mint a vesszős változat (B-165); a javasolt / jövőre mondott mondatrész egyben marad (a „javasolt” mindkét felére szól)
+  const splitFut = futureTokens(toks, tx.sentEnd)
+  for (let i = 0, start = 0; i < toks.length; i++) {
+    if (toks[i] === '|') { start = i + 1; continue }
+    if (toks[i] !== 'es') continue
+    let end = i
+    while (end + 1 < toks.length && toks[end + 1] !== '|') end++
+    const whole = toks.slice(start, end + 1)
+    if (whole.some(t => isCue(t) || t === 'majd') || isFuture(toks, start, end) || splitFut.has(end)) continue
+    let other = false
+    for (let k = start; k < i; k++) if (!toothIdx.has(k)) { if (/^(?:bolcsesseg|nyolcas)/.test(toks[k]!)) { other = false; break } if (typeHit(k).some(t => !isWise(t))) other = true }
+    if (!other) continue
+    let word = false, removal = false
+    for (let k = i + 1; k <= end; k++) {
+      // a bölcsességfog előtt kimondott saját fog („… és a 48-as bölcsességfog”) nem ez az eset
+      if (toothIdx.has(k)) { if (!word) break; continue }
+      if (/^(?:bolcsesseg|nyolcas)/.test(toks[k]!)) word = true
+      if (/^(?:ki)?(?:huz|vett|vet|vesz)|eltavolit|extrak|mutet/.test(toks[k]!)) removal = true
+      if (typeHit(k).some(isWise)) word = removal = true
+    }
+    if (word && removal) { toks[i] = '|'; start = i + 1 }
+  }
+
+  // v2.19b 5. pont: a felsorolás (vesszővel / „és”-sel, mondaton belül) fogai a közös műveletet mind megkapják
+  const groups = listGroups(toks, mentions, tx.sentEnd)
   // mondatrészek (a „|” a határ)
   const clauses: { from: number; to: number }[] = []
   let from = 0
@@ -977,7 +1002,6 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     return !(pulled.has(n) && ['KO', 'TO', 'GY'].includes(t.group || '') && !t.span)
   }
   // B-164: a bölcsességfog-eltávolítás (ss05 és fokozatai, illetve a „nyolcas” + eltávolítás) mondatai – nem öröklik az előző mondat NEM nyolcas fogát
-  const isWise = (t: TreatmentType | undefined) => !!t && !!(t.kw?.includes('bolcsessegfog*') || st.types.find(u => u.id === t.variantOf)?.kw?.includes('bolcsessegfog*'))
   const wiseSent = new Set<number>()
   // B-165: mondatrész szinten is – a bölcsességfog szava (`wiseWords`), illetve a bölcsességfog-eltávolítás (`wiseOps`)
   const wiseWords = new Set<number>(), wiseOps = new Set<number>()
