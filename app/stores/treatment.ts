@@ -37,6 +37,7 @@ import { findMacros, comboSig, shouldRecommend, type MacroHit, type SourceConfli
 import { correctionPairs, guessCat, isRiskyCat, scopeOf } from '~/utils/dict/learn'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { previousNextSteps, queueInfo } from '~/utils/v24'
+import { netLineText, recordContentSig, safetyNet, statusOfferOf, summaryAfterEdit } from '~/utils/v227'
 import { deviations, offerMute, statusFindingLine, summarySkeleton, summaryText, usualQty, type SummaryLine } from '~/utils/v26'
 import { norm } from '~/utils/dates'
 import { freeLine, freeStatements, layCheck, layIncluded, numberCheck, stmtId, tokenUse, type FreeLine, type TokenUse } from '~/utils/v210'
@@ -1767,12 +1768,30 @@ export const useTreatmentStore = defineStore('treatment', () => {
     pipe.value.contentRemoved.forEach(add)
     return out
   })
+  /* ---------- v2.27 2. pont: biztonsági háló – a kimondott fogszám (és anyag), amiből semmi nem lett, a „Nem értettem” sorok közé kerül ----------
+   * Csak mutatás (semmi nem kerül be magától); a mondatbontás a meglévő (kezelés / státusz / paro) besorolás szerint. */
+  /** 2. alpont (anyag kezelés nélkül): a mérés szerint marad (a fejlesztési készleten a felesleges kérdés ≤ +0,1 / diktálás); a mérce --halo-anyag-nelkul kapcsolója kikapcsolja (összevetéshez) */
+  const NET_MATS = () => (globalThis as { __molioNetMats?: boolean }).__molioNetMats !== false
+  const netLines = computed<string[]>(() => {
+    const x = s.value; if (!x || x.recordId || x.mode !== 'treat' || !x.text.trim()) return []
+    const r = routeDictation(dropViewCmds(x.text), routeCtx(), { perioOn: perioOn(db.value) })
+    const pe = usePerioStore(), perioT = pe.patientId === x.patientId ? Object.entries(pe.state.teeth || {}).filter(([, t]) => t.pd?.some(v => v !== null)).map(([n]) => Number(n)) : []
+    const cov = new Set<number>([...items.value.map(i => i.tooth), ...suggestList.value.map(g => g.tooth), ...statusChanges.value.filter(c => !c.rest).map(c => c.tooth), ...perioT, ...shadeAsks.value.flatMap(q => q.cands), ...pendingToothQs.value.flatMap(q => [q.heard, q.alt, q.whisper, q.browser])].filter((n): n is number => !!n))
+    // a kérdésben, illetve az összefoglalóban (diagnózis, szabad közlés: „16: régi tömés eltávolítva”) már szereplő fog nem jelez
+    const said = [...asks.value.map(q => `${q.title} ${q.heard || ''}`), ...summaryLines.value.map(l => l.text)].join(' ')
+    diagHits.value.forEach(d => { if (d.tooth) cov.add(d.tooth) })
+    const placeT = new Set(items.value.filter(i => i.tooth === null).map(i => i.typeId))
+    const lines = safetyNet(r.segs, { teethOf: c => clauseInfo(c).teeth, matsOf: c => clauseInfo(c).mats, covered: n => cov.has(n) || new RegExp(`(?<!\\d)${n}(?!\\d)`).test(said), noItem: !items.value.length && !suggestList.value.length, mats: NET_MATS(), placeOnly: t => clauseInfo(t).types.some(id => placeT.has(id)) })
+    return lines.map(netLineText)
+  })
   /** a kérdésblokk: „N tétel rögzítve”, legfeljebb 3 kérdés, a később tisztázandók, és a nem értett / csak mutatott sorok */
   const askBlock = computed(() => {
     const x = s.value, r = rankAsks(asks.value, x?.askN || 0, x?.askLater || {})
     // csak tájékoztatás: ami a kartont, a díjat és a készletet nem érinti
     const notes = x && !x.recordId ? [...pendingFlags.value.filter(f => f.info && f.kind !== 'prebooked').map(f => f.title), ...lifeOpen.value.filter(n => n.kind === 'felszin' || (n.kind === 'fogszam' && n.ask !== 'tooth')).map(n => n.text)] : []
-    return { done: doneItems.value.length, questions: r.ask as Ask[], rest: r.rest as Ask[], notUnderstood: [...notUnderstood.value, ...notes] }
+    // v2.27 2. pont: a háló sora a mondatot mutatja – a benne foglalt, már kiírt nem értett rész nem ismétlődik
+    const net = netLines.value, inNet = (t: string) => net.some(l => norm(l).includes(norm(t)))
+    return { done: doneItems.value.length, questions: r.ask as Ask[], rest: r.rest as Ask[], notUnderstood: [...net, ...notUnderstood.value.filter(t => !inNet(t)), ...notes] }
   })
   function answerAsk(key: string, choice: string) {
     const x = s.value, q = asks.value.find(v => v.key === key); if (!x || !q || !choice) return
@@ -2138,6 +2157,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const common = { ...(clarify.length ? { clarify } : {}), reviewMarks: reviewMarks.length ? reviewMarks : undefined, notDone: notDone.length ? notDone : undefined, doctorId: x.doctorId, typeIds, teeth, surfaces: surf, items: items.value.filter(i => (i.state === 'done' && !heldKeys.value.has(i.key)) || i.state === 'postponed').map(i => ({ id: uid(), tooth: i.tooth, typeId: i.typeId, surfaces: i.surfaces, origin: i.origin, state: i.state as 'done' | 'postponed', fee: i.fee, ...(i.state === 'done' && itemShade.value[i.key] ? { shade: itemShade.value[i.key] } : {}) })) as VisitItem[], planned: x.planned, extended: extendedTeeth.value.length > 0, text: dropViewCmds(keptText(x)), fee: fee.value, sterBatch: x.sterBatch, visitKinds: [...visitNow.value] }
     const item = (id: string) => db.value.items.find(i => i.id === id)
     let recId: string
+    let proRegen = false
     if (x.recordId) {
       const rec = db.value.records.find(r => r.id === x.recordId)!
       const old: Record<string, number> = {}; rec.materials.forEach(m => { old[m.item] = m.qty })
@@ -2159,6 +2179,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
         db.value.movements.push({ id: uid(), item: id, date: today(), qty: -diff, kind: 'corr', recordId: rec.id, patientId: rec.patientId, note: 'Kezelés utólagos módosítása (' + fmtDate(rec.date) + ')', lots: diff > 0 ? lots : undefined })
       })
       rec.editLog = [...(rec.editLog || []), { at: today() + ' ' + fromMin(nowMin()), by: db.value.doctors.find(d => d.id === x.doctorId)?.name || '', note: 'Utólagos módosítás' }]
+      const sigBefore = recordContentSig(rec)
       Object.assign(rec, common, { materials: newMats.map(m => ({ ...m, lots: m.lots?.length ? m.lots : undefined, cost: m.qty * (item(m.item)?.price || 0) })) }); recId = rec.id
       // B-153: utólagos szerkesztés után a Jelentés a módosult tételekből
       refreshRecordReport(db.value, rec)
@@ -2179,6 +2200,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
           rec.summary = { text: summaryText(sl), aiLines: 0, layDev: false, pro, approval: { ...approvalLog(by, ai ? [{ id: 'pro', kind: 'pro', ai, final: proNew }] : []), later: [later] } }
         }
       }
+      // B-156: ha a tételek vagy az anyagok változtak, a tényrész azonnal a mostani sorokból; az AI-összefoglaló elavult (rejtve, újragenerálódik); a frissítés a jóváhagyási naplóba
+      proRegen = summaryAfterEdit(rec, { changed: sigBefore !== recordContentSig(rec), text: summaryText(summaryLines.value), by: docName(x.doctorId), at: new Date().toISOString(), proKept: !!proNew && proNew !== proOld?.text.trim() })
     } else {
       recId = uid()
       const used = mats.map(m => {
@@ -2250,12 +2273,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
       else if (it.stock < it.target * 0.1 && before[it.id]! >= it.target * 0.1) warns.push({ level: 'warn', text: `${it.name}: a készlet 10% alá csökkent (${it.stock} / ${it.target} ${it.unit}). Rendeld meg!` })
     })
     // a kezelés után felajánlott fogállapot (tömés után tömött, húzás után hiányzik…)
-    const statusOffer: Record<string, string[]> = {}
     const pontics = new Set(itemParse.value.done.flatMap(p => ((p.range?.length || 0) > 2 ? ponticOf(p) : []))) // v2.22 3. pont: a pótolt fog hídtag, nem korona
-    ;[...new Set([...x.types.filter(id => !clarify.some(c => c.typeIds.includes(id))), ...typeIds])].forEach(id => {
-      const t = db.value.types.find(v => v.id === id)
-      if (t?.statusAfter) teeth.filter(n => !pontics.has(n)).forEach(n => { statusOffer[n] = [...new Set([...(statusOffer[n] || []), t.statusAfter!])] })
-    })
+    // B-157: a javaslat csak a mentett (elvégzett) tételekből, fogonként – nem a kijelölt fogak × műveletek kitöltéséből (a törölt tétel nem kerül bele)
+    const statusOffer = statusOfferOf(common.items, db.value.types, pontics)
     // javasolt további kezelések: asszisztensi teendőlista (12. pont); a most elvégzett tételek lezárják a korábbi javaslatot
     let booked = 0, kept = 0
     const closeAppts: string[] = []
@@ -2328,7 +2348,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const pid = x.patientId
     s.value = null
     resetParse()
-    return { warns, statusOffer, patientId: pid, recordId: recId, hasInfo: !x.recordId && !infoQueued && !infoSent.length, infoQueued, infoSent, stockSkipped: skipped.length, statusChanged: chg.length, suggested: nSug, booked, kept, macroNotes }
+    return { warns, statusOffer, proRegen, patientId: pid, recordId: recId, hasInfo: !x.recordId && !infoQueued && !infoSent.length, infoQueued, infoSent, stockSkipped: skipped.length, statusChanged: chg.length, suggested: nSug, booked, kept, macroNotes }
   }
 
   /* ---------- fogazati státusz felvétele diktálással (2.2.6) ---------- */
@@ -2397,7 +2417,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     s, parsed, statusParsed, patient, dentition, active, report, reportLive, finNow, refreshReport, setFin, pickReport, bnoSaid,
     startFromAppointment, startFromSuggestion, startNew, editRecord, setText, applyParse, toggleTooth, focus, toggleType,
     items, doneItems, itemTotal, planAsks, answerPlanAsk, setItemState, removeItem, addItem, undoRemove, lastRemoved, routeTail, answerPerioAsk, lastRoute, statusSketch, dropRest, dictRest, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
-    asks, askBlock, answerAsk, acceptAsks, askAgain, heldKeys, notUnderstood, rowsWarn,
+    asks, askBlock, answerAsk, acceptAsks, askAgain, heldKeys, notUnderstood, netLines, rowsWarn,
     ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, answerLoose, sugSlot, isNextStep,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
     planKinds, recordedKinds, visitNow, visitDiff, setVisitKinds, setView, autoConfirmVisit, pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, proSrc, proCheck, proNeedsAi, runProSum, proPending, flushPro, proDelay, setProDelay, proTimerOn, proSources, setProText, resetProText, setInfoEdit, reqMissing, reqLine, dismissReq, fillReq, shadeAsks, answerShadeAsk, matShade, itemShade, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,

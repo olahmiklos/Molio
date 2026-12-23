@@ -1,26 +1,32 @@
 // @ts-nocheck – Node-szkript (vite-node), a típusellenőrzés a felületi kódra vonatkozik
 // Mérce (gyűjtő v2.25, 5. pont 5. alpont): generált diktálások a kezelés teljes láncán (a valódi store-ral, AI nélkül).
-// Futtatás: npx vite-node --config vitest.config.ts scripts/merce.ts -- fejl|vizsga [--uj-vizsga] [--ment=fájl.json] [--hibak]   (a --hibak csak a fejlesztői készletre engedett)
+// Futtatás: npx vite-node --config vitest.config.ts scripts/merce.ts -- fejl|vizsga [--uj-vizsga|--uj-fejl] [--regi-szamolas] [--ment=fájl.json] [--hibak]   (a --hibak csak a fejlesztői készletekre engedett)
 // Ugyanaz a meghatározás a régi és az új kódra; a régi kódnál a ⚠ sorok és kérdések, az újnál a kérdésblokk és a „Nem értettem” sor a jelzés.
 //   szótlan veszteség: a kimondott elem (művelet a fogán / anyag) nincs az eredményben, és egyetlen látható jelzés sem említi
 //   jelzett hiány: nincs az eredményben, de kérdés vagy „Nem értettem” sor mutatja (a fog nélkül mondott műveletnél és az új anyagnál ez a helyes viselkedés)
 //   téves tétel: az eredményben lévő, ki nem mondott művelet (vagy rossz fogon lévő), illetve ki nem mondott, a diktálásból vett anyag
-//   felesleges kérdés: olyan kérdés, amely egyetlen hiányzó elemre sem vonatkozik
+//   felesleges kérdés: olyan kérdés (v2.27: vagy biztonsági háló sor), amely egyetlen hiányzó elemre sem vonatkozik
 //   koppintás: ennyi koppintás kell az összes kérdés lezárásához (előre kijelölt válaszoknál egy közös „Rendben”, a többinél kérdésenként egy)
 import { writeFileSync } from 'node:fs'
 import * as vue from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { build } from './merce/gen'
-import { examCases } from './merce/uj-vizsga'
+import { devSentences, examCases } from './merce/uj-vizsga'
+import { CAUSES, doneWanted, opOk, silentCause, typeOk } from './merce/score'
 
 Object.assign(globalThis, { ref: vue.ref, computed: vue.computed, watch: vue.watch, reactive: vue.reactive, shallowRef: vue.shallowRef, useRuntimeConfig: () => ({ public: { dataSource: 'browser' } }), nextTick: vue.nextTick })
 setActivePinia(createPinia())
+// v2.27 2. pont: a biztonsági háló 2. alpontja (anyag kezelés nélkül) kikapcsolható – a mérés összevetéséhez
+if (process.argv.includes('--halo-anyag-nelkul')) globalThis.__molioNetMats = false
 const { useDataStore } = await import('../app/stores/data')
 const { useTreatmentStore } = await import('../app/stores/treatment')
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 // v2.26 7. pont: az új, elkülönített vizsgakészlet (generált mondatok) csak a külön --uj-vizsga kapcsolóval fut
 const uj = process.argv.includes('--uj-vizsga')
-const set = uj ? 'uj-vizsga' : process.argv.includes('vizsga') ? 'vizsga' : 'fejl'
+// v2.27 1. pont: az új, generált fejlesztési készlet (soronként 3 sablonos + 3 AI); a régi számolás a --regi-szamolas kapcsolóval (összevetéshez)
+const ujFejl = process.argv.includes('--uj-fejl')
+const fix = !process.argv.includes('--regi-szamolas')
+const set = uj ? 'uj-vizsga' : ujFejl ? 'uj-fejl' : process.argv.includes('vizsga') ? 'vizsga' : 'fejl'
 const data = useDataStore(); await data.load()
 const db = data.db
 // külön próbapáciens, rögzített fogállapot nélkül – a fogtérkép jelzései ne keveredjenek a méréshez
@@ -32,7 +38,9 @@ const flat = s => norm(s).replace(/[^a-z0-9]+/g, ' ').trim()
 function signals() {
   if (tx.askBlock) {
     const b = tx.askBlock
-    return { qs: b.questions.map(q => ({ text: [q.title, q.heard, ...(q.choices || []).map(c => c.label)].join(' '), pre: q.suggested !== undefined })), shown: [...b.notUnderstood, ...b.rest.map(q => q.title + ' ' + (q.heard || ''))] }
+    // v2.27 2. pont: a biztonsági háló sorai kérdésként számítanak (a felesleges kérdés mérése), koppintás nélkül; a fog-előtag szerint is lefedik az elemet
+    const net = new Set(tx.netLines || [])
+    return { qs: [...b.questions.map(q => ({ text: [q.title, q.heard, ...(q.choices || []).map(c => c.label)].join(' '), pre: q.suggested !== undefined })), ...[...net].map(t => ({ text: t, pre: false, net: true, teeth: (t.match(/^((?:\d\d, )*\d\d)\. fog: /)?.[1] || '').split(', ').filter(Boolean).map(Number) }))], shown: [...b.notUnderstood.filter(t => !net.has(t)), ...b.rest.map(q => q.title + ' ' + (q.heard || ''))] }
   }
   const qs = []
   const add = t => qs.push({ text: t, pre: false })
@@ -45,9 +53,9 @@ function signals() {
   tx.shadeAsks.forEach(a => add('fogszin'))
   return { qs, shown: [] }
 }
-const cases = uj ? examCases() : build(set)
-const R = { elem: 0, jo: 0, jelzett: 0, szotlan: 0, teves: 0, kerdes: 0, felesleges: 0, koppintas: 0, n: cases.length, hibatlan: 0, szotlanDiktalas: 0, tevesDiktalas: 0 }
-const by = {}, worst = [], distQ = {}
+const cases = uj ? examCases() : ujFejl ? examCases(devSentences()) : build(set)
+const R = { elem: 0, jo: 0, jelzett: 0, szotlan: 0, teves: 0, kerdes: 0, felesleges: 0, koppintas: 0, n: cases.length, hibatlan: 0, szotlanDiktalas: 0, tevesDiktalas: 0, halo: 0, haloTalalt: 0 }
+const by = {}, worst = [], distQ = {}, causes = Object.fromEntries(CAUSES.map(k => [k, 0]))
 const tag = (k, v, f) => { const g = (by[k] ||= {}), o = (g[v] ||= { elem: 0, szotlan: 0, teves: 0, kerdes: 0, n: 0 }); Object.entries(f).forEach(([a, b]) => { o[a] += b }) }
 for (const c of cases) {
   tx.startNew('merce'); tx.setText(c.text, 0); tx.applyParse()
@@ -56,6 +64,7 @@ for (const c of cases) {
   const mats = Object.keys(tx.parsed.qty)
   const tm = tx.parsed.typeMat || [], later = tx.parsed.nextMats || []
   const base = id => db.types.find(t => t.id === id)?.variantOf || id
+  const sc = { fix, base, isVariant: id => !!db.types.find(t => t.id === id)?.variantOf }
   const sig = signals(), rowQ = tx.askBlock ? 0 : tx.rowsReview
   const sigQ = sig.qs.map(q => ({ ...q, t: flat(q.text), hit: false })), sigS = sig.shown.map(flat)
   let lost = 0, flagged = 0, okN = 0
@@ -66,27 +75,27 @@ for (const c of cases) {
     const tn = w.k === 'op' ? flat(db.types.find(t => t.id === w.type)?.name).slice(0, 7) : ''
     const cover = t => words.some(x => t.includes(x)) || (!!tn && t.includes(tn))
     let ok = false
-    if (w.k === 'op') {
-      if (w.next) ok = sug.some(g => g.tooth === w.tooth && base(g.type) === w.type)
-      else if (w.tooth !== null) ok = done.some(d => d.tooth === w.tooth && base(d.type) === w.type && (d.used = true))
-    } else if (w.k === 'mat') ok = mats.includes(w.item) || tm.includes(w.item) || later.includes(w.item)
+    if (w.k === 'op') ok = opOk(sc, c, w, done, sug)
+    else if (w.k === 'mat') ok = mats.includes(w.item) || tm.includes(w.item) || later.includes(w.item)
     if (ok) { okN++; R.jo++; continue }
-    const q = sigQ.filter(x => cover(x.t))
+    const q = sigQ.filter(x => cover(x.t) || (w.k === 'op' && w.tooth !== null && x.teeth?.includes(w.tooth)))
     // félrehallott szó: a jelzés az elhangzott (torzított) alakot mutatja – az érintett szövegrész bármely, a mondatban torzított szava
     const garbled = () => { const t = flat(c.text).split(' '); const near = t.filter(x => words.some(y => x.length >= 4 && lev(x.slice(0, 5), y) <= 2)).map(x => x); return near }
     const g = q.length || sigS.some(cover) ? [] : garbled()
     const q2 = q.length ? q : sigQ.filter(x => g.some(y => x.t.includes(y)))
     q2.forEach(x => { x.hit = true })
-    if (q2.length || sigS.some(cover) || sigS.some(t => g.some(y => t.includes(y)))) { flagged++; R.jelzett++ } else { lost++; R.szotlan++; silent.push(`${w.k}:${w.tooth ?? ''}:${w.type || w.item || w.name}`) }
+    if (q2.length || sigS.some(cover) || sigS.some(t => g.some(y => t.includes(y)))) { flagged++; R.jelzett++ } else { lost++; R.szotlan++; causes[silentCause(sc, w, done, sug)]++; silent.push(`${w.k}:${w.tooth ?? ''}:${w.type || w.item || w.name}`) }
   }
   const ops = c.want.filter(w => w.k === 'op')
   const wrong = [
-    ...done.filter(d => !ops.some(w => !w.next && w.tooth !== null && w.tooth === d.tooth && base(d.type) === w.type) && !ops.some(w => w.tooth === null && d.tooth === null && base(d.type) === w.type) && !allowed(d, c)).map(d => `${d.tooth}:${d.type}`),
-    ...sug.filter(d => !ops.some(w => w.next && w.tooth === d.tooth && base(d.type) === w.type) && !(d.tooth === null) && !/kontroll/.test(d.type)).map(d => `köv ${d.tooth}:${d.type}`),
+    ...done.filter(d => !doneWanted(sc, ops, d) && !allowed(d, c)).map(d => `${d.tooth}:${d.type}`),
+    ...sug.filter(d => !ops.some(w => w.next && w.tooth === d.tooth && typeOk(sc, d.type, w.type)) && !(d.tooth === null) && !/kontroll/.test(d.type)).map(d => `köv ${d.tooth}:${d.type}`),
     ...mats.filter(m => !c.want.some(w => w.k === 'mat' && w.item === m) && !matAllowed(m, c)).map(m => `anyag:${m}`),
   ]
-  const nq = sigQ.length + rowQ, extra = sigQ.filter(x => !x.hit).length + rowQ
-  const tapN = sigQ.filter(x => !x.pre).length + (sigQ.some(x => x.pre) ? 1 : 0) + rowQ
+  const realQ = sigQ.filter(x => !x.net)
+  const nq = realQ.length + rowQ, extra = sigQ.filter(x => !x.hit).length + rowQ
+  const tapN = realQ.filter(x => !x.pre).length + (realQ.some(x => x.pre) ? 1 : 0) + rowQ
+  R.halo += sigQ.length - realQ.length; R.haloTalalt += sigQ.filter(x => x.net && x.hit).length
   R.teves += wrong.length; R.kerdes += nq; R.felesleges += extra; R.koppintas += tapN
   distQ[nq] = (distQ[nq] || 0) + 1
   if (!lost && !wrong.length) R.hibatlan++
@@ -101,11 +110,11 @@ function allowed(d, c) { const t = norm(c.text); return (d.type === 'kontroll' &
 /** a művelet nevében mellékesen kimondott anyag (implantátum, kompozit, lenyomat, varrat, ideiglenes tömőanyag, tű) */
 function matAllowed(m, c) { const t = norm(c.text); return (/^impl/.test(m) && /implant/.test(t)) || (m === 'leny' && /lenyomat/.test(t)) || (m === 'ideig' && /ideiglenes/.test(t)) || (/^komp3?$/.test(m) && /kompozit/.test(t)) || (m === 'cement' && /cement/.test(t)) || (m === 'obl' && /oblit/.test(t)) || (m === 'polir' && /poliroz/.test(t)) || (m === 'gutta' && /gyokertom/.test(t)) }
 const p1 = (a, b) => Math.round(a / Math.max(1, b) * 1000) / 10, p2 = (a, b) => Math.round(a / Math.max(1, b) * 100) / 100
-const out = { keszlet: set, diktalas: R.n, kimondottElem: R.elem, helyes: `${R.jo} (${p1(R.jo, R.elem)}%)`, jelzett: `${R.jelzett} (${p1(R.jelzett, R.elem)}%)`, szotlanVeszteseg: `${R.szotlan} (${p1(R.szotlan, R.elem)}%)`, szotlanDiktalas: `${R.szotlanDiktalas} (${p1(R.szotlanDiktalas, R.n)}%)`, tevesTetel: R.teves, tevesDiktalas: `${R.tevesDiktalas} (${p1(R.tevesDiktalas, R.n)}%)`,
-  feleslegesKerdes: R.felesleges, kerdesPerDiktalas: p2(R.kerdes, R.n), koppintasPerDiktalas: p2(R.koppintas, R.n), kerdesEloszlas: distQ, hibatlanDiktalas: `${R.hibatlan} (${p1(R.hibatlan, R.n)}%)`, bontas: Object.fromEntries(Object.entries(by).map(([k, g]) => [k, Object.fromEntries(Object.entries(g).map(([v, o]) => [v, `szótlan ${o.szotlan}/${o.elem}, téves ${o.teves}, kérdés ${p2(o.kerdes, o.n)}`]))])) }
+const out = { keszlet: set, szamolas: fix ? 'javított (v2.27)' : 'régi', diktalas: R.n, kimondottElem: R.elem, helyes: `${R.jo} (${p1(R.jo, R.elem)}%)`, jelzett: `${R.jelzett} (${p1(R.jelzett, R.elem)}%)`, szotlanVeszteseg: `${R.szotlan} (${p1(R.szotlan, R.elem)}%)`, szotlanDiktalas: `${R.szotlanDiktalas} (${p1(R.szotlanDiktalas, R.n)}%)`, tevesTetel: R.teves, tevesDiktalas: `${R.tevesDiktalas} (${p1(R.tevesDiktalas, R.n)}%)`,
+  feleslegesKerdes: R.felesleges, feleslegesPerDiktalas: p2(R.felesleges, R.n), szotlanOkok: causes, haloSor: R.halo, haloTalalt: R.haloTalalt, kerdesPerDiktalas: p2(R.kerdes, R.n), koppintasPerDiktalas: p2(R.koppintas, R.n), kerdesEloszlas: distQ, hibatlanDiktalas: `${R.hibatlan} (${p1(R.hibatlan, R.n)}%)`, bontas: Object.fromEntries(Object.entries(by).map(([k, g]) => [k, Object.fromEntries(Object.entries(g).map(([v, o]) => [v, `szótlan ${o.szotlan}/${o.elem}, téves ${o.teves}, kérdés ${p2(o.kerdes, o.n)}`]))])) }
 console.log(JSON.stringify(out, null, 1))
 const save = process.argv.find(a => a.startsWith('--ment='))?.slice(7)
 if (save) writeFileSync(save, JSON.stringify(out, null, 1) + '\n')
 // a vizsgakészlet egyedi mondatai szándékosan nem írhatók ki
-if (process.argv.includes('--hibak') && set === 'fejl') writeFileSync('/tmp/merce-hibak.json', JSON.stringify(worst, null, 1))
+if (process.argv.includes('--hibak') && (set === 'fejl' || set === 'uj-fejl')) writeFileSync('/tmp/merce-hibak.json', JSON.stringify(worst, null, 1))
 process.exit(0)

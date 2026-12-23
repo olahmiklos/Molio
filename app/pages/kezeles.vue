@@ -12,7 +12,8 @@ import { recordForAppt, typeNames } from '~/utils/logic'
 import { URGENCY } from '~/utils/suggest'
 import { DEMO_LABEL, DICTATION_LIMIT_S } from '~/utils/meta'
 import { matchType, NO_TYPE_MSG, takeAiNotice } from '~/utils/v213'
-import { AI_TIP, approvalLog } from '~/utils/v213c'
+import { AI_TIP, approvalLog, proInput } from '~/utils/v213c'
+import { regenRecordPro } from '~/utils/v226'
 import { approvalUnits, viewBadge } from '~/utils/v214b'
 import ProSummaryEdit from '~/components/sum/ProSummaryEdit.vue'
 import AiNoticeModal from '~/components/modals/AiNoticeModal.vue'
@@ -389,6 +390,8 @@ function finish(choice?: 'done' | 'notdone', pick?: ClosingPick) {
     ? { label: 'Rövidítést készítek', fn: () => ui.open(MacroModal, { preset: mn.data }) }
     : mn.kind === 'pkg' ? { label: 'Frissítem', fn: () => { if (tx.acceptPkg(mn.data as { typeId: string; item: string; qty: number })) ui.toast('A kezelési csomag alapértéke frissítve') } }
     : { label: 'Frissítem', fn: () => { const d = mn.data as { macroId: string; item: string; qty: number }; const m = dict.s.macros.find(x => x.id === d.macroId); const l = m?.lines.find(x => x.kind === 'mat' && x.id === d.item); if (m && l) { l.qty = d.qty; m.mods = {}; ui.toast('A rövidítés alapértéke frissítve') } } }), 3000)
+  // B-156: szerkesztés után az elavult AI-összefoglaló újragenerálása (a karton addig a frissített tényrészt mutatja, a régi szöveget nem)
+  if (res.proRegen) void regenRecordPro(db.value, res.recordId, { ai: !!dict.s.prefs.ai && (typeof navigator === 'undefined' || navigator.onLine), device: dict.s.deviceId, by: db.value.doctors.find(d => d.id === db.value.records.find(r => r.id === res.recordId)?.doctorId)?.name || 'demó', input: src => proInput(src, db.value.patients.find(p => p.id === res.patientId)) })
   if (res.warns.length || Object.keys(res.statusOffer).length || res.hasInfo) ui.open(ApproveResultModal, { warns: res.warns, statusOffer: res.statusOffer, patientId: res.patientId, recordId: res.recordId, hasInfo: res.hasInfo })
   navigateTo(`/paciensek/${res.patientId}`)
 }

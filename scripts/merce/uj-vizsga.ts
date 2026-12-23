@@ -1,6 +1,7 @@
 // Demó v2.26a – gyűjtő v2.26 7. pont: az új vizsgakészlet (soronként 2 AI-változat) és a teljes mondatkészlet CSV-je; a mérce adatforrása (--uj-vizsga).
 import { LF_CATS, LF_ROWS, type LfFacts } from '../../app/utils/lfSet'
 import { aiVariant, devSentences, genSentence, lfNo, type GenSentence } from '../../app/utils/gen/set'
+export { devSentences }
 import { EXAM_DATE, GEN_EXAM } from './uj-vizsga-ai'
 import type { Case, Want } from './gen'
 
@@ -21,7 +22,8 @@ export function examCases(list = examSentences()): Case[] {
     if ([...(s.facts.elvégzett || []), ...(s.facts.javaslat || [])].some(x => /^\d\d[-+]/.test(x))) return
     ops(s.facts.elvégzett, false); ops(s.facts.javaslat, true)
     ;(s.facts.anyag || []).forEach(item => want.push({ k: 'mat', item, said: item }))
-    out.push({ id, text: s.text, want, tags: { kategoria: s.cat, forras: s.source } })
+    // v2.27 1. pont 1.: a generált készletben a fog nélküli elvárt kezelés fog nélkül helyes
+    out.push({ id, text: s.text, want, tags: { kategoria: s.cat, forras: s.source }, toothless: 'helyes' })
   })
   return out
 }

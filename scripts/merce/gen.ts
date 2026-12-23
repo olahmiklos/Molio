@@ -7,7 +7,9 @@ export type Want =
   | { k: 'op'; tooth: number | null; type: string; said: string; next?: boolean }
   | { k: 'mat'; item: string; said: string }
   | { k: 'new'; name: string; said: string }
-export interface Case { id: number; text: string; want: Want[]; tags: Record<string, string> }
+/** v2.27 1. pont: a fog nélküli elvárt kezelés szabálya – 'kerdes' (régi kézi készletek: a fogra rá kell kérdezni) vagy 'helyes' (generált készlet: a kezelés természeténél fogva fog nélküli) */
+export type ToothlessRule = 'kerdes' | 'helyes'
+export interface Case { id: number; text: string; want: Want[]; tags: Record<string, string>; toothless?: ToothlessRule }
 
 /** mulberry32 – ismételhető véletlen */
 const rng = (seed: number) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
