@@ -286,8 +286,10 @@ export function lifeCheck(c: LifeCtx): LifeNote[] {
   })
   // 2) fog és kor: tejfog felnőttnél, maradó fog kisgyereknél (a meglévő kor-szabály: tejfog-korhatár; maradó fog 6 év alatt)
   const teeth = [...new Set(c.done.map(d => d.tooth).filter((n): n is number => !!n))]
+  // v2.27b 3. pont 1.: a kimondott „tejfog” szóval mondott tejfog-szám nem kérdés (felnőttnél is lehet megmaradt tejfog)
+  const milkSaid = toks.some(t => /^tejfog/.test(t))
   if (c.age !== null) teeth.forEach(n => {
-    if (dentitionOf(n) === 'primary' && c.age! >= Math.max(c.ageLimit, 14)) out.push({ key: `life:kor:${n}`, kind: 'kor', text: `${n}: tejfog-szám ${c.age} éves páciensnél – biztosan tejfog?`, tooth: n })
+    if (dentitionOf(n) === 'primary' && c.age! >= Math.max(c.ageLimit, 14) && !milkSaid) out.push({ key: `life:kor:${n}`, kind: 'kor', text: `${n}: tejfog-szám ${c.age} éves páciensnél – biztosan tejfog?`, tooth: n })
     else if (dentitionOf(n) === 'permanent' && c.age! < 6) out.push({ key: `life:kor:${n}`, kind: 'kor', text: `${n}: maradó fog ${c.age} éves páciensnél – biztosan maradó fog?`, tooth: n })
   })
   // 3) felszín és fog: „okkluzális” frontfogon → incizális; „incizális” őrlőfogon → okkluzális; „palatinális” alsó fogon → lingvális (a kód ugyanaz, a megnevezés javul)
@@ -306,7 +308,8 @@ export function lifeCheck(c: LifeCtx): LifeNote[] {
   // 4) hiányzónak / eltávolítottnak jelölt fogon kezelés (az implantátum, a híd és a foghúzás kivétel)
   const ON_MISSING_OK = new Set(['implant', 'hid', 'huzas', 'varras', 'varratszedes', 'rtg', 'lenyomat', 'konzultacio'])
   c.done.forEach(d => {
-    if (!d.tooth || ON_MISSING_OK.has(d.typeId)) return
+    // v2.27b (B-159): a díjlista foghúzás-változatai (tejfog, nehéz, sebészi, bölcsességfog és fokozatai) is foghúzás
+    if (!d.tooth || ON_MISSING_OK.has(d.typeId) || /^ss0[2-5](?:_\d)?$/.test(d.typeId)) return
     if ((c.status[d.tooth] || []).includes('hianyzik')) out.push({ key: `life:hiany:${d.tooth}:${d.typeId}`, kind: 'hianyzo', text: `${d.tooth}: a fogtérkép szerint hiányzik / eltávolított – ${c.types.find(t => t.id === d.typeId)?.name.toLowerCase() || d.typeId} rajta szokatlan.`, tooth: d.tooth })
   })
   // 5) anyagmennyiség a szokásos tartományon kívül (anyagtörzs: „szokásos max. / kezelés”)

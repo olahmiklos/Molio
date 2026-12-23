@@ -319,7 +319,7 @@ describe('10. pont: a tesztkészlet megújítása', () => {
 
 describe('verziójelzés', () => {
   it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján; a Névjegyben új v2.19b sor', () => {
-    expect(VERSION_LINE).toBe('Demó v2.27a – a v2.27 módosítási gyűjtő alapján készült')
+    expect(VERSION_LINE).toBe('Demó v2.27b – a v2.27 módosítási gyűjtő alapján készült')
     const nv = src('../app/pages/nevjegy.vue')
     expect(nv).toContain('<b>Új a v2.19b részkiadásban (v2.19 módosítási gyűjtő):</b>')
     expect(nv.indexOf('Új a v2.19b')).toBeGreaterThan(nv.indexOf('Új a v2.19a'))

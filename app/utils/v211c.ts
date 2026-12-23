@@ -115,11 +115,12 @@ export const lineConflicts = (text: string, hits: ConflictHit[]) => hits.filter(
  * ===================================================================== */
 export const sentencesOf = (text: string) => String(text || '').split(/(?<=[.!?;])\s+|\n+/).map(s => s.trim()).filter(Boolean)
 /** pontosító mondat jelzője („Nem, a 37-es.”, „Mégis két ampulla.”, „Helyesen: …”) */
-export const CORR_RE = /^(nem\s*,|nem\s+(a|az)\s|nem\s+\d|megsem\b|megis\b|helyesen\b|javitom\b|javitas\s*:|bocsanat\b|pardon\b|vagyis\b|azaz\b)/
+// v2.27b 3. pont 4.: a „ja nem”, „nem, bocs”, „bocs,” is javító szó (a v227.ts biztonsági hálójának CORR_RE mintájától eltérő – ezért más néven)
+export const PONTOSITO_RE = /^(?:(?:ja|jaj|de)\s+)?(nem\s*,|nem\s+bocs|nem\s+(a|az)\s|nem\s+\d|megsem\b|megis\b|helyesen\b|javitom\b|javitas\s*:|bocsanat\b|bocs\s*,|pardon\b|vagyis\b|azaz\b)/
 export interface Correction { kind: 'tooth' | 'qty'; from?: number; to: number; item?: string; src: string }
 export interface CorrResult { text: string; toothSub: Record<number, number>; qty: Record<string, number>; list: Correction[] }
 /** a mondat értelmezése (a hívó értelmezője – ugyanaz, mint a kezelés feldolgozása) */
-export type SentFacts = (s: string) => { teeth: number[]; qty: Record<string, number> }
+export type SentFacts = (s: string) => { teeth: number[]; qty: Record<string, number>; /** v2.27b: a mondat kezeléstípusai (a javított fog mellett kimondott kezelés megmarad) */ types?: string[] }
 const numTok = (w: string): number | null => { const n = norm(w).replace(/[^a-z0-9]/g, ''); return /^\d+$/.test(n) ? Number(n) : n ? wordNumber(n) : null }
 /**
  * a későbbi pontosítás érvényes: a fogszám-pontosítás a korábbi (utoljára említett) fogot cseréli (`toothSub`, mint a fogszám-válasz),
@@ -133,7 +134,7 @@ export function corrections(text: string, facts: SentFacts): CorrResult {
   const cur = (n: number) => toothSub[n] ?? n
   for (const s of sents) {
     const n = norm(s).trim()
-    if (!CORR_RE.test(n)) {
+    if (!PONTOSITO_RE.test(n)) {
       const f = facts(s); if (f.teeth.length) lastTooth = cur(f.teeth[f.teeth.length - 1]!)
       keep.push(s); continue
     }
@@ -169,6 +170,8 @@ export function corrections(text: string, facts: SentFacts): CorrResult {
       if (!rewrote && !keptCorr) { keptCorr = true; const m = n.match(/^\s*(nem\s*,?|megsem|megis|helyesen\s*:?|javitom\s*:?|javitas\s*:|bocsanat\s*,?|pardon\s*,?|vagyis|azaz)\s*/); keep.push(m && n.length === s.trim().length ? s.trim().slice(m[0].length) : s) }
     }
     if (!used) keep.push(s)
+    // v2.27b 3. pont 4.: a javított fog mellett kimondott kezelés („Nem, bocs, harminchatos, foghúzás.”) megmarad – a javító szó nélkül
+    else if (!keptCorr && f.types?.length && !Object.keys(f.qty).length) { const m = n.match(/^\s*(?:(?:ja|jaj|de)\s+)?(?:nem\s*,?\s*(?:bocs\w*\s*,?)?|megsem|megis|helyesen\s*:?|javitom\s*:?|javitas\s*:|bocs\w*\s*,?|pardon\s*,?|vagyis|azaz)\s*/); keep.push(m && n.length === s.trim().length ? s.trim().slice(m[0].length) : s) }
   }
   return { text: keep.join(' '), toothSub, qty, list }
 }

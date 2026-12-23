@@ -47,11 +47,19 @@ const V04_ROWS: BaseRow[] = [...RAW_ROWS, ...V219A_ROWS, ...v219bRows(RAW_ROWS.l
  * Az új sorok kódja (NEAK_…, BNO_…) a CANON-ban nincs: átírást nem végeznek, a meglévő felismerést nem módosítják. */
 const withCodes = (r: BaseRow): BaseRow => { const c = V06_CODES[r.id]; return c ? { ...r, ...(c[0] ? { neak: c[0] } : {}), ...(c[1] ? { bno: c[1] } : {}), ...(c[2] ? { src: c[2] } : {}), ...(c[3] ? { map: c[3] } : {}) } : r }
 const NEW_ROWS: BaseRow[] = V06_NEW.map(([id, cat, forms, official, code, note, neak, bno, src, map]) => ({ id, cat, forms: forms.split(';').map(x => x.trim()).filter(Boolean), official, code, note, ...(neak ? { neak } : {}), ...(bno ? { bno } : {}), ...(src ? { src } : {}), ...(map ? { map } : {}) }))
-export const BASE_ROWS: BaseRow[] = [...V04_ROWS.map(withCodes), ...NEW_ROWS]
-export const BASE_VERSION = { version: 'v0.6', date: '2026. 12. 21.', rows: BASE_ROWS.length }
+/** v2.27b (gyűjtő v2.27 3. pont 6.): a jóváhagyott négy új alak (2026-12-23) – „fogorvosi ellenőrzés: nincs”; a „Calxyl” a fogorvosi átnézésnél ellenőrizendő.
+ * Az átírást a v227b.ts végzi (a rövid „OP”, „CT” az általános szabályokból kimaradna) – a sorok kódja a díjlista-kód / meglévő kód. */
+export const V227B_ROWS: BaseRow[] = ([
+  ['Művelet', 'OP', 'Panorámaröntgen (OPG)', 'VD09', 'rövidítés, önálló szóként'],
+  ['Művelet', 'CT', 'CBCT (3D) felvétel', 'VD11', 'fogászatban a CT = CBCT'],
+  ['Művelet', 'szutúra', 'Sebvarrás', 'VARRAS', 'latin eredetű szakszó (sutura)'],
+  ['Művelet', 'Calxyl; Calxyl betét', 'Ideiglenes gyógyszeres gyökértömés (kalcium-hidroxid betét)', 'GY04', 'márkanév – fogorvosi átnézésnél ellenőrizendő'],
+] as const).map(([cat, forms, official, code, note], k) => ({ id: `SZ-${434 + k}`, cat, forms: forms.split(';').map(x => x.trim()), official, code, note: `v2.27 3. pont – ${V219_CHECK_NOTE}; ${note}` }))
+export const BASE_ROWS: BaseRow[] = [...V04_ROWS.map(withCodes), ...NEW_ROWS, ...V227B_ROWS]
+export const BASE_VERSION = { version: 'v0.7', date: '2026. 12. 23.', rows: BASE_ROWS.length }
 export const BNO_CAT = 'Diagnózis (BNO)'
 /** a v0.6-tal érkezett sor (SZ-237-től): a kódtáblában megjelenik; diktálási kulcsszó csak a 3b szerinti NEAK-sor */
-export const isV06New = (r: Pick<BaseRow, 'id'>) => r.id >= 'SZ-237'
+export const isV06New = (r: Pick<BaseRow, 'id'>) => r.id >= 'SZ-237' && r.id < 'SZ-434'
 export const isBnoRow = (r: Pick<BaseRow, 'cat'>) => r.cat === BNO_CAT
 /** a kód(ok) listája: „TA 102 / TA 103” → ['TA 102', 'TA 103']; „K0000 / K0810” → ['K0000', 'K0810'] */
 export const codeList = (v?: string) => (v || '').split('/').map(x => x.trim()).filter(Boolean)

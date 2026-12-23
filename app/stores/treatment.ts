@@ -38,6 +38,7 @@ import { correctionPairs, guessCat, isRiskyCat, scopeOf } from '~/utils/dict/lea
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { previousNextSteps, queueInfo } from '~/utils/v24'
 import { netLineText, recordContentSig, safetyNet, statusOfferOf, summaryAfterEdit } from '~/utils/v227'
+import { dedupeExtraction, dropPerio, rawPre227b, rewrite227b } from '~/utils/v227b'
 import { deviations, offerMute, statusFindingLine, summarySkeleton, summaryText, usualQty, type SummaryLine } from '~/utils/v26'
 import { norm } from '~/utils/dates'
 import { freeLine, freeStatements, layCheck, layIncluded, numberCheck, stmtId, tokenUse, type FreeLine, type TokenUse } from '~/utils/v210'
@@ -388,7 +389,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
   /* ---------- v2.11c 13. pont: pontosítások (a későbbi diktálás érvényes) ---------- */
   const corrs = ref<Correction[]>([])
   /** egy mondat fogszámai és mennyiségei – ugyanazzal a lánccal, mint a kezelés feldolgozása */
-  function sentFacts(sent: string) { const r = analyze(preprocess(sent, { vocab: vocab.value, contentFilter: false }).text, { items: db.value.items, types: db.value.types }); return { teeth: r.teeth, qty: r.qty } }
+  function sentFacts(sent: string) { const r = analyze(preprocess(sent, { vocab: vocab.value, contentFilter: false }).text, { items: db.value.items, types: db.value.types }); return { teeth: r.teeth, qty: r.qty, types: r.types } }
   /* ---------- v2.8 3. pont: fogszám-eltérés a két felismerő között – kérdés („Melyik fog: 26 vagy 25?”) ---------- */
   const toothQs = ref<(ToothQuestion & { what: string; answer?: number })[]>([])
   const pendingToothTypes = ref<Set<string>>(new Set())
@@ -505,10 +506,13 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value
     const d = dictStore()
     // kitaláció-szűrő: a bővítések a kódtáblák között szerkeszthetők
-    pipe.value = preprocess(x.text, { personal: d.s.personal.filter(p => !x.undoRules.includes(p.id)), filterList: d.s.extraFilter.length ? [...DEFAULT_HALLU_LIST, ...d.s.extraFilter] : undefined, vocab: vocab.value, threshold: d.s.prefs.threshold, picks: x.picks, ...(x.recordId ? {} : { materials: db.value.items, types: db.value.types }), seconds: x.dict.seconds || undefined, prefer: planWords() })
+    pipe.value = preprocess(rawPre227b(x.text), { personal: d.s.personal.filter(p => !x.undoRules.includes(p.id)), filterList: d.s.extraFilter.length ? [...DEFAULT_HALLU_LIST, ...d.s.extraFilter] : undefined, vocab: vocab.value, threshold: d.s.prefs.threshold, picks: x.picks, ...(x.recordId ? {} : { materials: db.value.items, types: db.value.types }), seconds: x.dict.seconds || undefined, prefer: planWords() })
     // v2.4 15. pont: a rövidítések felismerése az értelmezés előtt; a név és az elhagyó kifejezés a parsernek átadott szövegből kimarad
     // v2.11c 13. pont 3.: több diktálás – a későbbi pontosítás érvényes („nem, a 37-es”, „mégis három ampulla”); a pontosító mondat kikerül
-    const corr = x.recordId ? { text: pipe.value.text, toothSub: {}, qty: {}, list: [] as Correction[] } : corrections(pipe.value.text, sentFacts)
+    // v2.27b 3. pont: a célzott szöveg-előkészítés (tejfog, ige, felsorolt fogak, önjavítás, jövő idő, szinonimák); B-158: a paro-szakasz mondatai nem kezelési szöveg
+    let pt = rewrite227b(pipe.value.text)
+    if (perioOn(db.value)) { const dp = dropPerio(routeDictation(pt, routeCtx(), { perioOn: true }).segs); if (dp !== null) pt = dp }
+    const corr = x.recordId ? { text: pt, toothSub: {}, qty: {}, list: [] as Correction[] } : corrections(pt, sentFacts)
     corrs.value = corr.list
     const mres = findMacros(corr.text, d.s.macros, { types: db.value.types, items: db.value.items }, { threshold: THRESHOLDS[d.s.prefs.threshold || 'medium'] })
     macroHits.value = mres.hits
@@ -537,6 +541,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
     hits0.forEach(h => { if (effectiveChoice(h, x.ambAns || {}, d.s.ambChoices || {}) === 'dec') { const c = h.cands.find(v => v.id === 'dec'); if (c?.qty !== undefined) parsed.value.qty[h.item] = c.qty } })
     Object.entries(corr.qty).forEach(([id, q]) => { if (parsed.value.qty[id] !== undefined || db.value.items.some(i => i.id === id)) parsed.value.qty[id] = q })
     itemParse.value = analyzeItems(ptext, db.value, { dentition: dentition.value, planned: x.planItems.map(p => p.typeId), unknown: pipe.value.unknown })
+    // B-159: a bölcsességfog (tejfog, nehéz, sebészi) foghúzás-tétele mellett ugyanazon a fogon nincs általános foghúzás
+    { const before = itemParse.value.done.some(d => d.typeId === 'huzas'); itemParse.value.done = dedupeExtraction(itemParse.value.done)
+      if (before && !itemParse.value.done.some(d => d.typeId === 'huzas')) { parsed.value.types = parsed.value.types.filter(t => t !== 'huzas'); itemParse.value.doneTypes = itemParse.value.doneTypes.filter(t => t !== 'huzas') } }
     if (itemParse.value.absorbed) parsed.value.types = parsed.value.types.filter(t => !itemParse.value.absorbed!.includes(t))
     // v2.19b (gyűjtő v2.19 3. pont): a tagadott műveletek / anyagok; 6. pont 6., 8. pont 2.: a „tömés” szó nélkül / befejezett alakból következtetett tételek
     negated.value = negatedFacts(ptext, db.value)

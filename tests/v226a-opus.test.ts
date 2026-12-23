@@ -57,7 +57,7 @@ import { bnoHits, ensureV226, neakOf, regenRecordPro, reportTasks, setReportDiag
 
 describe('6. pont: alapszótár v0.6', () => {
   it('433 sor; 54 meglévő sor NEAK-kóddal, 6 fogállapot-sor BNO-kóddal; 90 új NEAK-sor, 107 BNO-sor; 141 NEAK-kód, 3 forrás', () => {
-    expect(BASE_ROWS.length).toBe(433)
+    expect(BASE_ROWS.length).toBe(437)
     expect(BASE_ROWS.filter(r => r.id <= 'SZ-236' && r.neak).length).toBe(54)
     expect(BASE_ROWS.filter(r => r.id <= 'SZ-236' && r.bno).map(r => r.id)).toEqual(['SZ-038', 'SZ-039', 'SZ-040', 'SZ-045', 'SZ-050', 'SZ-054'])
     expect(BASE_ROWS.filter(r => r.id >= 'SZ-237' && r.id <= 'SZ-326' && r.neak).length).toBe(90)

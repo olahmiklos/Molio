@@ -38,7 +38,7 @@ export function statusOfferOf(items: Pick<VisitItem, 'tooth' | 'typeId' | 'state
 /* ---------- 2. pont: biztonsági háló – ami elhangzott, de semmi nem lett belőle ---------- */
 const nrm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 /** a javító „nem” („nem, bocs”, „ja nem”) – az előtte elhangzott, felülírt rész nem jelez */
-export const CORR_RE = /^(?:(?:(?:ja|jaj|de|o+|bocs(?:anat)?)\s+)*nem(?:\s+(?:bocs(?:anat)?|bocsi))?|bocs(?:anat|i)?|pardon|helyesbitek)$/
+export const CORR_RE = /^(?:(?:(?:ja|jaj|de|o+|bocs(?:anat)?)\s+)*nem(?:\s+(?:bocs(?:anat)?|bocsi))?|bocs(?:anat|i)?|pardon|helyesbitek|javitom)$/
 /** tagadott tétel („nem húztuk ki”, „nem tömtük”) – a „nem” után ige / igekötő, nem javítás */
 export const NEG_RE = /(?<![a-z])nem\s+(?!bocs)[a-z]/
 /** paro-mérés mondata (tasak, szondázás, „bukkális: 3 2 3”, „16: három kettő három”) – a fogszáma a méréshez tartozik */
