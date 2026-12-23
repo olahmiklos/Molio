@@ -979,16 +979,21 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   // B-164: a bölcsességfog-eltávolítás (ss05 és fokozatai, illetve a „nyolcas” + eltávolítás) mondatai – nem öröklik az előző mondat NEM nyolcas fogát
   const isWise = (t: TreatmentType | undefined) => !!t && !!(t.kw?.includes('bolcsessegfog*') || st.types.find(u => u.id === t.variantOf)?.kw?.includes('bolcsessegfog*'))
   const wiseSent = new Set<number>()
-  clauses.forEach(c => {
+  // B-165: mondatrész szinten is – a bölcsességfog szava (`wiseWords`), illetve a bölcsességfog-eltávolítás (`wiseOps`)
+  const wiseWords = new Set<number>(), wiseOps = new Set<number>()
+  clauses.forEach((c, ci) => {
     let word = false, removal = false
     for (let i = c.from; i <= c.to; i++) {
       if (toothIdx.has(i)) continue
       if (/^(?:bolcsesseg|nyolcas)/.test(toks[i]!)) word = true
       if (/^(?:ki)?(?:huz|vett|vet|vesz)|eltavolit|extrak|mutet/.test(toks[i]!)) removal = true
-      if (typeHit(i).some(isWise)) word = removal = true
+      if (typeHit(i).some(isWise)) { word = removal = true; wiseOps.add(ci) }
     }
-    if (word && removal) wiseSent.add(sentOf(c.from))
+    if (word) wiseWords.add(ci)
+    if (word && removal) { wiseSent.add(sentOf(c.from)); wiseOps.add(ci) }
   })
+  /** B-165: a `current` fogat bölcsességfog-mondatrészben mondták ki („A 36-os bölcsességfog eltávolítása, harmadik fokozat.”) – a folytatás is azé */
+  let saidAsWise = false
   const wisdomOnly = (l: number[]) => l.filter(n => n % 10 === 8)
   clauses.forEach((c, ci) => {
     const rng = ranges.find(r => r.start >= c.from && r.start <= c.to)
@@ -1018,7 +1023,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
       // csak fog vagy csak határidő/sürgősség – a korábbi javaslathoz tartozhat
       if (dueHere !== null && lastSug.length) lastSug.forEach(p => { if (p.dueDays === null) p.dueDays = dueHere })
       if (urgent && lastSug.length) lastSug.forEach(p => { p.urgent = true })
-      if (teeth.length) { current = teeth; curSent = sentOf(c.from) }
+      if (teeth.length) { current = teeth; curSent = sentOf(c.from); saidAsWise = wiseWords.has(ci) }
       return
     }
     // v2.24 (B-132): a kész híd rögzítése csak a kimondott (vagy a hídhoz előkészített) fogakra kerül, a húzott fogra nem
@@ -1030,11 +1035,13 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     let curStale = current.length > 0 && curSent < sentOf(c.from)
     const wise = wiseSent.has(sentOf(c.from))
     if (!teeth.length && wise && curStale) { current = wisdomOnly(current); lastSurg = wisdomOnly(lastSurg); curStale = current.length > 0 }
+    // B-165: mondaton belül (vesszővel) sem örököl nem nyolcas fogat a bölcsességfog-eltávolítás
+    if (!teeth.length && wiseOps.has(ci) && !saidAsWise) { current = wisdomOnly(current); lastSurg = wisdomOnly(lastSurg) }
     if (!teeth.length && (!current.length || postposed || curStale)) {
       let a = toothAfter(ci, !current.length || postposed)
       // B-164: másik mondatból utólag mondott fog a bölcsességfog-eltávolításnak csak nyolcas lehet
       if (wise && a.length && tx.sentEnd.has(clauses[ci]!.to + 1)) a = wisdomOnly(a)
-      if (a.length) { current = a; curSent = sentOf(c.from); postposed = true; curInvalid = null }
+      if (a.length) { current = a; curSent = sentOf(c.from); postposed = true; curInvalid = null; saidAsWise = wiseOps.has(ci) }
     }
     const target = bridgeFix ? fixTeeth(ci, future, teeth, rng) : teeth.length ? teeth : current
     // v2.20 (B-104): a felsorolt fogakra mondott híd egy tétel; v2.22 3. pont: a kimondott pillérek közötti fog pótolt fogként a hídhoz tartozik
@@ -1053,7 +1060,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     const tempTeeth = tempBridge && !rng ? bridge?.range || btarget : null
     const listSpan = !rng && btarget.length > 1 ? bridge?.range || btarget : null
     const pontic = bridge?.pontic.length ? { pontic: bridge.pontic } : {}
-    if (teeth.length) { current = teeth; curSent = sentOf(c.from) }
+    if (teeth.length) { current = teeth; curSent = sentOf(c.from); saidAsWise = wiseWords.has(ci) }
     const group: SuggestPair[] = []
     types.forEach(id => {
       if (cue) {
