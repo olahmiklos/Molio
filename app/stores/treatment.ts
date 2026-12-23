@@ -37,7 +37,7 @@ import { findMacros, comboSig, shouldRecommend, type MacroHit, type SourceConfli
 import { correctionPairs, guessCat, isRiskyCat, scopeOf } from '~/utils/dict/learn'
 import type { PromptStyle } from '~/utils/dict/prompt'
 import { previousNextSteps, queueInfo } from '~/utils/v24'
-import { CORR_RE, PERIO_RE, netLineText, recordContentSig, safetyNet, statusOfferOf, summaryAfterEdit } from '~/utils/v227'
+import { CORR_RE, NEG_RE, PERIO_RE, netLineText, recordContentSig, safetyNet, statusOfferOf, summaryAfterEdit } from '~/utils/v227'
 import { dedupeExtraction, dropPerio, isFdi, rawPre227b, rewrite227b } from '~/utils/v227b'
 import { deviations, offerMute, statusFindingLine, summarySkeleton, summaryText, usualQty, type SummaryLine } from '~/utils/v26'
 import { norm } from '~/utils/dates'
@@ -1754,7 +1754,20 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const verb = (w: string) => /(?:tt|tt(?:am|em|om|uk|unk|ak|ek|a|e)|t(?:am|em|om|uk|unk)|juk|jak|ni|va|ve)$/.test(w)
     // B-161: a tasakmérés mondatai (tasak, szondázás, „bukkális: 4 3 4”) – a hálóval (v227 PERIO_RE) egyezően – nem „nem értett” részek
     const perioSents = (pipe.value.cleaned || '').split(/[.!?;\n]+(?!\d)/).map(norm).filter(v => PERIO_RE.test(v))
-    rawClauses.value.forEach(c0 => {
+    // B-163: a bölcsességfog-eltávolítás a fokozatból lesz tétel (az alapszótár a „bölcsességfog” szót „nyolcas”-ra írja) – a mondatrész így önmagában üresnek látszik
+    const wise = db.value.types.find(t => (t.kw || []).includes('bolcsessegfog*'))?.id
+    const isWise = (id: string) => !!wise && (id === wise || db.value.types.find(t => t.id === id)?.variantOf === wise)
+    const wiseDone = new Set(doneItems.value.map(i => i.typeId).filter(isWise))
+    const WISE_WORD = /^(?:bolcsesseg|nyolcas)/, WISE_PART = /^(?:bolcsesseg|nyolcas|retinalt|eltavolit|kivetel|kihuzas|sebeszi|mutet|fog)/
+    /** azok a mondatrészek (rawClauses sorszám), amelyek mondatában a kimondott fokozat adta az elvégzett tételt */
+    const wiseSent = new Set<number>()
+    let ci = 0
+    ;(pipe.value.cleaned || '').split(/[.!?;\n]+(?!\d)/).forEach(sent => {
+      const cl = sent.split(/,+(?!\d)/).map(c => c.trim()).filter(Boolean)
+      const hit = cl.some(c => clauseInfo(c).types.some(id => wiseDone.has(id)))
+      cl.forEach(() => { if (hit) wiseSent.add(ci); ci++ })
+    })
+    rawClauses.value.forEach((c0, idx) => {
       // B-154: a felismert BNO-diagnózis nem „nem értett” rész
       const c = maskBno(c0).trim(); if (!c) return
       const n = norm(c)
@@ -1765,6 +1778,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
         const tk = tokenize(n), cand = [...findTeeth(tk).map(m => m.n), ...tk.map(t => (/^\d\d$/.test(t) ? Number(t) : cardinalTooth(t))).filter((v): v is number => !!v && isFdi(v))]
         if (cand.some(v => dictStatus.value[v]?.length)) return
       }
+      // B-163: a tételt adó „bölcsességfog eltávolítása” mondatrész nem „nem értett” (ha mást is mond, az továbbra is jelez)
+      const own = n.split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/\d/.test(w) && !STOP_W.has(w))
+      if (wiseSent.has(idx) && !NEG_RE.test(n) && own.some(w => WISE_WORD.test(w)) && own.every(w => WISE_PART.test(w) || /^\d*(?:ason|esen|oson)$/.test(w))) return
       const sh = /(?<![a-z0-9])[a-d][1-4]/.test(n) && !clinicalWords(n, vocab.value)
       if (!sh && free.some(f => f.includes(n))) return
       const i = clauseInfo(c), known = new Set((pipe.value.steps || []).filter(v => v.kind === 'pick' || v.kind === 'personal').map(v => norm(v.from)))
@@ -1775,13 +1791,16 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const unk = i.unknown.filter(w => !(i.facts && PURPOSE.test(w)) && !known.has(w) && !NOISE.test(w) && !verb(w) && !inQ(w))
       if (unk.length) { const l = new Set(unk); add(around(c, w => l.has(w) || unk.some(u => w.startsWith(u)))); return }
       // művelet nélküli szövegrész: a sem fognak, sem felszínnek, sem anyagnak nem megfelelő szó („barázdazácás savazó gél”, „32-es fog zárt kürtt”)
-      const odd = i.types.length ? [] : n.split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/\d/.test(w) && !STOP_W.has(w) && !verb(w) && !NOISE.test(w) && !TOOTHY.test(w) && !matWord(w) && !ordinalOf(w) && !cardPos(w) && !cardinalTooth(w) && numVal(w) === null && !inQ(w) && !i.flags.some(f => f.includes(w)))
+      // B-163: a fogszám ragja („48-ason”) nem külön szó
+      const odd = i.types.length ? [] : n.replace(/(\d)-[a-z]+/g, '$1').split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/\d/.test(w) && !STOP_W.has(w) && !verb(w) && !NOISE.test(w) && !TOOTHY.test(w) && !matWord(w) && !ordinalOf(w) && !cardPos(w) && !cardinalTooth(w) && numVal(w) === null && !inQ(w) && !i.flags.some(f => f.includes(w)))
       if (odd.length && !statusWord(n)) { add(around(c, w => odd.includes(w))); return }
       const words = n.split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !STOP_W.has(w) && !verb(w) && !NOISE.test(w))
       if (!i.facts && words.length && !i.flags.some(inQ) && !words.every(inQ)) add(around(c, w => words.includes(w)))
     })
     // a művelet nélkül maradt pozíció („hatos”)
-    if (!unplaced.value.length) posFlags.value.forEach(f => { const w = f.key.split(':')[2]!; if (!out.some(v => norm(v).includes(w))) add(heardWord(w)) })
+    // B-163: az alapszótári csere maradványa („bölcsességfog” → „nyolcas”) nem jelez, ha a bölcsességfog tétele fogszámmal megvan
+    const wiseRest = (w: string) => w === 'nyolcas' && !norm(pipe.value.cleaned || '').includes('nyolcas') && doneItems.value.some(i => isWise(i.typeId) && i.tooth !== null && i.tooth % 10 === 8)
+    if (!unplaced.value.length) posFlags.value.forEach(f => { const w = f.key.split(':')[2]!; if (wiseRest(w)) return; if (!out.some(v => norm(v).includes(w))) add(heardWord(w)) })
     pipe.value.contentRemoved.forEach(add)
     return out
   })

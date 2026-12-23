@@ -65,3 +65,19 @@ describe('B-161: fogállapot, javítószó és tasakmérés nem kerül a „Nem 
     expect(dictate('A 36-os tömés. Barázdazácás savazó gél.').nu.length).toBeGreaterThan(0)
   })
 })
+
+describe('B-163: a tételt adó mondatrész nem kerül a „Nem értettem” sorok közé', () => {
+  it('„Harminchatos, foghúzás. Bölcsességfog eltávolítása, harmadik fokozat, a 48-ason.” → két tétel, nincs sor', async () => {
+    const { dictate } = await load()
+    const r = dictate('Harminchatos, foghúzás. Bölcsességfog eltávolítása, harmadik fokozat, a 48-ason.')
+    expect(r.items).toEqual(['36:huzas', '48:ss05_3'])
+    expect(r.net).toEqual([])
+    expect(r.nu).toEqual([])
+  })
+  it('a valóban nem értett rész továbbra is jelez', async () => {
+    const { dictate } = await load()
+    expect(dictate('Bölcsességfog eltávolítása, harmadik fokozat, a 48-ason. Barázdazácás savazó gél.').nu).toEqual(['Barázdazácás savazó gél'])
+    expect(dictate('Bölcsességfog eltávolítása zárt kürtt, harmadik fokozat, a 48-ason.').nu).toEqual(['Bölcsességfog eltávolítása zárt kürtt'])
+    expect(dictate('A 38-as bölcsességfog eltávolítása harmadik fokozat. Bölcsességfog eltávolítása.').nu).toEqual(['Bölcsességfog eltávolítása'])
+  })
+})
