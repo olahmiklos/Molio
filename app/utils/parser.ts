@@ -905,6 +905,10 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   const done: ItemPair[] = [], suggested: SuggestPair[] = []
   const doneTypes = new Set<string>(), doneTeeth = new Set<number>(), allTeeth = new Set<number>(mentions.map(m => m.n))
   let current: number[] = []
+  // B-160: a current fog melyik mondatban hangzott el (a mondathatárok a tx.sentEnd „|” jelei)
+  let curSent = -1
+  const sentEnds = [...tx.sentEnd].sort((a, b) => a - b)
+  const sentOf = (i: number) => sentEnds.filter(e => e < i).length
   // B-050: az érvénytelen fogszámú mondatrész után a fog nélküli kezelés nem kerül a korábban / később említett fogra
   const invalid = invalidTeeth(toks)
   let curInvalid: number | null = null
@@ -956,8 +960,9 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   }
   /** a művelet után, külön mondatrészben mondott fog („Extrakció, 36-os.”) – csak ha előtte nem hangzott el fog */
   let postposed = false
-  const toothAfter = (ci: number): number[] => {
+  const toothAfter = (ci: number, crossSentence = true): number[] => {
     const n = clauses[ci + 1], n2 = clauses[ci + 2]; if (!n) return []
+    if (!crossSentence && tx.sentEnd.has(clauses[ci]!.to + 1)) return []
     const ms = mentions.filter(m => m.start >= n.from && m.start <= n.to)
     if (!ms.length || clauseHasType(n)) return []
     if (!postposed && n2 && clauseHasType(n2) && !mentions.some(m => m.start >= n2.from && m.start <= n2.to) && !(clauses[ci + 3] && mentions.some(m => m.start >= clauses[ci + 3]!.from && m.start <= clauses[ci + 3]!.to) && !clauseHasType(clauses[ci + 3]!))) return []
@@ -999,14 +1004,17 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
       // csak fog vagy csak határidő/sürgősség – a korábbi javaslathoz tartozhat
       if (dueHere !== null && lastSug.length) lastSug.forEach(p => { if (p.dueDays === null) p.dueDays = dueHere })
       if (urgent && lastSug.length) lastSug.forEach(p => { p.urgent = true })
-      if (teeth.length) current = teeth
+      if (teeth.length) { current = teeth; curSent = sentOf(c.from) }
       return
     }
     // v2.24 (B-132): a kész híd rögzítése csak a kimondott (vagy a hídhoz előkészített) fogakra kerül, a húzott fogra nem
     const bridgeFix = toks.slice(c.from, c.to + 1).includes(BRIDGE_FIX_TOK)
     if (!teeth.length && brokenTooth(c)) current = []
     if (!teeth.length && !future && unknownBefore(c)) current = []
-    if (!teeth.length && (!current.length || postposed)) { const a = toothAfter(ci); if (a.length) { current = a; postposed = true; curInvalid = null } }
+    // B-160: az előző mondatból öröklött fog helyett a művelet után, ugyanabban a mondatban mondott fog („Harminchatos, foghúzás. Bölcsességfog
+    // eltávolítása, harmadik fokozat, a 48-ason.” – a III. fokozat a 48-asé, nem a 36-osé); a mondaton belül öröklött fog marad
+    const curStale = current.length > 0 && curSent < sentOf(c.from)
+    if (!teeth.length && (!current.length || postposed || curStale)) { const a = toothAfter(ci, !current.length || postposed); if (a.length) { current = a; curSent = sentOf(c.from); postposed = true; curInvalid = null } }
     const target = bridgeFix ? fixTeeth(ci, future, teeth, rng) : teeth.length ? teeth : current
     // v2.20 (B-104): a felsorolt fogakra mondott híd egy tétel; v2.22 3. pont: a kimondott pillérek közötti fog pótolt fogként a hídhoz tartozik
     // v2.23 (B-124): a fogszám nélkül mondott híd pillérei az előtte előkészített fogak; B-121: az ideiglenes híd tagjai (a pótolt fog is)
@@ -1024,7 +1032,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     const tempTeeth = tempBridge && !rng ? bridge?.range || btarget : null
     const listSpan = !rng && btarget.length > 1 ? bridge?.range || btarget : null
     const pontic = bridge?.pontic.length ? { pontic: bridge.pontic } : {}
-    if (teeth.length) current = teeth
+    if (teeth.length) { current = teeth; curSent = sentOf(c.from) }
     const group: SuggestPair[] = []
     types.forEach(id => {
       if (cue) {
