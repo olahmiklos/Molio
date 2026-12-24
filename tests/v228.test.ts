@@ -124,10 +124,12 @@ describe('v2.28 2. pont 1. és 3.: a „nyolcas” alak, nincs felesleges „Nem
     expect(r.nu).toEqual([])
     expect(r.qs).toEqual(['Bölcsességfog eltávolítása – III. fokozat – melyik fog?'])
   })
-  it('„A 36-os bölcsességfog eltávolítása, harmadik fokozat.” → 36 III. fokozat (kimondott fog), nincs „nyolcas” sor', async () => {
+  // B-168 (v2.29 2. pont 1.): a 36-os nem bölcsességfog – fog nélküli tétel, „melyik fog?” kérdés (korábban: 36 III. fokozat)
+  it('„A 36-os bölcsességfog eltávolítása, harmadik fokozat.” → fog nélkül, „melyik fog?” kérdés, nincs „nyolcas” sor', async () => {
     const l = await load()
     const r = l.dictate('A 36-os bölcsességfog eltávolítása, harmadik fokozat.')
-    expect(r.items).toEqual(['36:ss05_3'])
+    expect(r.items).toEqual([])
+    expect(r.qs).toEqual(['Bölcsességfog eltávolítása – III. fokozat – melyik fog?'])
     expect(r.nu).toEqual([])
   })
   it.each([

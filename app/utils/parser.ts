@@ -824,7 +824,11 @@ export interface ItemPair { tooth: number | null; typeId: string; /** v2.11 2. p
   /** B-050: a mondatban érvénytelen fogszám hangzott el (pl. 29) – a tétel fog nélküli, jelölt, nem kerül másik fogra */
   invalid?: number
   /** v2.25: a mondatrészben félbemaradt fogjelölés („bal … gyökérkezelés”) – nem kerülhet magától másik kimondott fogra */
-  broken?: boolean }
+  broken?: boolean
+  /** B-168: a bölcsességfog-eltávolításnál kimondott, de nem nyolcas fog (pl. 36) – a tétel fog nélküli, a „melyik fog?” kérdés mutatja */
+  heard?: number
+  /** B-168: az elhangzott oldal / állcsont szerinti nyolcas – a „melyik fog?” kérdésnél előre kijelölve (magától nem kerül tételbe) */
+  hint?: number }
 export interface SuggestPair extends ItemPair { dueDays: number | null; urgent: boolean; /** v2.11 2. pont (c): jövőre utaló kifejezésből (következő teendő) */ next?: boolean; /** v2.24 (B-132): a kész híd rögzítése */ bridgeFix?: boolean }
 export interface SideConflict { n: number; said: string; expected: string; key: string }
 export interface ItemParse {
@@ -892,7 +896,17 @@ const WISE_CONJ = new Set(['es', 'illetve', 'meg', 'valamint'])
 export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Dentition; /** v2.22: a tervezett típusok – ezek nem olvadnak be más tételbe */ planned?: string[]; /** B-148: a diktálás nem értett szavai (preprocess.unknown) */ unknown?: string[] } = {}): ItemParse {
   const tx = tokenizeX(text)
   const toks = tx.toks.slice()
-  const mentions = findTeeth(toks, { ctx: st, primary: opts.dentition === 'primary' })
+  const found = findTeeth(toks, { ctx: st, primary: opts.dentition === 'primary' })
+  // B-168 (v2.29 2. pont 4.): „Bal felső hatos bölcsességfog” – az alapszótár a szót „nyolcas”-ra írja, így a fogjelölés kétszer olvasható (26 és 28);
+  // a pozíciószó után közvetlenül álló „nyolcas” itt a bölcsességfog szava, nem fogjelölés – a nyolcas a kérdés előjelölése lesz
+  const wiseHint = new Map<number, number>()
+  const mentions = found.filter(m => {
+    if (m.n % 10 !== 8 || !WISE_WORD_RE.test(toks[m.end]!)) return true
+    const pos = found.find(o => o !== m && o.start === m.start && o.end === m.end - 1 && o.n % 10 !== 8 && Math.floor(o.n / 10) === Math.floor(m.n / 10))
+    if (!pos) return true
+    wiseHint.set(pos.n, m.n)
+    return false
+  })
   const ranges = findRanges(toks, mentions)
   const typeHit = (i: number) => typeHitAt(toks, i, st.types)
   const spanType = (id: string) => !!st.types.find(t => t.id === id)?.span
@@ -1222,6 +1236,27 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   if (wiseBase && [...injected].some(n => gradedSent.has(n))) for (let k = done.length - 1; k >= 0; k--) if (done[k]!.typeId === wiseBase && done[k]!.tooth === null && done.some(e => isWise(typeOf(e.typeId)) && e.typeId !== wiseBase)) done.splice(k, 1)
   // v2.19a: a kimondott változat (külön mondatrészben is: „bölcsességfog eltávolítása, harmadik fokozat”) az alaptétel helyett
   for (let k = done.length - 1; k >= 0; k--) { const d = done[k]!; if (done.some(e => e !== d && e.tooth === d.tooth && st.types.find(t => t.id === e.typeId)?.variantOf === d.typeId)) { done.splice(k, 1); if (!done.some(e => e.typeId === d.typeId)) doneTypes.delete(d.typeId) } }
+  // B-168 (v2.29 2. pont 1., 2., 4.): a bölcsességfog-eltávolítás kérdés nélkül nem kerül kimondott NEM nyolcas maradó fogra („A 36-os bölcsességfog
+  // eltávolítása, harmadik fokozat.”) – fog nélküli tétel, a „melyik fog?” kérdés a hallott fogszámot mutatja; az elhangzott oldal / állcsont szerinti nyolcas előjelölt
+  const eightFor = (n: number): number | undefined => {
+    if (wiseHint.has(n)) return wiseHint.get(n)
+    const m = mentions.find(v => v.n === n); if (!m) return undefined
+    let side: string | null = null, jaw: string | null = null
+    for (let j = m.start - 1; j >= Math.max(0, m.start - 3) && toks[j] !== '|'; j--) { const sd = isSide(toks[j]), w = isJaw(toks[j]); if (sd && !side) side = sd; else if (w && !jaw) jaw = w; else if (!sd && !w) break }
+    for (let j = m.start; j <= m.end; j++) { side ||= isSide(toks[j]); jaw ||= isJaw(toks[j]) }
+    if (!side && !jaw) return undefined
+    const r = (side || (sideOf(n) === 'jobb' ? 'R' : 'L')) === 'R', u = (jaw || (jawOf(n) === 'felső' ? 'U' : 'D')) === 'U'
+    return (u ? (r ? 1 : 2) : (r ? 4 : 3)) * 10 + 8
+  }
+  for (const l of [done, suggested] as ItemPair[][]) for (let k = l.length - 1; k >= 0; k--) {
+    const p = l[k]!
+    if (p.tooth === null || p.tooth >= 51 || p.tooth % 10 === 8 || !isWise(typeOf(p.typeId))) continue
+    const heard = p.tooth, hint = eightFor(heard)
+    const same = l.find(e => e !== p && e.tooth === null && e.typeId === p.typeId)
+    if (same) { same.heard ??= heard; if (hint !== undefined) same.hint ??= hint; l.splice(k, 1); continue }
+    p.tooth = null; p.heard = heard
+    if (hint !== undefined) p.hint = hint
+  }
   return { done, suggested, suggestOnlyTeeth, doneTypes: [...doneTypes], conflicts, ...(absorbed.length ? { absorbed } : {}) }
 }
 

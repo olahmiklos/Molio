@@ -1679,8 +1679,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const cand = [...gapTeeth(un.map(heardType).join(' | ')), ...un.flatMap(plannedTeeth), ...pos, ...x.planItems.map(p => p.tooth || 0).filter(Boolean), ...parsed.value.teeth]
       // B-164: a fog nélküli bölcsességfog-eltávolításnál a felajánlott fogak a nyolcasok
       const wisdom = un.some(wiseType)
+      // B-168 (v2.29 2. pont 2., 4.): a bölcsességfog-eltávolításnál kimondott nem nyolcas fog („hallott: 36”), és az oldal / állcsont szerinti nyolcas előjelölése
+      const wl = itemParse.value.done.filter(p => p.tooth === null && un.includes(p.typeId) && wiseType(p.typeId))
+      const wHeard = [...new Set(wl.map(p => p.heard).filter((n): n is number => !!n))], wHint = [...new Set(wl.map(p => p.hint).filter((n): n is number => !!n))]
       // az egymás után, fog nélkül mondott műveletek egy kérdés („Gyökérkezelés, gyógyszeres betét – melyik fog?”)
-      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: [...new Set(un.map(heardType))].join(' … '), choices: toothCh(wisdom ? [18, 28, 38, 48] : cand), pick: 'tooth', hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
+      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: (wHeard.length ? `hallott: ${wHeard.join(', ')} – ` : '') + [...new Set(un.map(heardType))].join(' … '), choices: toothCh(wisdom ? [18, 28, 38, 48] : cand), ...(wisdom && wHint.length === 1 ? { suggested: String(wHint[0]) } : {}), pick: 'tooth', hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
         run: c => { posFlags.value.forEach(f => { x.resolved[f.key] = c }); setT(un, Number(c)) } })
     }
     // v2.28 2. pont (eldöntött kérdés): a fokozat nélkül mondott bölcsességfog-eltávolításnál a fogszám mellett a fokozatra is rákérdez; válasz nélkül a tétel
@@ -1754,7 +1757,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value; if (!x || x.recordId || x.mode !== 'treat') return []
     const out: Ask[] = [...pairAsks.value], setT = (k: string, n: number) => { if (!validTooth(n)) return; x.askTooth = { ...(x.askTooth || {}), [k]: n }; applyParse(); saveDraft() }
     // B-133: a következő alkalomra fog nélkül mondott, foghoz kötött művelet
-    ;[...new Set(itemParse.value.suggested.filter(p => p.tooth === null && isBound(p.typeId) && !x.rmSug.includes(pairKey(null, p.typeId))).map(p => p.typeId))].forEach(id => out.push({ key: 'kov?:' + id, group: 'fog', title: `Következő: ${tnm(id)} – melyik fog?`, heard: heardType(id), choices: toothCh(wiseType(id) && !plannedTeeth(id).length ? [18, 28, 38, 48] : plannedTeeth(id)), pick: 'tooth', hold: { typeIds: [id], next: true }, run: c => setT('next:' + id, Number(c)) }))
+    // B-168: a javasolt bölcsességfog-eltávolítás kimondott nem nyolcas fogon szintén kérdés (a hallott fogszámmal, előjelöléssel)
+    ;[...new Set(itemParse.value.suggested.filter(p => p.tooth === null && isBound(p.typeId) && !x.rmSug.includes(pairKey(null, p.typeId))).map(p => p.typeId))].forEach(id => { const w = itemParse.value.suggested.find(p => p.tooth === null && p.typeId === id && p.heard), eights = wiseType(id) && !plannedTeeth(id).length
+      out.push({ key: 'kov?:' + id, group: 'fog', title: `Következő: ${tnm(id)} – melyik fog?`, heard: (w ? `hallott: ${w.heard} – ` : '') + heardType(id), choices: toothCh(eights ? [18, 28, 38, 48] : plannedTeeth(id)), ...(eights && w?.hint ? { suggested: String(w.hint) } : {}), pick: 'tooth', hold: { typeIds: [id], next: true }, run: c => setT('next:' + id, Number(c)) }) })
     planAsks.value.forEach(a => out.push({ key: 'terv:' + a.key, group: 'fog', title: `A tervezett ${tnm(a.typeId).toLowerCase()} melyik fog?`, heard: heardType(a.typeId), choices: [...toothCh(a.cands), { id: '0', label: 'Egyik sem' }], run: c => answerPlanAsk(a.key, Number(c)) }))
     const open = (f: DictFlag) => !x.resolved[f.key] && !manuallyFixed(f)
     // a művelet / fog félrehallott szava: ha a „melyik fog?” kérdés úgyis szól, nem külön kérdés
@@ -1853,6 +1858,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // a kérdésben, illetve az összefoglalóban (diagnózis, szabad közlés: „16: régi tömés eltávolítva”) már szereplő fog nem jelez
     const said = [...asks.value.map(q => `${q.title} ${q.heard || ''}`), ...summaryLines.value.map(l => l.text)].join(' ')
     diagHits.value.forEach(d => { if (d.tooth) cov.add(d.tooth) })
+    // B-168: a bölcsességfog „melyik fog?” kérdésében szereplő hallott fog és az előjelölt nyolcas („Bal felső hatos bölcsességfog” – 26, 28) nem jelez
+    ;[...itemParse.value.done, ...itemParse.value.suggested].forEach(p => { if (p.tooth === null && p.heard) { cov.add(p.heard); if (p.hint) cov.add(p.hint) } })
     const placeT = new Set(items.value.filter(i => i.tooth === null).map(i => i.typeId))
     const lines = safetyNet(r.segs, { teethOf: c => clauseInfo(c).teeth, matsOf: c => clauseInfo(c).mats, covered: n => cov.has(n) || new RegExp(`(?<!\\d)${n}(?!\\d)`).test(said), noItem: !items.value.length && !suggestList.value.length, mats: NET_MATS(), placeOnly: t => clauseInfo(t).types.some(id => placeT.has(id)) })
     return lines.map(netLineText)

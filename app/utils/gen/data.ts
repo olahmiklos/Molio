@@ -137,7 +137,11 @@ export const GEN_WISE: [string, { fogszám?: string[]; elvégzett?: string[]; ja
   ['{t:36}, foghúzás. {Bölcsességfog eltávolítása|Kivettem a bölcsességfogat|Eltávolítottam a bölcsességfogat}.', { fogszám: ['36'], elvégzett: ['36:huzas', 'ss05'] }],
   ['{t:48} bölcsességfog eltávolítása.', { fogszám: ['48'], elvégzett: ['48:ss05'] }],
   ['Retineált bölcsességfog {műtéti eltávolítása|eltávolítása|műtéti eltávolítása, retineált}, harmadik fokozat.', { elvégzett: ['ss05_3'] }],
-  ['A {t:36} bölcsességfog eltávolítása, {harmadik fokozat|III. fokozat|harmadfokú}.', { fogszám: ['36'], elvégzett: ['36:ss05_3'] }],
+  // B-168: a kimondott nem nyolcas fogra a bölcsességfog-eltávolítás nem kerül kérdés nélkül – fog nélküli tétel, „melyik fog?” kérdés
+  ['A {t:36} bölcsességfog eltávolítása, {harmadik fokozat|III. fokozat|harmadfokú}.', { fogszám: ['36'], elvégzett: ['ss05_3'] }],
   ['A {t:38} bölcsességfog eltávolítása {javasolt|javasolt később|javasolt}.', { fogszám: ['38'], javaslat: ['38:ss05'] }],
   ['{Bölcsességfog eltávolítása, harmadik fokozat|Bölcsességfog eltávolítása, harmadik fokozat|Harmadik fokozatú bölcsességfog-eltávolítás}, és a {t:36} foghúzás.', { fogszám: ['36'], elvégzett: ['36:huzas', 'ss05_3'] }],
+  // B-168 (v2.29 2. pont): a hibanapló mondatai szó szerint
+  ['A {36-os|harminchatos|36-os} {bölcsességfog|retineált bölcsességfog|bölcsességfog} eltávolítása, {harmadik fokozat|harmadik fokozat|III. fokozat}.', { fogszám: ['36'], elvégzett: ['ss05_3'] }],
+  ['{Bal felső hatos|A bal felső hatos|Bal felső hatos} bölcsességfog eltávolítása.', { elvégzett: ['ss05'] }],
 ]

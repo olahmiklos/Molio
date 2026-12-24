@@ -155,7 +155,11 @@ describe('B-165: a bölcsességfog-eltávolítás mondaton belül (vesszővel) s
   })
   it('a bölcsességfog mondatrészében kimondott fog a folytatásé is marad', async () => {
     const { dictate } = await load()
-    expect(dictate('A 36-os bölcsességfog eltávolítása, harmadik fokozat.').items).toEqual(['36:ss05_3'])
+    // B-168 (v2.29 2. pont 1.): a kimondott NEM nyolcas fogra sem kerül kérdés nélkül – fog nélküli tétel, „melyik fog?” kérdés
+    const r = dictate('A 36-os bölcsességfog eltávolítása, harmadik fokozat.')
+    expect(r.items).toEqual([])
+    expect(r.qs.join()).toContain('melyik fog?')
+    expect(dictate('A 48-as bölcsességfog eltávolítása, harmadik fokozat.').items).toEqual(['48:ss05_3'])
   })
 })
 
@@ -183,7 +187,8 @@ describe('B-166: az „és”-sel összekötött foghúzás és bölcsességfog-
   })
   it('a leírás „Nem romolhat el” mondatai', async () => {
     const { dictate } = await load()
-    expect(dictate('A 36-os bölcsességfog eltávolítása, harmadik fokozat.').items).toEqual(['36:ss05_3'])
+    // B-168 (v2.29 2. pont 1.): a 36-os nem bölcsességfog – kérdés nélkül nem kerül rá a tétel
+    expect(dictate('A 36-os bölcsességfog eltávolítása, harmadik fokozat.').items).toEqual([])
     expect(dictate('A 38-as bölcsességfogat eltávolítottuk, harmadik fokozat.').items).toEqual(['38:ss05_3'])
     expect(dictate('A 36-os tömés és érzéstelenítés.').items).toEqual(['36:tomes'])
     expect(dictate('A 46-os gyökérkezelés és ideiglenes tömés.').items).toEqual(['46:gyoker', '46:ideigtomes'])
