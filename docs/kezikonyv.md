@@ -8,7 +8,7 @@ A Molio fogorvosi rendelőkezelő program. Célja, hogy a fogorvosnak és az ass
 
 - A demó a böngészőben fut, szerver és adatbázis nélkül. Az adatok **csak azon az eszközön és abban a böngészőben** maradnak meg, ahol rögzítetted őket. Másik gépen vagy telefonon a demó a saját mintaadataival indul.
 - A demó a kitalált **Cooldent Kft.** adataival indul: egy telephely, egy rendelő, két fogorvos (Dr. Csempesz és Dr. Oláh), tíz minta-páciens.
-- A diktálás a böngésző beépített magyar beszédfelismerését használja, és szabályok alapján tölti ki a mezőket. A mesterséges intelligenciával készülő összefoglalók a végleges verzióban lesznek elérhetők.
+- A diktálás a böngésző beépített magyar beszédfelismerését használja, és szabályok alapján tölti ki a mezőket. **(v2.13)** Néhány funkció mesterséges intelligenciát (AI-t) is használ – lásd az **AI a Molióban** fejezetet.
 - A mintaadatok a **Beállítások → Klinika → Visszaállítás alaphelyzetbe** gombbal bármikor visszaállíthatók.
 - **(v2.4)** A bemutató a látogatás idejét és az IP-címet naplózza; erre a demó sávja és a kezelés képernyő is figyelmeztet.
 
@@ -21,7 +21,7 @@ A Molio fogorvosi rendelőkezelő program. Célja, hogy a fogorvosnak és az ass
 
 Firefoxban a beépített beszédfelismerés nem érhető el, ott a kezelés leírása begépelhető.
 
-A Molio alkalmazásként is telepíthető. iPhone-on és iPaden: Safari → Megosztás → Főképernyőhöz adás. Androidon és asztali Chrome-ban: menü → Alkalmazás telepítése. Ha új verzió jelenik meg, a program magától frissül. Ha éppen kezelés van folyamatban vagy egy ablak nyitva van, megvárja a végét; addig felül sáv jelzi, és az „Újratöltés most” gombbal azonnal is frissíthető.
+A Molio alkalmazásként is telepíthető. iPhone-on és iPaden: Safari → Megosztás → Főképernyőhöz adás. Androidon és asztali Chrome-ban: menü → Alkalmazás telepítése. **(v2.19)** Új kiadás után a következő betöltéskor már az új verzió fut. Ha a program nyitva van, az **Új verzió érhető el** jelzés jelenik meg, és egy kattintással frissíthető; nem mentett kezelés közben magától nem frissül. Az adatok megmaradnak.
 
 # A felület
 
@@ -170,8 +170,6 @@ A fogorvosoknak szóló (main ági) változatban a diktálás rögzített beáll
 - **Hálózat nélkül** a Diktálás gomb inaktív, és üzenet jelzi: „Nincs hálózati kapcsolat – a diktálás most nem érhető el. A kezelést kézzel is rögzítheti.” Ha diktálás közben szakad meg a kapcsolat, a program kb. 15 másodpercen belül legfeljebb háromszor újrapróbálja; ha ez sem sikerül: „A kapcsolat megszakadt – a diktálás nem készült el, mondja újra.”
 - **AI-értelmezés:** alapból bekapcsolva; a diktálás sávjában a kapcsolóval kikapcsolható, a mellette lévő **i** (tájékoztató) gomb rövid magyarázatot ad. Ha a napi AI-keret elfogy, a kapcsoló kikapcsol, a diktálás AI nélkül működik tovább.
 
- a szöveg begépelhető, vagy a **Minta diktálás beszúrása** listából kipróbálható.
-
 ## Ellenőrzés
 
 **Kérdések a diktálás után (v2.25):** a diktált szöveg alatt egyetlen blokk mutatja, hány tétel rögzült, és legfeljebb három egysoros kérdést tesz fel – csak akkor, ha a válasz megváltoztatja a fogat, a kezelést, a díjat vagy a készletet. A valószínű válasz előre ki van jelölve, a **Rendben** gomb egyszerre elfogadja; bizonytalan fogszámnál nincs kijelölt válasz. Amit a program nem értett, és ami még hiányzik (például fogszín), az alatta egy összecsukott sorban nézhető meg. A megválaszolatlan kérdés nem akadályozza a mentést: a tétel **Tisztázandó** marad, díj és készletlevonás nélkül, az elhangzott szöveggel együtt a kartonon és a **Teendők** között. A **Pótlás** gombbal az asszisztens is kitöltheti; a díjba és a készletbe az **Orvos jóváhagyta** gomb után, egyszer kerül.
@@ -198,7 +196,68 @@ A fogorvosoknak szóló (main ági) változatban a diktálás rögzített beáll
 
 ## Azonnali előnézet és mentés (v2.2)
 
-A diktálás leállításakor a program azonnal feldolgozza a szöveget, és előnézetet ad a fogakról, tételekről és anyagokról. A kimondott anyag megerősítés nélkül kerül a felhasznált anyagok közé. **(v2.25)** A bizonytalan nevű vagy szokatlan mennyiségű anyagra a kérdésblokk kérdez rá; válasz nélkül az anyag nem vonódik le, Tisztázandó marad. A **Mentés** gombbal (majd a Lezárással) kerül a kartonba, és csak ekkor vonódik le a készlet. Ha kilépsz mentés nélkül (**Mégse**), a program két választást ad **(v2.28)**: **Törlés** – a nem mentett kezelés (diktálás, tételek, anyagok, kérdések, piszkozat, a munkamenetben feltöltött csatolmány és nyilatkozat) elvész, a Mai pácienseknél újra **Indítás** látszik; a program még egyszer rákérdez, mert ez nem vonható vissza. **Kilépés, piszkozat marad** – a diktált szöveg **7 napig piszkozatként megmarad**, a **Folytatás** gombbal visszaállítható, a készlet nem változik. A **Vissza** gombbal a kezelésben maradsz. Telefonon a gombok egymás alatt vannak. Lezárt kezelés szerkesztésénél a **Törlés** csak a módosításokat veti el (a szerkesztés közben feltöltött csatolmánnyal együtt), a mentett kezelés változatlan marad.
+A diktálás leállításakor a program azonnal feldolgozza a szöveget, és előnézetet ad a fogakról, tételekről és anyagokról. A kimondott anyag megerősítés nélkül kerül a felhasznált anyagok közé. **(v2.25)** A bizonytalan nevű vagy szokatlan mennyiségű anyagra a kérdésblokk kérdez rá; válasz nélkül az anyag nem vonódik le, Tisztázandó marad. A **Mentés** gombbal (majd a Lezárással) kerül a kartonba, és csak ekkor vonódik le a készlet. Ha kilépsz mentés nélkül (**Mégse**), a program három választást ad **(v2.28)**: **Törlés**, **Kilépés, piszkozat marad** vagy **Vissza**. **Törlés** – a nem mentett kezelés (diktálás, tételek, anyagok, kérdések, piszkozat, a munkamenetben feltöltött csatolmány és nyilatkozat) elvész, a Mai pácienseknél újra **Indítás** látszik; a program még egyszer rákérdez, mert ez nem vonható vissza. **Kilépés, piszkozat marad** – a diktált szöveg **7 napig piszkozatként megmarad**, a **Folytatás** gombbal visszaállítható, a készlet nem változik. A **Vissza** gombbal a kezelésben maradsz. Telefonon a gombok egymás alatt vannak. Lezárt kezelés szerkesztésénél a **Törlés** csak a módosításokat veti el (a szerkesztés közben feltöltött csatolmánnyal együtt), a mentett kezelés változatlan marad.
+
+## Egy diktálás – minden benne (v2.14–v2.18)
+
+- Nem kell előre gombbal választani, hogy kezelés, státuszfelvétel vagy paró státusz következik **(v2.14)**. A képernyő a tervezett kezelés szerint nyílik (Státuszfelvétel-időpontnál a fogtérkép státusz-nézete, Paro-státusznál a parodontális diagram), és a diktálás bármikor átvált. Kis jelvény mutatja, mit rögzít éppen. A **Státuszfelvétel** és a **Paro-státusz** gomb csak a kézi rögzítéshez kell.
+- Új időpont-típusok: **Státuszfelvétel** és **Paro-státusz**. A Lezárásban az **Ez a vizit: …** sor mutatja a vizit fajtáját, és ott javítható.
+- **Állapotfelmérés tétel (v2.16):** csak akkor keletkezik, ha az időpontnál ezt választották, vagy kimondják: „Státuszfelvétel”. Ha kezelés közben pár fog állapotát mondod, csak a fogállapot rögzül, díj nélkül.
+- **Váltószavak (v2.16–v2.17):** a „Most a kezelés”, „Státusz vége” csak nézetet vált. Nem kerül a megjegyzésbe, a páciensnek küldött szövegbe és a kartonra mentett leírásba.
+- **Fogállapotok (v2.15, v2.17, v2.18):** a „18-as fog hiányzik, 46-os fog korona” fogállapot, nem kezelés. Az összefoglalóban egy sor jelenik meg („Lelet / státusz: 16 ép, 17 tömött, 18 hiányzik …”), csak a mostani vizit állapotaival.
+- **Fogszín (v2.17, v2.19, v2.20):** a kimondott fogszín („A2-es fogszín”) a töméshez kerül, látszik a tételen, az összefoglalóban, a kartonon, a PDF-ben és a páciensnek küldött szövegben. A tömőanyag színe a kimondott fogszínt követi.
+
+## Életszerű diktálás (v2.19–v2.28)
+
+- **Tagadás:** a „nem húztuk ki”, „nem kellett érzésteleníteni”, „… nélkül” után nem lesz tétel és nincs anyaglevonás; az előnézetben áthúzva látszik. Tervezett tételnél a „nem végeztük el” díj nélkül jelöli, a terv megmarad.
+- **„Eltávolít / levesz / kivesz”:** a tárgy dönt: fogkő → fogkő-eltávolítás, fog → foghúzás, korona → korona eltávolítása, varrat → varratszedés; a régi tömés eltávolítása nem új tétel.
+- **Több fog egyszerre:** a „36, 37 okkluzális tömés” fogonként külön tételt ad. A rövid, távirati alak („36, MO, kompozit, A3-as”) is tömés; ha csak fogszám és felszín hangzik el, a program megerősítést kér.
+- **Gyökérkezelés:** a trepanálás, a csatornatágítás, a kalcium-hidroxid betét és a végleges gyökértömés külön díjtétel; a „kontroll röntgen” csak röntgen.
+- **Jövő idő:** a „majd ki kell húzni” javasolt kezelés, a „kontroll két hét múlva” következő teendő.
+- **Kimondás és javítás:** érthető a „lent balra a hatos”, a „fenn”, „lenn”, a tejfog betűjele vagy római száma, a „mind a négy bölcsességfog”. Az önjavítás („harminchetes… nem, bocs, harminchatos”) a javított fogra érvényes.
+- **Szinonimák (v2.20, v2.27):** a rövidítés, a teljes alak és a köznyelvi változat ugyanazt jelenti (OD = okkluzodisztális, szuri = injekció, szutúra = varrat, OP = panorámaröntgen, CT = CBCT). Az egybetűs felszín (B, P, L) csak a fogszám és a „tömés” között értendő.
+- **Híd (v2.22):** a „24-es, 26-os híd” háromtagú: a 25-ös a pótolt fog, a díj tagonként számolódik, előkészítés csak a pilléreken.
+- **Ideiglenes korona, sebvarrás (v2.22):** ha elhangzik, külön díjtétel (hídnál tagonként).
+- **Bölcsességfog (v2.28):** fogszám nélkül a program megkérdezi, melyik nyolcas (18, 28, 38 vagy 48), fokozat nélkül a fokozatot is. Az „és”, „illetve”, „meg”, „valamint” és a fordított szórend is működik.
+
+## Kérdések, „Nem értettem” és pótlás (v2.25–v2.27)
+
+- Ami elhangzik, abból tétel vagy kérdés lesz, vagy a **Nem értettem** sorba kerül.
+- A diktálás végén felül látszik, hány tétel rögzült, alatta legfeljebb három kérdés kész válaszgombokkal. A **Rendben** gomb az előre kijelölt válaszokat egyszerre elfogadja.
+- **(v2.26)** Ha a program hangzás alapján sejti a hiányzó fogat, kezelést vagy anyagot, kérdésként ajánlja fel. Bekapcsolt AI-értelmezésnél az AI is adhat javaslatot a nem értett részre. Mindkettő csak koppintásra kerül be.
+- A megválaszolatlan tétel **Tisztázandó** marad: díj és készletlevonás nélkül látszik a kartonon és a Teendők között, az eredeti szöveggel. Később pótolható, és az orvos jóváhagyja (**Orvos jóváhagyta**); ekkor vonódik le az anyag.
+
+## Kimondott anyag és új anyag (v2.20–v2.25)
+
+- **(v2.20–v2.21)** A felismert, ismert anyag megerősítés nélkül, a kimondott mennyiséggel kerül a **Felhasznált anyagok** közé. A kezelési csomag szerint várt, de el nem hangzott anyag csak felajánlás (**Hozzáadom**).
+- **Új anyag (v2.20):** ha a program ismeretlen anyagot hall, **Új anyag** jelzést ad a hallott névvel; a név javítható, vagy meglévő anyag választható. Jóváhagyás után bekerül az anyagtörzsbe **adatai hiányosak** jelöléssel. Az asszisztens a Teendők közül pótolja az egységet, az árat és a készletet; levonás csak ezután van.
+- **(v2.25)** A „Gradia” kompozitot jelent; a Brilliant Flow külön anyag, nem a Gradia Flow készletéből fogy.
+- **(v2.17)** A fog tételkártyáján a 📦 sor a ténylegesen levonásra kerülő mennyiséget mutatja.
+- **(v2.24)** Ha a tervezett kezelés valamelyik anyagából csak lejárt tétel van, a program már a kezelés indításakor szól. Lezárás előtt az **Igen, ezt** választással a lejárt tétel a kartonban jelölve kerül be, a **Nem, új tétel** a bevételezéshez visz.
+
+## Kezelési tételek és díjlista (v2.13–v2.19)
+
+- **Bővített díjlista (v2.19):** 117 kezelés 13 csoportban, mintaárakkal. Az ár függhet a fog típusától (front, kisőrlő, nagyőrlő), a felszínek számától vagy a választott változattól. Tejfognál „Tejfog eltávolítása”.
+- **Kezelésválasztó:** kereső (ékezet nélkül, szinonimákra is), **Mondd** gomb, **Gyakori** sor, csoportok darabszámmal; több tétel kijelölhető (**Hozzáadás (N)**). Billentyűzettel: gépelés, nyilak, Enter, Esc.
+- **Csoportok kikapcsolása:** a Beállításokban megadható, mely csoportok látszanak; a kikapcsolt csoport tételei diktálásból sem keletkeznek.
+- **(v2.13)** A kézi művelet-mező a köznyelvi alakot is elfogadja („kompozit tömés”, „gyöki”).
+- **(v2.15)** A fog nélkül tervezett tömést a diktált fog tölti ki, nem lesz dupla tétel.
+- **(v2.13–v2.14)** A törlés utáni **Visszavonás** a tételt az anyagaival együtt visszaállítja.
+
+## Szakmai összefoglaló a kartonba (v2.13–v2.18)
+
+- Az AI a diktálásból és a rögzített tételekből, anyagokból szakmai összefoglalót ír, ✦ jelöléssel. A mentés egyben jóváhagyás: a Lezárásban látott szöveg kerül a kartonba.
+- Az orvos az **Átír** gombbal javíthatja; az átírt mondat orvosi szöveg, a **Jóváhagyás** sor megőrzi az eredetit. Lezárt kezelés szerkesztésekor is betöltődik és átírható.
+- Tétel vagy anyag módosítása után az összefoglaló néhány másodperc múlva magától újraíródik („Összefoglaló frissítése… kérem, várjon”); a Lezárás megvárja. Ha az AI nem érhető el, a sablonos tényrész mentődik, az AI-bekezdés üres marad.
+- A program az összefoglalót összeveti a tételekkel; eltérésnél **⚠ Eltérés** jelzést ad. Nem diktált panaszt, leletet vagy diagnózist nem írhat bele – ha mégis, a program kiveszi vagy jelzi.
+
+## Jelentés fül (v2.26)
+
+- A kezelés gombsorában a **Jelentés** fül elvégzett tételenként mutatja a fogat, a felszínt, a diagnózist (BNO-kód és név) és a kezelést (NEAK-finanszírozásnál a NEAK fogászati kóddal), ✓ vagy ⚠ jelzéssel.
+- A lista a Lezárás megnyitásakor frissül, és onnan egy kattintással megnyitható.
+- Hiányzó vagy többféle lehetséges diagnózisnál ⚠ látszik, és az orvos rövid listából választ; a program diagnózist nem talál ki. Hiányzó diagnózissal is jóváhagyható, a pótlás a Teendők közé kerül.
+- A finanszírozás (**magán** vagy **NEAK**) alapértékét a Beállításokban adhatod meg, a kezelésnél átváltható; a demóban alapból magán.
+- Jóváhagyás után a jelentés rögzül, és a kartonon visszanézhető. **Demó – nem kerül beküldésre.**
 
 ## Kezelési tételek és anyagok a képernyőn (v2.12)
 
@@ -315,6 +374,43 @@ A kulcskérdés nem az, hogy hasonlít-e a két szó, hanem ez: **előfordulhat,
 - Az Összefoglalóban a felismerőnkénti és a kategóriánkénti százalék, az Előzményekben a felismerő és a zajszűrés is látszik; a „Fejlesztői részletek” panel a nyers szövegeket mutatja.
 - **(v2.4)** A teszt ágon ezen felül a Beállítások → Diktálás lapon próbabeállítások, a Beállításokban külön **Diktálás-labor** fül, a kezelés képernyőn **Fejlesztői részletek** panel, a Névjegyben a **Látogatások** nézet érhető el. Ezek a main ágon nem jelennek meg, a fogorvosnak nincs velük teendője.
 
+# AI a Molióban
+
+**(v2.13)** A Molio néhány helyen mesterséges intelligenciát (AI-t) használ, hogy kevesebb időt kelljen az adminisztrációval tölteni. Ez a fejezet leírja, mire jó, mire nem, és mire kell figyelni.
+
+## Hol használ AI-t a program?
+
+- **Diktálás:** a kimondott szöveget gépi beszédfelismerő alakítja írássá. A szöveg mentés előtt látható és javítható.
+- **Diktálás értelmezése (AI-értelmezés):** a szabályalapú értelmező mellett egy AI is kiolvassa a diktálásból a fogat, a kezelést, az anyagot és a mennyiséget. Ha a kettő eltér, vagy az AI javasol valamit egy nem értett részre, az csak az Ön koppintására kerül be.
+- **Szakmai összefoglaló:** a kartonba kerülő összefoglalót AI írja a diktálásból és a rögzített tételekből. Csak azt foglalja össze, ami elhangzott vagy rögzítve van.
+- **Páciensnek szóló összefoglaló:** az AI közérthetően átfogalmazza, mi történt és mire figyeljen a páciens – csak az orvos által rögzített tanácsokból.
+
+Az AI által írt mondatokat kis ✦ jel mutatja (rámutatva: „AI-javaslat”). A páciensnek küldött szöveg alján ez áll: „AI segítségével készült, orvos által jóváhagyva.”
+
+## Mire NEM való?
+
+- **A Molio nem diagnosztizál és nem javasol kezelést.** Nem állapít meg betegséget, nem értékel röntgent vagy fotót, nem dönt helyett. A program rögzíti, rendszerezi és összefoglalja azt, amit az orvos megállapított és elvégzett.
+- Az egészségügyi figyelmeztetés (allergia, érzékenység) az Önök által rögzített adat, nem a program következtetése.
+- A program a hangból nem azonosít senkit, és nem következtet érzelmekre, stresszre vagy hangulatra.
+
+## Mire figyeljen?
+
+- **A felismerés tévedhet.** Félrehallott fogszám, anyagnév vagy mennyiség előfordulhat. Mentés előtt nézze át a tételeket és a kérdéseket.
+- **Az összefoglalót mindig olvassa át.** A Mentés egyben jóváhagyás: amit jóváhagy, az kerül a kartonba. Ha egy AI-mondat nem pontos, írja át („Átír”); az átírt mondat orvosi szövegnek számít, az eredetit a „Jóváhagyás” sor megőrzi.
+- Ha a program eltérést jelez („⚠ Eltérés…”), nézze meg azt a mondatot.
+- Ha az AI nem érhető el, a program AI nélkül is működik: a tételek és a sablonos összefoglaló elkészülnek.
+
+## Adatvédelem
+
+- Az AI-nak küldött szövegből a program kiszűri a páciens nevét, TAJ-számát, születési dátumát, címét, telefonszámát és e-mail-címét. A hangfelvételből ez nem szűrhető ki, ezért diktálás közben ne mondjon nevet vagy más azonosító adatot. A hangfelvétel a felismerés után nem marad meg.
+- A demóban ne vigyen be valós betegadatot.
+
+## Hiba esetén
+
+Ha az AI hibás, félrevezető vagy nem diktált tartalmat ír, ne hagyja jóvá; javítsa, és jelezze a rendelő Molio-felelősének vagy a fejlesztőnek, hogy a hiba kivizsgálható legyen.
+
+Az első AI-funkció használatakor a program egyszer rövid tájékoztatót mutat.
+
 # Páciens-tájékoztató orvosi jóváhagyással
 
 A program minden jóváhagyott kezelésből közérthető összefoglalót készít a páciensnek: mi történt, mire figyeljen otthon, mikor jöjjön legközelebb.
@@ -322,11 +418,13 @@ A program minden jóváhagyott kezelésből közérthető összefoglalót kész�
 1. Nyisd meg a tájékoztatót a jóváhagyás utáni ablakból, vagy a kartonon a kezelés melletti **tájékoztató** jelzésre kattintva.
 2. Olvasd el, és ha kell, javítsd a szöveget.
 3. Az orvos a **Orvosként jóváhagyom** gombbal hagyja jóvá. **Jóváhagyás nélkül a tájékoztató nem küldhető ki.**
-4. Válaszd ki a csatornát (SMS, e-mail), és küldd el.
+4. A **Küldés a páciensnek** gombbal küldd el. **(v2.13)** A kezelési összefoglaló csak e-mailben megy, és csak annak, aki e-mail-értesítést kér.
 
 **(v2.10–v2.12)** A páciensnek küldött változat laikus, szakszó nélküli szöveg, amely csak a kiküldéskor, az előnézetben látszik (kartonon: **Páciensnek küldés**; a Teendők → Tájékoztató oldalról is). Hogy alapból mi menjen ki, a **Beállítások → Klinika** kapcsolóin állítható. A záró összesítőben (lásd Mentés és záró összesítő) a tájékoztató egy sor, amely bepipálva a Lezárással elindul.
 
 Ha a jóváhagyott szöveget módosítod, újra jóvá kell hagyni. A demóban a szöveg sablon alapján készül, és a küldés szimulált. A végleges verzióban a vázlatot a mesterséges intelligencia írja a diktálásból, de a jóváhagyás ott is kötelező.
+
+**(v2.13–v2.14)** A páciensnek szóló szöveg közvetlenül megszólítja a pácienst. Ha AI is dolgozott rajta, az alján ez áll: „AI segítségével készült, orvos által jóváhagyva.” A Lezárásban az orvos elolvashatja és szerkesztheti; bepipálva a Lezárás egyben jóváhagyás és küldés, pipa nélkül a Teendők közé kerül jóváhagyásra.
 
 ## Jóváhagyásra váró tájékoztatók (v2.4)
 
@@ -358,6 +456,14 @@ A **Teendők** menü (korábban Emlékeztetők) egységes listába gyűjti az as
 - **Időpont-ütközés:** az átfedő időpontok. **Megnyitás** (a naptár napi nézetében kiemelve mutatja az ütköző időpontokat), **Áthelyezés…** (melyik időpontot), **Értesítés kiküldése…** (kinek), **Szándékos átfedés** (például két szék, két asszisztens – a feladat lezárul, a naptárban halványabb jelzés marad).
 - **Időpont a beosztáson kívül:** olyan jövőbeli időpont, amely az orvos beosztása szerint rendelési időn kívül esik (és nem sürgős felülbírálással készült): **Áthelyezés** vagy **Értesítés**. Az időpont ablakában is figyelmeztetés látszik.
 - **Tájékoztató jóváhagyásra vár:** az orvosnak; az **Elolvasás** gomb a Jóváhagyásra váró tájékoztatók lapot nyitja meg.
+
+## SMS- és e-mail-értesítések (v2.13)
+
+- A páciens adatlapján két kapcsoló van: **SMS-értesítést kér** és **E-mail-értesítést kér**. Új páciensnél az SMS bekapcsolt, ha van telefonszám, az e-mail kikapcsolt. Hiányzó elérhetőségnél a kapcsoló nem használható. A lista és a karton ikonnal jelzi.
+- **SMS csak időpont-emlékeztető:** automatikusan, 3 munkanappal az időpont előtt 10:00-kor megy. A rendelő nevét, a dátumot, az időt, az orvost és a lemondás módját tartalmazza, a kezelés nevét nem. Ennél rövidebb idővel foglalt időpontra nem megy. Lemondás telefonon. Az előnézetben látszik a karakter- és a szegmensszám.
+- **E-mail:** ugyanez az emlékeztető, valamint az orvos által jóváhagyott, közérthető kezelési összefoglaló.
+- Más üzenet (kontroll, időpont-egyeztetés, módosítás) csak e-mailben mehet; e-mail-cím nélkül telefonos teendő lesz.
+- Az időponton és a kartonon látszik az emlékeztető állapota (ütemezve, majd „kiküldve (demó)”). A demóban valódi SMS vagy e-mail nem megy ki.
 
 ## Időpontok és kockázat
 
@@ -399,7 +505,7 @@ Ezt az árat használja a program a készletértékhez és a kezelések anyagkö
 
 Az érzéstelenítőknél, a tömőanyagoknál, a lenyomatanyagnál és az implantátumoknál a gyártási szám és a lejárat megadása kötelező (anyagonként beállítható). A kiadás **lejárat szerint** történik: a kezeléskor a program mindig a legkorábban lejáró tételből von le, és ezt a kartonba is beírja.
 
-A **Lejárat és nyomon követés** lap a 90 napon belül lejáró tételeket mutatja. Sárga a jelzés 60, piros 30 nappal a lejárat előtt, **(v2.25)** de mindkettő csak akkor, ha a tétel a várható fogyás alapján addig nem fogy el; a már lejárt tétel mindig piros. A várhatóan elfogyó tétel jelzés nélkül látszik a listában, és a menüpont számjelvényébe sem számít; a napok száma anyagonként állítható, hosszú beszerzési időnél a piros jelzés korábban jön. A közeledő lejárat a Raktár menüpont számjelvényében is megjelenik. A lejárt tétel a **Selejtezés** gombbal vehető le a készletről.
+A **Lejárat és nyomon követés** lap a 90 napon belül lejáró tételeket mutatja. Sárga a jelzés 60, piros 30 nappal a lejárat előtt, **(v2.25)** de mindkettő csak akkor, ha a tétel a várható fogyás alapján addig nem fogy el; a már lejárt tétel mindig piros. A várhatóan elfogyó tétel jelzés nélkül látszik a listában, és a menüpont számjelvényébe sem számít; a napok száma anyagonként állítható, hosszú beszerzési időnél a piros jelzés korábban jön. A közeledő lejárat a Raktár menüpont számjelvényében is megjelenik. A lejárt tétel a **Selejtezés** gombbal vehető le a készletről. **(v2.24)** A rendelési javaslat a lejárt készletet nem számolja.
 
 ## Implantátumok és visszahívás
 
@@ -416,6 +522,10 @@ A **Rendelési javaslat** lap beszállítónként összegyűjti, mit és mennyit
 3. Add le a rendelést (telefon, e-mail, webshop).
 4. Írd be, ki adta le, és kattints a **Megrendeltem** gombra. A javaslat ettől nem duplázódik.
 5. Amikor az áru megérkezik, a megrendelés soránál lévő **Bevételezés** gombbal vedd fel (egységárral, LOT-tal), majd **zárd le** a megrendelést.
+
+# Karton-PDF (v2.17)
+
+A **PDF ügyfélkarton** éles, kijelölhető és kereshető szöveget ad. Benne van a jóváhagyott szakmai összefoglaló a jelölő sorral; az AI segítségével készült szöveget a fájl géppel olvasható jelöléssel is mutatja („AI-assisted, clinician-approved”). A kartonra mentett leírásban nincsenek benne a váltószavak.
 
 # Sterilizációs napló
 
@@ -441,7 +551,7 @@ A páciens kartonján a nap fejlécében lévő **Számla előkészítése** gom
 
 # Beállítások
 
-A **Beállítások → Névjegy / Verzió** mutatja a program verzióját („Demó v2.12 – a specifikáció v2.12 alapján készült”), a build idejét és a kódazonosítót, a használt felismerőt és AI-modellt, a diktálás-értelmezés pontossági mérését (tesztkészlet, az előző kiadáshoz képest), itt van a **Frissítés keresése** gomb és a másolható verzióadat (hibabejelentéshez). A teszt- és a demókörnyezetet jelölés különbözteti meg.
+A **Beállítások → Névjegy / Verzió** mutatja a program verzióját („Demó v2.28 – a specifikáció v2.28 alapján készült”), a build idejét és a kódazonosítót, a használt felismerőt és AI-modellt, a diktálás-értelmezés pontossági mérését (tesztkészlet, az előző kiadáshoz képest), itt van a **Frissítés keresése** gomb és a másolható verzióadat (hibabejelentéshez). A teszt- és a demókörnyezetet jelölés különbözteti meg.
 
 - **Súgó és kézikönyv (v2.4):** a Beállítások lap tetején lévő sor a Súgót és a letölthető PDF-kézikönyvet nyitja meg.
 - **Klinika:** név, cím, telefon, a naptár első és utolsó sávja (v2.4: a rendelési időt a beosztás adja), a tejfogazat javaslatának korhatára, a ráhagyás hossza, a mintaadatok visszaállítása.
@@ -457,6 +567,9 @@ A **Beállítások → Névjegy / Verzió** mutatja a program verzióját („De
 - **Klinika – tájékoztató (v2.10):** kapcsolók arra, hogy a páciensnek küldendő tájékoztatóból mi legyen alapbeállítás.
 - **Diktálás (v2.7–v2.11):** a **Tanult javítások** listája (az első javítás után „Tanult javaslat”, a második egyező javítás után automatikus szabály) egyenként törölhető.
 - **Diktálás (v2.4, egyszerű nézet):** a fogorvosoknak szóló változatban a lapon csak az **AI-értelmezés** kapcsolója (alapból bekapcsolva), a **Rövidítéseim** (lásd Rövidítések), a **Tanult javítások** és **Tanult értelmezések**, valamint az **Így diktálj** súgó látszik, a **Diktálás betanítása** indításával. A felismerés technikai beállításai rögzítettek.
+- **Díjlista (v2.19):** a díjlista csoportonként látszik, a nem végzett csoportok kikapcsolhatók.
+- **Finanszírozás alapértéke (v2.26):** magán vagy NEAK; a kezelés Jelentés füle ezt veszi alapul.
+- **Névjegy (v2.13):** verziónként egy sor foglalja össze az újdonságokat.
 - **Diktálás betanítása:** hangpróba szakaszonként, visszajelzés, javaslatok egyenkénti jóváhagyása, előzmények – részletesen a „Diktálás betanítása – lépésről lépésre” fejezetben.
 - **Kódtáblák és szinonimák:** szinonimatábla, kódtáblák, a **fogazati státusz felismerési szótára** (korábban a Kezelési csomagoknál), a diktálási **alapszótár**, **személyes javítások**, kitaláció-szűrő, **ismeretlen kifejezések** (egy lépésben hozzárendelhetők), összeférhetőségi szabályok, tanult szabályok és a javítási napló.
 - **Anyag-törzsadatok:** anyagcsoportok és anyagok, beszállító, beszerzési idő, átlagár, célkészlet.
@@ -464,7 +577,7 @@ A **Beállítások → Névjegy / Verzió** mutatja a program verzióját („De
 
 # Gyakori kérdések
 
-**Mi az az „Új verzió érhető el” ablak? (v2.3, v2.5)** A nyilvános (main) demón új kiadáskor felugró ablak jelzi az új verziót; nem tűnik el magától, és az oldal csak az **OK** gomb után töltődik újra – magától, csendben soha (iPhone-on és iPaden, a Kezdőképernyőre mentett alkalmazásban is). A folyamatban lévő diktálást előtte piszkozatba mentjük, újratöltés után felajánljuk a folytatást.
+**Mi az az „Új verzió érhető el” ablak? (v2.3, v2.19)** Új kiadás jelent meg. Az **OK** gombra az oldal újratöltődik; a folyamatban lévő diktálást előtte piszkozatba mentjük, és utána felajánljuk a folytatást. Kezelés közben egy sáv jelzi a **Frissítés** gombbal. A program indításakor az új verzió magától betöltődik.
 
 **Miért nem látom a másik gépen rögzített adatot?** A demó az adatokat csak abban a böngészőben tárolja, ahol rögzítetted. A végleges rendszerben az adatok központi adatbázisban lesznek.
 
@@ -479,6 +592,27 @@ A **Beállítások → Névjegy / Verzió** mutatja a program verzióját („De
 **Hogyan kezdhetem elölről a kipróbálást?** Beállítások → Klinika → Visszaállítás alaphelyzetbe.
 
 # Verziótörténet
+
+## 2.28
+
+Main-kiadás, 2026. december 25. A v2.13–v2.28 újdonságai:
+
+- v2.13: AI által írt szöveg jelölése (✦) és jóváhagyása, szakmai összefoglaló a kartonba, AI-tájékoztató; SMS- és e-mail-kapcsolók, időpont-emlékeztető.
+- v2.14: egy diktálásban kezelés, státusz és paró; a törlés visszavonása helyreállít; a páciensnek szóló szöveg megszólít; lezárt kezelés összefoglalója átírható.
+- v2.15: a diktált fogállapot nem kezelés; a fog nélkül tervezett tömés a diktált foggal töltődik ki.
+- v2.16: Állapotfelmérés tétel csak kérésre; a nézetváltó szavak nem kerülnek a szövegbe.
+- v2.17: fogszín a tételen; egysoros lelet; levont mennyiség a tételkártyán; kereshető karton-PDF.
+- v2.18: ismételt diktálásnál is rögzülő fogállapotok; az AI-összefoglaló magától frissül.
+- v2.19: 117 tételes díjlista csoportos kezelésválasztóval; tagadás, felsorolt fogak, önjavítás megértése; megbízhatóbb verziófrissítés.
+- v2.20: új anyag jelzése és felvétele; szinonimák; a kompozit színe követi a fogszínt.
+- v2.21: a kimondott anyag megerősítés nélkül bekerül; kevesebb fölösleges kérdés.
+- v2.22: híd a pótolt foggal; ideiglenes korona és sebvarrás külön tétel; több fogszín egy mondatban.
+- v2.23: hibajavítások a következő ülésre mondott kezelésnél, a hídnál és a varratoknál.
+- v2.24: lejárt tételből nincs automatikus levonás; lejárati előjelzés, selejtezés.
+- v2.25: a diktálás utáni kérdések egy helyen; „Tisztázandó” tétel pótlása; pontosabb lejárati jelzés.
+- v2.26: Jelentés fül (diagnózis, kezelési kód); hangzás és AI alapján felajánlott javaslatok.
+- v2.27: a ki nem használt elhangzott adat a „Nem értettem” sorba kerül; pontosabb diktálás-értelmezés.
+- v2.28: a „Mégse” három választása (Törlés, Kilépés, piszkozat marad, Vissza); bölcsességfog fogszám és fokozat rákérdezéssel.
 
 ## 2.12
 

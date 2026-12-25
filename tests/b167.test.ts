@@ -120,9 +120,9 @@ describe('B-167: a felület – az alkalmazás saját ablakai', () => {
     const p2 = l.ui.choose('x', [{ id: 'del', label: 'Törlés' }]); l.ui.pick(null); expect(await p2).toBeNull()
     expect(l.ui.choiceState).toBeNull()
   })
-  it('a kézikönyv a két választást írja le', () => {
+  it('a kézikönyv a választásokat írja le', () => {
     const m = src('../docs/kezikonyv.md')
-    expect(m).toContain('Ha kilépsz mentés nélkül (**Mégse**), a program két választást ad')
+    expect(m).toContain('Ha kilépsz mentés nélkül (**Mégse**), a program három választást ad')
     expect(m).toContain('**Kilépés, piszkozat marad**')
     expect(m).toContain('**Törlés**')
   })

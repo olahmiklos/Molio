@@ -112,7 +112,7 @@ describe('verziójelzés (v2.14)', () => {
   it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült; egy verzióforrás (meta.ts)', async () => {
     const m = await import('../app/utils/meta')
     expect(m.RELEASE_SHORT).toBe('v2.28')
-    expect(m.VERSION_LINE).toBe('Demó v2.28 – a v2.28 módosítási gyűjtő alapján készült')
+    expect(m.VERSION_LINE).toBe('Demó v2.28 – a specifikáció v2.28 alapján készült')
     expect(m.APP_VERSION).toBe('2.28.0')
   })
 })
