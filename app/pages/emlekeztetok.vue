@@ -24,6 +24,7 @@ import { isOverdue, needsFollowUp, sinceDays, SUG_STATUS, sugFee, URGENCY } from
 import { approveAndSend, archivedInfos, declineInfo, INFO_ARCH_TEXT, infoState, pendingInfos, restoreInfo } from '~/utils/v24'
 import { toothLabel } from '~/utils/teeth'
 import { dayDiff } from '~/utils/dates'
+import { markSeen, readSeen, watchRows, type WatchRow } from '~/utils/v229'
 
 const data = useDataStore()
 const ap = useAppointmentStore()
@@ -118,6 +119,13 @@ function approveSend(id: string) {
 function decline(id: string) { if (!isDoctor.value) return; nextOf(id); if (declineInfo(db.value, id, dName(actor.value), declineReason.value.trim())) ui.toast('Nem szükséges – a tájékoztató nem megy ki'); declining.value = ''; declineReason.value = '' }
 function bringBack(id: string) { if (!isDoctor.value) { ui.toast('Csak az orvos (és az adminisztrátor) hozhatja vissza'); return } if (restoreInfo(db.value, id, dName(actor.value))) ui.toast('Visszahozva a jóváhagyásra váró tájékoztatók közé – új 7 napos határidővel (nem ment ki semmi)') }
 function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciensek/${r.patientId}#kezelesek`) }
+
+/* ---------- v2.29 1. pont: „Mire figyelj ma” – csak mutat és odavisz, semmit nem indít ---------- */
+const lsOf = () => (typeof localStorage !== 'undefined' ? localStorage : null)
+const seen = ref<Record<string, string>>(readSeen(lsOf()))
+const watchList = computed(() => watchRows(db.value, seen.value))
+function seenRow(r: WatchRow) { if (markSeen(lsOf(), r)) seen.value = readSeen(lsOf()) }
+function goWatch(r: WatchRow) { navigateTo(r.to) }
 </script>
 
 <template>
@@ -127,7 +135,15 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
       <div class="seg"><button :class="{ on: tab === 'tasks' }" @click="tab = 'tasks'">Minden teendő ({{ taskCount }})</button><button :class="{ on: tab === 'appt' }" @click="tab = 'appt'">Emlékeztetők és kockázat<template v-if="signals.length"> ({{ signals.length }} lemondás)</template></button><button :class="{ on: tab === 'recall' }" @click="tab = 'recall'">Kontroll-felülvizsgálatok ({{ openRecalls }})</button><button :class="{ on: tab === 'todo' }" @click="tab = 'todo'">Javasolt kezelések ({{ sugs.count }})</button><button :class="{ on: tab === 'info' }" data-test="tajekoztatok-ful" @click="tab = 'info'">Jóváhagyásra váró tájékoztatók ({{ infoCount }})</button></div>
     </div>
     <template v-if="tab === 'tasks'">
-      <InfoTip>Egységes teendőlista: időpont-ütközések, beosztáson kívüli időpontok, egyeztetendő időpontok (javasolt kezelések), kiküldendő tájékoztatók, az orvos jóváhagyására váró tájékoztatók, esedékes kontrollok, lemondást jelzett időpontok és a páciensek üzenetei. A raktári teendők (megrendelés, szállítás) a Raktár menüben maradnak.</InfoTip>
+      <!-- v2.29 1. pont: „Mire figyelj ma” a „Minden teendő” lista fölött; csak ha van mit mutatni, legfeljebb 5 sor -->
+      <div v-if="watchList.length" class="card watch" data-test="mire-figyelj">
+        <div class="watch-h">Mire figyelj ma</div>
+        <div v-for="r in watchList" :key="r.key" class="watch-r click" :class="'w-' + r.kind" :data-test="'figyelj-' + r.kind" @click="goWatch(r)">
+          <span class="watch-i">{{ r.icon }}</span><span class="watch-t">{{ r.text }}</span>
+          <button v-if="r.hideable" class="btn sm" type="button" data-test="figyelj-lattam" @click.stop="seenRow(r)">Láttam</button>
+        </div>
+      </div>
+      <InfoTip>Egységes teendőlista: időpont-ütközések, beosztáson kívüli időpontok, egyeztetendő időpontok (javasolt kezelések), kiküldendő tájékoztatók, az orvos jóváhagyására váró tájékoztatók, esedékes kontrollok, lemondást jelzett időpontok és a páciensek üzenetei. A raktári teendők (megrendelés, szállítás) a Raktár menüben maradnak; a „Mire figyelj ma” csoport összesítve jelzi őket.</InfoTip>
       <!-- v2.12b 3. pont F3: a szűrők egy „Szűrés” gomb mögött; a fülek maradnak -->
       <div class="row" style="margin-bottom:10px">
         <button class="btn sm" :class="{ pri: fKind || fDoc || fUrg }" type="button" data-test="szures-gomb" @click="filterOpen = !filterOpen">Szűrés<template v-if="fKind || fDoc || fUrg"> ({{ tasks.length }})</template></button>
@@ -320,4 +336,19 @@ function openVisit(r: { id: string; patientId: string }) { navigateTo(`/paciense
 
 <style scoped>
 .tel { margin-left: 6px; text-decoration: none; cursor: pointer }
+/* v2.29 1. pont: „Mire figyelj ma”; mobilon (iOS) kártyás nézet, a sorok egymás alatt */
+.watch { padding: 10px 14px; margin-bottom: 12px }
+.watch-h { font-weight: 700; margin-bottom: 4px }
+.watch-r { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #eef1f3 }
+.watch-r:first-of-type { border-top: 0 }
+.watch-i { width: 22px; text-align: center; flex: none }
+.watch-t { flex: 1; min-width: 0 }
+.watch-r.w-health .watch-t { color: var(--red); font-weight: 600 }
+@media (max-width: 640px) {
+  .watch { background: none; box-shadow: none; padding: 0; border: 0 }
+  .watch-r { background: #fff; border: 1px solid #e3e8ec; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; box-shadow: var(--shadow, none) }
+  .watch-r:first-of-type { border-top: 1px solid #e3e8ec }
+  .watch-r.w-health { border-left: 4px solid var(--red) }
+  .watch-r .btn { min-height: 36px }
+}
 </style>

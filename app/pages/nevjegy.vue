@@ -59,7 +59,7 @@ onMounted(() => { ua.value = navigator.userAgent; speech.value = !!((window as a
         <li><b>Új a v2.26 specifikációban:</b> Jelentés fül; a nem értett részre a program javaslatot kérdez meg, magától nem javít.</li>
         <li><b>Új a v2.27 specifikációban:</b> ami elhangzott, de nem került be, a „Nem értettem” sorban látszik; pontosabb fogszám-értelmezés.</li>
         <li><b>Új a v2.28 specifikációban:</b> a Kezelés „Mégse” gombja külön „Törlés” és „Kilépés, piszkozat marad” választást ad; bölcsességfognál rákérdez a fogra és a fokozatra.</li>
-        <li><b>Új a v2.29 módosítási gyűjtőben:</b> bölcsességfog-eltávolításnál nem illő fogszámra rákérdez; az AI-tájékoztatóból a „Részletek” link a Súgó „AI a Molióban” részét nyitja meg.</li>
+        <li><b>Új a v2.29 módosítási gyűjtőben:</b> bölcsességfog-eltávolításnál nem illő fogszámra rákérdez; az AI-tájékoztatóból a „Részletek” link a Súgó „AI a Molióban” részét nyitja meg; a Teendők tetején „Mire figyelj ma” mutatja a nap fontos jelzéseit.</li>
         <li><b>Nem része:</b> bejelentkezés és szerepkörök, drag-and-drop foglalás, check-in és váróterem, valódi SMS/e-mail küldés, valódi EESZT-beküldés és számlakiállítás, kéz nélküli diktálás és hangparancsok (12. pont: csak a végleges változatban).</li>
       </ul>
     </div>
