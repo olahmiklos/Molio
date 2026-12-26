@@ -128,6 +128,9 @@ export interface LotUse { lot: string; expiry: string; qty: number; /** v2.24 3.
 
 export interface PackageLine { item: string; qty: number; per: PerMode }
 
+/** v2.29 6. pont: a kezelés érvényes fogai – csak nyolcas (18, 28, 38, 48) / csak tejfog (51–85) / csak maradó fog (11–48) / maradó fog, tartomány (legalább 2 fog) */
+export type ToothScope = 'wisdom' | 'primary' | 'permanent' | 'permanentRange'
+
 export interface TreatmentType {
   id: string
   name: string
@@ -170,6 +173,8 @@ export interface TreatmentType {
   search?: string[]
   /** a rendelő kikapcsolta a csoportját: a választóban nem látszik, a diktálásban nem keletkezik */
   off?: boolean
+  /** v2.29 6. pont: milyen fogra érvényes a kezelés (a díjlista adata; üres = nincs korlátozás) – a diktálás közös záróellenőrzése ez alapján kérdez rá */
+  toothScope?: ToothScope
   /** v2.19a: a díjlistával érkezett új tétel (a kulcsszó-elsőbbség csak ezeket érinti; a meglévő 20 típus viselkedése változatlan) */
   v219?: boolean
 }

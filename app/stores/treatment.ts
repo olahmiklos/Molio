@@ -19,6 +19,7 @@ import { freeSlots } from '~/utils/calendar'
 import { ageOn } from '~/utils/dates'
 import { itemFee, pkgForItems, recordForAppt, typeNames } from '~/utils/logic'
 import { allTeeth, SURFACE_ORDER, toothLabel, validTooth } from '~/utils/teeth'
+import { scopeChoices, toothScopeOf } from '~/utils/toothScope'
 import { guessDocType } from '~/utils/defaults'
 import { useRepository } from '~/repositories'
 import { consumeStock, expiredOnly, previewLots, returnStock, type LotAsk } from '~/utils/stock'
@@ -1677,13 +1678,14 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const pos = posFlags.value.flatMap(f => f.choices.map(c => Number(c.id)).filter(n => validTooth(n)))
       // v2.26b 5. pont 2.: a fog hiányzik – a nem értett rész a 32 fog kimondásaihoz hangzás szerint (bizonytalan: csak választható, nem kijelölt)
       const cand = [...gapTeeth(un.map(heardType).join(' | ')), ...un.flatMap(plannedTeeth), ...pos, ...x.planItems.map(p => p.tooth || 0).filter(Boolean), ...parsed.value.teeth]
-      // B-164: a fog nélküli bölcsességfog-eltávolításnál a felajánlott fogak a nyolcasok
-      const wisdom = un.some(wiseType)
-      // B-168 (v2.29 2. pont 2., 4.): a bölcsességfog-eltávolításnál kimondott nem nyolcas fog („hallott: 36”), és az oldal / állcsont szerinti nyolcas előjelölése
-      const wl = itemParse.value.done.filter(p => p.tooth === null && un.includes(p.typeId) && wiseType(p.typeId))
+      // v2.29 6. pont (B-164, B-168 általánosítva): a díjlista érvényességi adata szerint a felajánlott fogak az illők (bölcsességfog-eltávolításnál a nyolcasok);
+      // a hallott, de nem illő fog („hallott: 36”) látszik, az oldal / állcsont szerint illő fog előjelölt
+      const scope = un.map(id => toothScopeOf(db.value.types, id)).find(Boolean)
+      const wl = itemParse.value.done.filter(p => p.tooth === null && un.includes(p.typeId) && p.heard)
       const wHeard = [...new Set(wl.map(p => p.heard).filter((n): n is number => !!n))], wHint = [...new Set(wl.map(p => p.hint).filter((n): n is number => !!n))]
+      const sCand = scope ? [...wHint, ...scopeChoices(scope, cand)] : cand
       // az egymás után, fog nélkül mondott műveletek egy kérdés („Gyökérkezelés, gyógyszeres betét – melyik fog?”)
-      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: (wHeard.length ? `hallott: ${wHeard.join(', ')} – ` : '') + [...new Set(un.map(heardType))].join(' … '), choices: toothCh(wisdom ? [18, 28, 38, 48] : cand), ...(wisdom && wHint.length === 1 ? { suggested: String(wHint[0]) } : {}), pick: 'tooth', hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
+      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: (wHeard.length ? `hallott: ${wHeard.join(', ')} – ` : '') + [...new Set(un.map(heardType))].join(' … '), choices: toothCh(scope === 'wisdom' ? [18, 28, 38, 48] : sCand), ...(scope && wHint.length === 1 ? { suggested: String(wHint[0]) } : {}), pick: 'tooth', hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
         run: c => { posFlags.value.forEach(f => { x.resolved[f.key] = c }); setT(un, Number(c)) } })
     }
     // v2.28 2. pont (eldöntött kérdés): a fokozat nélkül mondott bölcsességfog-eltávolításnál a fogszám mellett a fokozatra is rákérdez; válasz nélkül a tétel
@@ -1758,8 +1760,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const out: Ask[] = [...pairAsks.value], setT = (k: string, n: number) => { if (!validTooth(n)) return; x.askTooth = { ...(x.askTooth || {}), [k]: n }; applyParse(); saveDraft() }
     // B-133: a következő alkalomra fog nélkül mondott, foghoz kötött művelet
     // B-168: a javasolt bölcsességfog-eltávolítás kimondott nem nyolcas fogon szintén kérdés (a hallott fogszámmal, előjelöléssel)
-    ;[...new Set(itemParse.value.suggested.filter(p => p.tooth === null && isBound(p.typeId) && !x.rmSug.includes(pairKey(null, p.typeId))).map(p => p.typeId))].forEach(id => { const w = itemParse.value.suggested.find(p => p.tooth === null && p.typeId === id && p.heard), eights = wiseType(id) && !plannedTeeth(id).length
-      out.push({ key: 'kov?:' + id, group: 'fog', title: `Következő: ${tnm(id)} – melyik fog?`, heard: (w ? `hallott: ${w.heard} – ` : '') + heardType(id), choices: toothCh(eights ? [18, 28, 38, 48] : plannedTeeth(id)), ...(eights && w?.hint ? { suggested: String(w.hint) } : {}), pick: 'tooth', hold: { typeIds: [id], next: true }, run: c => setT('next:' + id, Number(c)) }) })
+    ;[...new Set(itemParse.value.suggested.filter(p => p.tooth === null && isBound(p.typeId) && !x.rmSug.includes(pairKey(null, p.typeId))).map(p => p.typeId))].forEach(id => { const w = itemParse.value.suggested.find(p => p.tooth === null && p.typeId === id && p.heard), sc = toothScopeOf(db.value.types, id), eights = sc === 'wisdom' && !plannedTeeth(id).length
+      out.push({ key: 'kov?:' + id, group: 'fog', title: `Következő: ${tnm(id)} – melyik fog?`, heard: (w ? `hallott: ${w.heard} – ` : '') + heardType(id), choices: toothCh(eights ? [18, 28, 38, 48] : sc ? [...(w?.hint ? [w.hint] : []), ...scopeChoices(sc, plannedTeeth(id))] : plannedTeeth(id)), ...(sc && w?.hint ? { suggested: String(w.hint) } : {}), pick: 'tooth', hold: { typeIds: [id], next: true }, run: c => setT('next:' + id, Number(c)) }) })
     planAsks.value.forEach(a => out.push({ key: 'terv:' + a.key, group: 'fog', title: `A tervezett ${tnm(a.typeId).toLowerCase()} melyik fog?`, heard: heardType(a.typeId), choices: [...toothCh(a.cands), { id: '0', label: 'Egyik sem' }], run: c => answerPlanAsk(a.key, Number(c)) }))
     const open = (f: DictFlag) => !x.resolved[f.key] && !manuallyFixed(f)
     // a művelet / fog félrehallott szava: ha a „melyik fog?” kérdés úgyis szól, nem külön kérdés

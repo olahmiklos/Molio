@@ -1,6 +1,7 @@
 // Demó v2.19a (gyűjtő v2.19 11. pont): a Cooldent minta-díjlista 117 tétele, 13 csoport – forrás: a gyűjtő díjlista-táblázata (dijlista.tsv).
 // Oszlopok: kód | név | egység | ár (Ft) | ár-változatok | foghoz kötött | felszín szerinti | diktálási kulcsszavak (a táblázat szerint) | meglévő demó-azonosító.
 // Automatikusan előállított adat – a kulcsszó-ütközések szűrése és a változatok értelmezése a v219.ts-ben van.
+import type { ToothScope } from './types'
 export type CatRow = [code: string, name: string, unit: string, price: number, variants: string, toothBound: boolean, surface: boolean, kw: string[], demoId: string]
 export const CATALOG_ROWS: CatRow[] = [
   ["VD01", "Állapotfelmérés, kontroll", "alkalom", 15000, "", false, false, ["kontroll*", "allapotfelmer*", "vizsgal*", "szures*"], "kontroll"],
@@ -121,3 +122,18 @@ export const CATALOG_ROWS: CatRow[] = [
   ["ER02", "Tudatos szedáció", "óra", 98000, "első óra 98000 / további megkezdett óra 40000", false, false, ["szedaci*", "tudatos szedaci*"], null],
   ["ER03", "Mély szedáció", "óra", 250000, "első óra 250000 / további megkezdett óra 150000", false, false, ["mely szedaci*", "altatas*"], null],
 ]
+
+/** Demó v2.29 – gyűjtő v2.29 6. pont: a kezelések érvényességi adata (milyen fogra érvényes) díjlista-kód szerint.
+ * Jóváhagyott lista (2026-12-26, laikusként; éles bevezetés előtt fogorvos ellenőrzi). A 117 tételből 49 foghoz kötött; ezek közül
+ * 35-nél van korlátozás, 14-nél nincs (VD08, SZ05 – barázdazárás szándékosan fogtípus-korlátozás nélkül, TO01, TO03, TO04, GY01, GY02, GY04 –
+ * tejfogon is lehet gyökérkezelés, KO11, SS01 – tejfogszámnál a B-159 működés marad, SS03, SS04, SS10, IN01). A 68 fog nélküli tételnél
+ * az elhangzott fogszám nem számít (nem kérdez rá). A változatok (pl. SS05_3) az alaptétel adatát kapják.
+ * Új kezelés–fog szabály kód nélkül: elég ide (a rendelő díjlistájában a típus `toothScope` mezőjébe) felvenni. */
+export const TOOTH_SCOPE: Record<string, ToothScope> = {
+  SS05: 'wisdom',
+  SS02: 'primary',
+  ...Object.fromEntries(['FE04', 'FE05', 'TO02', 'TO05', 'TO06', 'GY03', 'GY05', 'GY06', 'KO01', 'KO02', 'KO03', 'KO04', 'KO05', 'KO06', 'KO07', 'KO08', 'KO09',
+    'KO12', 'KO13', 'SS06', 'IN02', 'PA02', 'PA03', 'IM01', 'IM02', 'IM03', 'IM09', 'IM10', 'IM11', 'IM12', 'FS09'].map(c => [c, 'permanent' as ToothScope])),
+  KO10: 'permanentRange',
+  PA05: 'permanentRange',
+}

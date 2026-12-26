@@ -145,3 +145,28 @@ export const GEN_WISE: [string, { fogszám?: string[]; elvégzett?: string[]; ja
   ['A {36-os|harminchatos|36-os} {bölcsességfog|retineált bölcsességfog|bölcsességfog} eltávolítása, {harmadik fokozat|harmadik fokozat|III. fokozat}.', { fogszám: ['36'], elvégzett: ['ss05_3'] }],
   ['{Bal felső hatos|A bal felső hatos|Bal felső hatos} bölcsességfog eltávolítása.', { elvégzett: ['ss05'] }],
 ]
+
+/** Demó v2.29 – gyűjtő v2.29 6. pont 6.: a „nem illő fog” csoport (NF-01…; sablonváz → 3 sablonos mondat, fejlesztési készlet).
+ * Vegyes, eltérő szerkezetű mondatok: bölcsességfog, tejfog, maradó fog, sorrend- és kötőszó-változatok, illetve illő (ellenőrző) mondatok.
+ * Az elvárt adat: a nem illő fogra mondott kezelés fog nélkül helyes (a program rákérdez, a hallott fogszám látszik); az illő fog tétele a fogon.
+ * A {t:…} a sablonnal együtt kvadránst vált (a nyolcas nyolcas, a tejfog tejfog marad); az oldal- / állcsontszavas mondatok fogszáma rögzített. */
+export const GEN_NF: [string, { fogszám?: string[]; elvégzett?: string[]; javaslat?: string[] }][] = [
+  // bölcsességfog
+  ['{Felső bölcsességfog eltávolítása a 26-oson.|A 26-oson felső bölcsességfog eltávolítása.|Felső bölcsességfog eltávolítása, 26-os.}', { fogszám: ['26'], elvégzett: ['ss05'] }],
+  ['{Alsó bölcsességfog eltávolítása, harmadik fokozat, a 37-esen.|A 37-esen alsó bölcsességfog eltávolítása, harmadik fokozat.|Alsó bölcsességfog eltávolítása a 37-esen, III. fokozat.}', { fogszám: ['37'], elvégzett: ['ss05_3'] }],
+  ['{t:47} {bölcsességfog eltávolítása, második fokozat|bölcsességfog, második fokozatú eltávolítás|bölcsességfog eltávolítása, II. fokozat}.', { fogszám: ['47'], elvégzett: ['ss05_2'] }],
+  ['{t:16} tömés{, illetve| és|, meg} {t:48} bölcsességfog eltávolítása.', { fogszám: ['16', '48'], elvégzett: ['16:tomes', '48:ss05'] }],
+  ['{Bölcsességfog eltávolítása|Bölcsességfog-eltávolítás|A bölcsességfog eltávolítása}, harmadik fokozat. {t:36} tömés.', { fogszám: ['36'], elvégzett: ['ss05_3', '36:tomes'] }],
+  // tejfog
+  ['{t:36} tejfog eltávolítása.', { fogszám: ['36'], elvégzett: ['ss02'] }],
+  ['{Tejfog eltávolítása a 46-oson.|A 46-oson tejfog eltávolítása.|Tejfog eltávolítása, 46-os.}', { fogszám: ['46'], elvégzett: ['ss02'] }],
+  ['{t:75} tejfog eltávolítása{, és| és|, valamint} {t:36} tömés.', { fogszám: ['75', '36'], elvégzett: ['75:ss02', '36:tomes'] }],
+  // maradó fog
+  ['{t:51} kerámia {héj|héj készült|héj felhelyezve}.', { fogszám: ['51'], elvégzett: ['fe04'] }],
+  ['{Cirkónium korona a 54-esen.|A 54-esen cirkónium korona.|Cirkónium korona, 54-es.}', { fogszám: ['54'], elvégzett: ['ko03'] }],
+  ['{t:85}, végleges gyökértömés{.|, guttaperchával.| megtörtént.}', { fogszám: ['85'], elvégzett: ['gy03'] }],
+  ['{t:36} tömés{, valamint| és| meg} {t:63} kerámia héj.', { fogszám: ['36', '63'], elvégzett: ['36:tomes', 'fe04'] }],
+  // illő (ellenőrző) mondatok – nincs kérdés
+  ['{t:36} barázdazárás.', { fogszám: ['36'], elvégzett: ['36:sz05'] }],
+  ['{t:46} kerámia héj{.|, felhelyezve.| elkészült.}', { fogszám: ['46'], elvégzett: ['46:fe04'] }],
+]

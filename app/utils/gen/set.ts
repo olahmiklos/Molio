@@ -3,7 +3,7 @@
 // Az AI-változat elvárt adata a lefedettségi soré; a sablonos mondaté a sor adata a behelyettesített fogszámmal, felszínnel és mennyiséggel.
 import { LF_ROWS, lfSetFacts, type LfFacts, type LfRow } from '../lfSet'
 import type { SetItem } from '../labSet'
-import { GEN_DEV, GEN_WISE } from './data'
+import { GEN_DEV, GEN_NF, GEN_WISE } from './data'
 
 export const GEN_DATE = '2026-12-22'
 export const GEN_MODEL = 'claude-sonnet'
@@ -74,9 +74,19 @@ export function wiseSentences(): GenSentence[] {
     return [0, 1, 2].map(k => genSentence(row, 'sablon', 'fejl', k + 1, renderTemplate(skeleton, { facts }, k), WISE_DATE))
   })
 }
-/** a fejlesztési készlet: soronként 3 sablonos + 3 AI; v2.28: a végén a bölcsességfog-csoport */
+/** v2.29 6. pont 6.: a „nem illő fog” csoport kategóriája; a sorok azonosítója „NF-01”… (nem lefedettségi sor) */
+export const NF_CAT = 'Nem illő fog (v2.29)'
+export const NF_DATE = '2026-12-26'
+/** v2.29 6. pont 6.: a „nem illő fog” csoport mondatai (sablonvázanként 3 sablonos mondat, a fejlesztési készletben) */
+export function nfSentences(): GenSentence[] {
+  return GEN_NF.flatMap(([skeleton, facts], i) => {
+    const row = { id: `NF-${String(i + 1).padStart(2, '0')}`, cat: NF_CAT } as LfRow
+    return [0, 1, 2].map(k => genSentence(row, 'sablon', 'fejl', k + 1, renderTemplate(skeleton, { facts }, k), NF_DATE))
+  })
+}
+/** a fejlesztési készlet: soronként 3 sablonos + 3 AI; v2.28: a végén a bölcsességfog-csoport; v2.29: utána a „nem illő fog” csoport */
 export function devSentences(): GenSentence[] {
-  return [...lfDevSentences(), ...wiseSentences()]
+  return [...lfDevSentences(), ...wiseSentences(), ...nfSentences()]
 }
 function lfDevSentences(): GenSentence[] {
   return LF_ROWS.flatMap(row => {

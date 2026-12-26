@@ -14,6 +14,7 @@ import { ensureV219 } from '~/utils/v219'
 import { ensureV219b } from '~/utils/v219b'
 import { ensureV220 } from '~/utils/v220'
 import { ensureV226 } from '~/utils/v226'
+import { ensureV229Scope } from '~/utils/toothScope'
 import { emptyDemo, fillRandom, type RandomResult } from '~/utils/demoData'
 import { ensureV211b } from '~/utils/v211b'
 import { ensureV211c } from '~/utils/v211c'
@@ -58,6 +59,8 @@ export const useDataStore = defineStore('data', () => {
     ensureV213(loaded)
     // v2.26a 8. pont: a telephely finanszírozási alapértéke (Cooldent: magán) – a meglévő böngészőadat migrációja
     ensureV226(loaded)
+    // v2.29 6. pont: a díjlista érvényességi adata (milyen fogra érvényes a kezelés) – a meglévő böngészőadat migrációja
+    ensureV229Scope(loaded)
     markDueReminders(loaded)
     setSynonyms(loaded.settings.synonyms)
     db.value = loaded
@@ -75,7 +78,7 @@ export const useDataStore = defineStore('data', () => {
     const repo = useRepository()
     stopWatch?.()
     await repo.reset()
-    const fresh = ensureV226(ensureV213(ensureV212b(ensureV25(ensureV24(seed())))))
+    const fresh = ensureV229Scope(ensureV226(ensureV213(ensureV212b(ensureV25(ensureV24(seed()))))))
     markDueReminders(fresh)
     await repo.save(fresh)
     db.value = fresh

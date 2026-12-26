@@ -23,7 +23,8 @@ export function examCases(list = examSentences()): Case[] {
     ops(s.facts.elvégzett, false); ops(s.facts.javaslat, true)
     ;(s.facts.anyag || []).forEach(item => want.push({ k: 'mat', item, said: item }))
     // v2.27 1. pont 1.: a generált készletben a fog nélküli elvárt kezelés fog nélkül helyes
-    out.push({ id, text: s.text, want, tags: { kategoria: s.cat, forras: s.source }, toothless: 'helyes' })
+    // v2.29 6. pont 6.: a nem lefedettségi csoportok (BF-, NF-) soronként is (a meglévő BF-sorok eredménye nem romolhat)
+    out.push({ id, text: s.text, want, tags: { kategoria: s.cat, forras: s.source, ...(s.lf.startsWith('LF-') ? {} : { sor: s.lf }) }, toothless: 'helyes' })
   })
   return out
 }
@@ -32,8 +33,8 @@ const cell = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 /** Molio_diktalasi_mondatkeszlet.csv (pontosvesszővel, UTF-8 BOM-mal – Excelben és Drive-on is megnyílik) */
 export function sentenceCsv(): string {
   const head = ['azonosító', 'LF', 'kategória', 'készlet', 'forrás', 'dátum', 'modell', 'mondat', ...LF_CATS, 'nem várt (téves)']
-  // v2.28: a bölcsességfog-csoport (BF-…) a lefedettségi sorok után
-  const lf = (s: GenSentence) => (s.lf.startsWith('LF-') ? lfNo(s.lf) : 10000 + Number(s.lf.slice(3)))
+  // v2.28: a bölcsességfog-csoport (BF-…) a lefedettségi sorok után; v2.29: utána a „nem illő fog” csoport (NF-…)
+  const lf = (s: GenSentence) => (s.lf.startsWith('LF-') ? lfNo(s.lf) : (s.lf.startsWith('NF-') ? 20000 : 10000) + Number(s.lf.slice(3)))
   const all = [...devSentences(), ...examSentences()].sort((a, b) => lf(a) - lf(b))
   const rows = all.map(s => [s.id, s.lf, s.cat, s.split === 'fejl' ? 'fejlesztési' : 'vizsga', s.source, s.date, s.model || '', s.text, ...LF_CATS.map(c => factCell(s.facts, c)), LF_CATS.flatMap(c => (s.absent?.[c] || []).map(v => `${c}:${v}`)).join(' ')])
   return '\ufeff' + [head, ...rows].map(r => r.map(cell).join(';')).join('\r\n') + '\r\n'

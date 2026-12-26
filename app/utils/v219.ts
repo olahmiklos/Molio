@@ -5,7 +5,7 @@
 // – kereső (ékezet nélkül, kulcsszóra / szinonimára), „Gyakori” sor (utolsó 90 nap), csoportok ki-be kapcsolása, tejfog → „Tejfog eltávolítása”,
 // – adat-összefésülés a korábbi demóhasználók böngészőjében tárolt adataival (a saját módosítások megmaradnak).
 // Szabályalapú díjszámítás és választó – AI-funkciót nem érint.
-import { CATALOG_ROWS, type CatRow } from './catalog219'
+import { CATALOG_ROWS, TOOTH_SCOPE, type CatRow } from './catalog219'
 import { addDays, norm, today } from './dates'
 import type { DB, PackageLine, Synonym, TreatmentType } from './types'
 
@@ -159,7 +159,7 @@ export function v219Types(): TreatmentType[] {
       id: code.toLowerCase(), code, group: i.group, unit, name, dur, buffer, price: i.variants[0]?.[1] ?? (i.surf ? i.surf[0] : price),
       ...(i.byTooth ? { byTooth: i.byTooth } : {}), ...(i.surf ? { priceBySurf: i.surf, needsSurface: true } : surface ? { needsSurface: true } : {}),
       ...(i.variants.length ? { variantLabel: i.variants[0]![0] } : {}),
-      toothBound: bound, kw, search, mats: (MATS[code] || []).map(m => ({ ...m })), color: g.color,
+      toothBound: bound, ...(TOOTH_SCOPE[code] ? { toothScope: TOOTH_SCOPE[code] } : {}), kw, search, mats: (MATS[code] || []).map(m => ({ ...m })), color: g.color,
       consent: CONSENT[i.group] || 'altalanos', ...(STATUS_AFTER[code] ? { statusAfter: STATUS_AFTER[code] } : {}), v219: true,
     }
     out.push(base)
