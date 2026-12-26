@@ -196,9 +196,9 @@ describe('v2.27 3. pont és B-158, B-159 – a kezelési store-ban', () => {
 
 describe('verziójelzés (v2.28)', () => {
   it('Demó v2.28 – a specifikáció v2.28 alapján készült, a build dátumával', () => {
-    expect(APP_VERSION).toBe('2.28.0')
-    expect(RELEASE_SHORT).toBe('v2.28')
-    expect(VERSION_LINE).toBe('Demó v2.28 – a specifikáció v2.28 alapján készült')
-    expect(VERSION_BADGE).toMatch(/^Demó v2\.28 · spec 2\.28 · \d{4}-\d{2}-\d{2}$/)
+    expect(APP_VERSION).toBe('2.29.0')
+    expect(RELEASE_SHORT).toBe('v2.29')
+    expect(VERSION_LINE).toBe('Demó v2.29 – a v2.29 módosítási gyűjtő alapján készült')
+    expect(VERSION_BADGE).toMatch(/^Demó v2\.29 · gyűjtő 2\.29 · \d{4}-\d{2}-\d{2}$/)
   })
 })

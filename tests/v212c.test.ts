@@ -12,9 +12,9 @@ const files = walk('../app').filter((f: string) => /\.(vue|ts)$/.test(f))
 
 describe('verziójelzés', () => {
   it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült, a build dátumával a jelvényben', () => {
-    expect(RELEASE_SHORT).toBe('v2.28')
-    expect(VERSION_LINE).toBe('Demó v2.28 – a specifikáció v2.28 alapján készült')
-    expect(VERSION_BADGE).toMatch(/^Demó v2\.28 · spec 2\.28 · \d{4}-\d{2}-\d{2}$/)
+    expect(RELEASE_SHORT).toBe('v2.29')
+    expect(VERSION_LINE).toBe('Demó v2.29 – a v2.29 módosítási gyűjtő alapján készült')
+    expect(VERSION_BADGE).toMatch(/^Demó v2\.29 · gyűjtő 2\.29 · \d{4}-\d{2}-\d{2}$/)
   })
 })
 

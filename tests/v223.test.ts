@@ -213,4 +213,4 @@ describe('B-127: új anyag ismert anyag után', () => {
   })
 })
 
-it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.28.0'); expect(VERSION_LINE).toBe('Demó v2.28 – a specifikáció v2.28 alapján készült') })
+it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.29.0'); expect(VERSION_LINE).toBe('Demó v2.29 – a v2.29 módosítási gyűjtő alapján készült') })

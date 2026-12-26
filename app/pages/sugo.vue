@@ -3,16 +3,21 @@
 import { APP_VERSION, MANUAL, SPEC } from '~/utils/meta'
 import { useUiStore } from '~/stores/ui'
 import { TRAIN_HELP, TRAIN_HELP_DEV, TRAIN_HELP_TITLE } from '~/data/betanitas'
+import { AI_HELP, AI_HELP_TITLE } from '~/data/aiHelp'
 // v2.5 2. pont: a „Diktálás betanítása – lépésről lépésre” fejezet a Súgó oldalon is olvasható (a teszt ágon is frissül; a PDF csak main kiadáskor)
 const route = useRoute()
 const chapter = ref<HTMLElement | null>(null)
+const aiChapter = ref<HTMLElement | null>(null)
 const ui = useUiStore()
 const blocks = computed(() => (ui.devView ? [...TRAIN_HELP, TRAIN_HELP_DEV] : TRAIN_HELP))
 interface ManualMeta { version: string; spec: string; builtAtText: string; branch: string; commit: string; preview: boolean; pages: number }
 const meta = ref<ManualMeta | null>(null)
 const failed = ref(false)
 onMounted(async () => {
-  const toChapter = () => { if (route.query.fejezet === 'betanitas') chapter.value?.scrollIntoView({ block: 'start' }) }
+  const toChapter = () => {
+    const target = route.query.fejezet === 'betanitas' ? chapter.value : route.query.fejezet === 'ai' ? aiChapter.value : null
+    target?.scrollIntoView({ block: 'start' })
+  }
   await nextTick(); toChapter()
   try { meta.value = await $fetch<ManualMeta>(MANUAL.meta, { query: { t: Date.now() } }) } catch { failed.value = true }
   // a kézikönyv adatainak betöltése után a fejezet lejjebb kerülhet: újra odagörget
@@ -21,6 +26,7 @@ onMounted(async () => {
 const TOPICS = [
   ['Kezelés diktálással', 'fogszám és felszín, anyagjavaslat, jóváhagyás, státuszfelvétel'],
   ['Diktálás betanítása', 'lépésről lépésre, mikor hagyd jóvá a javaslatot (lent, ezen az oldalon)'],
+  ['AI a Molióban', 'hol használ AI-t a program, mire figyelj, adatvédelem (lent, ezen az oldalon)'],
   ['Páciens-tájékoztató', 'vázlat → orvosi jóváhagyás → küldés'],
   ['Beleegyező nyilatkozat', 'aláírás tableten, PDF a kartonba'],
   ['Raktár', 'átlagár, gyártási szám és lejárat, rendelési javaslat, visszahívás'],
@@ -63,6 +69,15 @@ const TOPICS = [
         <ol v-if="b.ol"><li v-for="(t, i) in b.ol" :key="'o' + i">{{ t }}</li></ol>
       </template>
       <p class="small muted" style="margin-bottom:0"><NuxtLink to="/beallitasok?tab=train">Diktálás betanítása megnyitása →</NuxtLink></p>
+    </div>
+    <div ref="aiChapter" class="card help-ch" data-test="sugo-ai" style="scroll-margin-top:84px">
+      <h2 style="margin-top:0">{{ AI_HELP_TITLE }}</h2>
+      <template v-for="(b, n) in AI_HELP" :key="n">
+        <h3 v-if="b.h">{{ b.h }}</h3>
+        <p v-for="(t, i) in b.p || []" :key="'p' + i">{{ t }}</p>
+        <ul v-if="b.li?.length"><li v-for="(t, i) in b.li" :key="'l' + i">{{ t }}</li></ul>
+      </template>
+      <p style="margin-bottom:0"><a :href="MANUAL.pdf" target="_blank" rel="noopener" data-test="sugo-ai-pdf">Felhasználói kézikönyv (PDF) →</a></p>
     </div>
     <div class="card">
       <h2>Miről szól?</h2>

@@ -322,7 +322,7 @@ A kezelés képernyőn a **Státuszfelvétel** gombbal válthatsz. Mondd fogról
 
 # Diktálás betanítása – lépésről lépésre
 
-Ez a fejezet a main ági (fogorvosoknak szóló) egyszerű nézetet írja le. A teszt ági részleteket a fejezet végén a „Fejlesztői nézet (csak a teszt ágon)” szakasz tartalmazza.
+Ez a fejezet a fogorvosoknak szóló egyszerű nézetet írja le.
 
 ## Mire való?
 
@@ -367,13 +367,6 @@ A kulcskérdés nem az, hogy hasonlít-e a két szó, hanem ez: **előfordulhat,
 - Új eszköz vagy új mikrofon esetén.
 - Ha a diktálás újra gyakran téveszt. Ismételt betanításnál az Összefoglaló megmutatja, javult-e az előzőhöz képest; az **Újrakezdés** gombbal bármikor újraindítható.
 
-## Fejlesztői nézet (csak a teszt ágon)
-
-- A szakaszok mellett százalék látszik, felismerőnként feliratozva (pl. „Whisper: 80% – böngésző: 70%”): mindegyik a saját felirata szerinti felismerőre vonatkozik; a jobbat a program magától kezeli.
-- A szavas minősítés határai: jó 90% felett, közepes 75–89%, gyenge 75% alatt.
-- Az Összefoglalóban a felismerőnkénti és a kategóriánkénti százalék, az Előzményekben a felismerő és a zajszűrés is látszik; a „Fejlesztői részletek” panel a nyers szövegeket mutatja.
-- **(v2.4)** A teszt ágon ezen felül a Beállítások → Diktálás lapon próbabeállítások, a Beállításokban külön **Diktálás-labor** fül, a kezelés képernyőn **Fejlesztői részletek** panel, a Névjegyben a **Látogatások** nézet érhető el. Ezek a main ágon nem jelennek meg, a fogorvosnak nincs velük teendője.
-
 # AI a Molióban
 
 **(v2.13)** A Molio néhány helyen mesterséges intelligenciát (AI-t) használ, hogy kevesebb időt kelljen az adminisztrációval tölteni. Ez a fejezet leírja, mire jó, mire nem, és mire kell figyelni.
@@ -409,7 +402,7 @@ Az AI által írt mondatokat kis ✦ jel mutatja (rámutatva: „AI-javaslat”)
 
 Ha az AI hibás, félrevezető vagy nem diktált tartalmat ír, ne hagyja jóvá; javítsa, és jelezze a rendelő Molio-felelősének vagy a fejlesztőnek, hogy a hiba kivizsgálható legyen.
 
-Az első AI-funkció használatakor a program egyszer rövid tájékoztatót mutat.
+Az első AI-funkció használatakor a program egyszer rövid tájékoztatót mutat; a **Részletek** link a Súgó „AI a Molióban” részét nyitja meg.
 
 # Páciens-tájékoztató orvosi jóváhagyással
 
@@ -551,7 +544,7 @@ A páciens kartonján a nap fejlécében lévő **Számla előkészítése** gom
 
 # Beállítások
 
-A **Beállítások → Névjegy / Verzió** mutatja a program verzióját („Demó v2.28 – a specifikáció v2.28 alapján készült”), a build idejét és a kódazonosítót, a használt felismerőt és AI-modellt, a diktálás-értelmezés pontossági mérését (tesztkészlet, az előző kiadáshoz képest), itt van a **Frissítés keresése** gomb és a másolható verzióadat (hibabejelentéshez). A teszt- és a demókörnyezetet jelölés különbözteti meg.
+A **Beállítások → Névjegy / Verzió** mutatja a program verzióját („Demó v2.29 – a v2.29 módosítási gyűjtő alapján készült”), a build idejét és a kódazonosítót, a használt felismerőt és AI-modellt, a diktálás-értelmezés pontossági mérését (tesztkészlet, az előző kiadáshoz képest), itt van a **Frissítés keresése** gomb és a másolható verzióadat (hibabejelentéshez). A teszt- és a demókörnyezetet jelölés különbözteti meg.
 
 - **Súgó és kézikönyv (v2.4):** a Beállítások lap tetején lévő sor a Súgót és a letölthető PDF-kézikönyvet nyitja meg.
 - **Klinika:** név, cím, telefon, a naptár első és utolsó sávja (v2.4: a rendelési időt a beosztás adja), a tejfogazat javaslatának korhatára, a ráhagyás hossza, a mintaadatok visszaállítása.
@@ -562,7 +555,6 @@ A **Beállítások → Névjegy / Verzió** mutatja a program verzióját („De
 - A **Beosztás → Rendelő (alaprajz)** részben új rendelő vehető fel (automatikus sorszámozott névvel, pl. „3. rendelő”, átírható), a rendelő, a váróterem és az egyéb helyiségek a **Törlés** gombbal törölhetők (megerősítéssel). Ha a rendelőhöz orvos vagy jövőbeli időpont tartozik, előbb át kell rendelni; ha csak múltbeli adat kapcsolódik hozzá, törlés helyett inaktiválható (az alaprajzról és a választókból eltűnik, a múltbeli adatokban megmarad).
 - **Értesítések:** az alapértelmezett emlékeztető és az SMS-, e-mail-sablonok előnézettel.
 - **Kezelési csomagok:** kezeléstípusonként az alapidő, a ráhagyás, a díj (tömésnél felszínszám szerint), a kontroll-meghívó időköze, a beleegyező nyilatkozat sablonja, a szín, a diktálási kulcsszavak és az anyagcsomag (alkalmanként, foganként vagy felszínenként). 
-- **Diktálás (v2.3):** felismerő-választó (pontos / alap), élő előnézet, zajszűrés, hasonlósági érzékenység, AI-értelmezés kapcsoló, az AI hozzáadott értéke és az „Így diktálj” súgó.
 - **Parodontális státusz (v2.12):** kapcsoló; kikapcsolva a Paro-státusz mód és a kartonon a parodontális kártya nem jelenik meg.
 - **Klinika – tájékoztató (v2.10):** kapcsolók arra, hogy a páciensnek küldendő tájékoztatóból mi legyen alapbeállítás.
 - **Diktálás (v2.7–v2.11):** a **Tanult javítások** listája (az első javítás után „Tanult javaslat”, a második egyező javítás után automatikus szabály) egyenként törölhető.

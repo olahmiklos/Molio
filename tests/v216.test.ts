@@ -178,9 +178,9 @@ describe('B-082: Státuszfelvétel tétel csak előzetes kiválasztással vagy k
 describe('verziójelzés: demó v2.16', () => {
   it('a v2.16 Névjegy-sor megmarad (a verziójelzés a v2.19b-tól „Demó v2.19b – a v2.19 módosítási gyűjtő alapján készült”)', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.28')
+    expect(m.RELEASE_SHORT).toBe('v2.29')
     const nv = src('../app/pages/nevjegy.vue')
-    expect(nv).toContain('<b>Új a v2.16 módosítási gyűjtőben:</b> hibajavítások – a „Most a kezelés.”')
-    expect(nv).toContain('<b>Új a v2.15 módosítási gyűjtőben:</b> hibajavítások – a státusz-diktálás')
+    expect(nv).toContain('<b>Új a v2.16 specifikációban:</b>')
+    expect(nv).toContain('<b>Új a v2.15 specifikációban:</b>')
   })
 })

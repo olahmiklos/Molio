@@ -1,17 +1,17 @@
 // A program verziója és a specifikáció, amely alapján készült
 declare const __MOLIO_BUILD__: { commit: string; branch: string; builtAt: string } | undefined
 
-export const APP_VERSION = '2.28.0'
-/** a verziójelzés alapja: demó v2.28 (main-kiadás, a specifikáció v2.28 alapján) */
-export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.28'
+export const APP_VERSION = '2.29.0'
+/** a verziójelzés alapja: demó v2.29 (teszt ági kiadás a v2.29 módosítási gyűjtő alapján) */
+export const APP_LABEL = 'Molio – bemutató (demó) verzió v2.29'
 /** a kiadás rövid jelölése (a teszt ági részkiadásoknál betűvel: v2.13a, v2.13b…) */
-export const RELEASE_SHORT = 'v2.28'
+export const RELEASE_SHORT = 'v2.29'
 /** a módosítási gyűjtő, amely alapján a részkiadás készült (a main-kiadásnál a specifikáció verziója) */
-export const COLLECTOR = 'v2.28'
+export const COLLECTOR = 'v2.29'
 /** részkiadásnál a gyűjtő megvalósított pontjai (üres = a teljes gyűjtő; a v2.12a a v2.12 gyűjtő 1. pontja, a v2.12b a 2. és 3. pontja – a felirat a feladat szerint pontlista nélkül) */
 export const COLLECTOR_POINTS = ''
 /** true: a kiadás a kész specifikáción alapul (main-kiadás); false: a teszt ági részkiadás a még ki nem adott gyűjtőn alapul */
-export const SPEC_RELEASE = true
+export const SPEC_RELEASE = false
 export const SPEC = {
   title: 'Molio_fogorvosi_szoftver_specifikacio_v2.28',
   name: 'Molio — Fogorvosi Szoftver — Funkcionális Specifikáció',

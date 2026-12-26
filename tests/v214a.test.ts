@@ -66,8 +66,8 @@ describe('2. pont (B-070): Névjegy – nincs elírás az újdonság-sorokban, v
   it('a v2.9 sor egy vesszővel', () => {
     expect(n).toContain('a böngésző felismerője veszi át, és a program közli a hiba okát.')
   })
-  it('„Új a v2.14 módosítási gyűjtőben: …” sor, a v2.13 sora után', () => {
-    expect(n).toMatch(/<b>Új a v2\.14 módosítási gyűjtőben:<\/b>/)
+  it('„Új a v2.14 specifikációban: …” sor, a v2.13 sora után', () => {
+    expect(n).toMatch(/<b>Új a v2\.14 specifikációban:<\/b>/)
     expect(n.indexOf('Új a v2.14')).toBeGreaterThan(n.indexOf('Új a v2.13'))
     expect(lines.find(l => l.includes('Új a v2.14'))).toMatch(/nem diagnosztizál/)
   })
@@ -111,8 +111,8 @@ describe('5. pont (B-073): a páciensnek küldött változat a pácienst szólí
 describe('verziójelzés (v2.14)', () => {
   it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján készült; egy verzióforrás (meta.ts)', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.28')
-    expect(m.VERSION_LINE).toBe('Demó v2.28 – a specifikáció v2.28 alapján készült')
-    expect(m.APP_VERSION).toBe('2.28.0')
+    expect(m.RELEASE_SHORT).toBe('v2.29')
+    expect(m.VERSION_LINE).toBe('Demó v2.29 – a v2.29 módosítási gyűjtő alapján készült')
+    expect(m.APP_VERSION).toBe('2.29.0')
   })
 })

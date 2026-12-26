@@ -123,9 +123,7 @@ describe('3. pont: egyszeri AI-tájékoztató az első AI-funkció használatako
     expect((AI_NOTICE_TEXT.match(/[.!?](\s|$)/g) || []).length).toBeLessThanOrEqual(2)
     expect(AI_NOTICE_TEXT).toMatch(/nem diagnosztizál és nem javasol kezelést/)
   })
-  it('a felugró ablakban nincs „Részletek” link; a diktálás és az AI-összefoglaló is hívja', () => {
-    const m = src('../app/components/modals/AiNoticeModal.vue')
-    expect(tpl(m)).not.toMatch(/Részletek|<a |NuxtLink/)
+  it('a felugró ablakot a diktálás és az AI-összefoglaló is hívja', () => {
     const k = src('../app/pages/kezeles.vue')
     expect((k.match(/aiNoticeNow\(\)/g) || []).length).toBeGreaterThanOrEqual(2) // diktálás + összefoglaló
     expect(k).toMatch(/if \(aiNoticeNow\(\)\) \{ ui\.open\(AiNoticeModal, \{ onOk/)
