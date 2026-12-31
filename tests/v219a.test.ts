@@ -274,7 +274,7 @@ describe('1. pont (B-091): új kiadás után az új verzió fut', () => {
 
 describe('verziójelzés', () => {
   it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján; a Névjegyben új sor, a korábbiak megmaradnak', () => {
-    expect(VERSION_LINE).toBe('Demó v2.29 – a v2.29 módosítási gyűjtő alapján készült')
+    expect(VERSION_LINE).toBe('Demó v2.30 – a v2.30 módosítási gyűjtő alapján készült')
     const nv = src('../app/pages/nevjegy.vue')
     expect(nv).toContain('<b>Új a v2.19 specifikációban:</b>')
     expect(nv.indexOf('Új a v2.19 ')).toBeGreaterThan(nv.indexOf('Új a v2.18'))

@@ -289,9 +289,9 @@ afterEach(() => { vi.unstubAllGlobals() })
 describe('verziójelzés (v2.15)', () => {
   it('Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült (v2.18-tól); egy verzióforrás (meta.ts); a v2.15 Névjegy-sor megmarad', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.29')
-    expect(m.VERSION_LINE).toBe('Demó v2.29 – a v2.29 módosítási gyűjtő alapján készült')
-    expect(m.APP_VERSION).toBe('2.29.0')
+    expect(m.RELEASE_SHORT).toBe('v2.30')
+    expect(m.VERSION_LINE).toBe('Demó v2.30 – a v2.30 módosítási gyűjtő alapján készült')
+    expect(m.APP_VERSION).toBe('2.30.0')
     const n = src('../app/pages/nevjegy.vue')
     expect(n).toMatch(/<b>Új a v2\.15 specifikációban:<\/b>/)
     expect(n.indexOf('Új a v2.15')).toBeGreaterThan(n.indexOf('Új a v2.14'))
