@@ -161,6 +161,8 @@ export const GEN_NF: [string, { fogszám?: string[]; elvégzett?: string[]; java
   ['{t:36} tejfog eltávolítása.', { fogszám: ['36'], elvégzett: ['ss02'] }],
   ['{Tejfog eltávolítása a 46-oson.|A 46-oson tejfog eltávolítása.|Tejfog eltávolítása, 46-os.}', { fogszám: ['46'], elvégzett: ['ss02'] }],
   ['{t:75} tejfog eltávolítása{, és| és|, valamint} {t:36} tömés.', { fogszám: ['75', '36'], elvégzett: ['75:ss02', '36:tomes'] }],
+  // v2.30 1. pont 4. (B-169): a tejfog-kezelés nem illő fogon – a fogválasztó elvárt kínálata a tejfogak (a mérce „kínálat” ellenőrzése)
+  ['{Tejfog eltávolítása a 36-oson.|A 36-os tejfog eltávolítása.|Tejfog-eltávolítás, 36-os fog.}', { fogszám: ['36'], elvégzett: ['ss02'] }],
   // maradó fog
   ['{t:51} kerámia {héj|héj készült|héj felhelyezve}.', { fogszám: ['51'], elvégzett: ['fe04'] }],
   ['{Cirkónium korona a 54-esen.|A 54-esen cirkónium korona.|Cirkónium korona, 54-es.}', { fogszám: ['54'], elvégzett: ['ko03'] }],

@@ -20,6 +20,7 @@ setActivePinia(createPinia())
 if (process.argv.includes('--halo-anyag-nelkul')) globalThis.__molioNetMats = false
 const { useDataStore } = await import('../app/stores/data')
 const { useTreatmentStore } = await import('../app/stores/treatment')
+const { fitsToothScope, toothScopeOf } = await import('../app/utils/toothScope')
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 // v2.26 7. pont: az új, elkülönített vizsgakészlet (generált mondatok) csak a külön --uj-vizsga kapcsolóval fut
 const uj = process.argv.includes('--uj-vizsga')
@@ -40,7 +41,7 @@ function signals() {
     const b = tx.askBlock
     // v2.27 2. pont: a biztonsági háló sorai kérdésként számítanak (a felesleges kérdés mérése), koppintás nélkül; a fog-előtag szerint is lefedik az elemet
     const net = new Set(tx.netLines || [])
-    return { qs: [...b.questions.map(q => ({ text: [q.title, q.heard, ...(q.choices || []).map(c => c.label)].join(' '), pre: q.suggested !== undefined })), ...[...net].map(t => ({ text: t, pre: false, net: true, teeth: (t.match(/^((?:\d\d, )*\d\d)\. fog: /)?.[1] || '').split(', ').filter(Boolean).map(Number) }))], shown: [...b.notUnderstood.filter(t => !net.has(t)), ...b.rest.map(q => q.title + ' ' + (q.heard || ''))] }
+    return { qs: [...b.questions.map(q => ({ text: [q.title, q.heard, ...(q.choices || []).map(c => c.label)].join(' '), pre: q.suggested !== undefined, sug: q.suggested, offer: q.pick === 'tooth' ? [...(q.choices || []).map(c => Number(c.id)).filter(n => n > 10), ...(q.teeth || [])] : null, fog: q.pick === 'tooth' })), ...[...net].map(t => ({ text: t, pre: false, net: true, teeth: (t.match(/^((?:\d\d, )*\d\d)\. fog: /)?.[1] || '').split(', ').filter(Boolean).map(Number) }))], shown: [...b.notUnderstood.filter(t => !net.has(t)), ...b.rest.map(q => q.title + ' ' + (q.heard || ''))] }
   }
   const qs = []
   const add = t => qs.push({ text: t, pre: false })
@@ -54,7 +55,7 @@ function signals() {
   return { qs, shown: [] }
 }
 const cases = uj ? examCases() : ujFejl ? examCases(devSentences()) : build(set)
-const R = { elem: 0, jo: 0, jelzett: 0, szotlan: 0, teves: 0, kerdes: 0, felesleges: 0, koppintas: 0, n: cases.length, hibatlan: 0, szotlanDiktalas: 0, tevesDiktalas: 0, halo: 0, haloTalalt: 0 }
+const R = { elem: 0, jo: 0, jelzett: 0, szotlan: 0, teves: 0, kerdes: 0, felesleges: 0, koppintas: 0, n: cases.length, hibatlan: 0, szotlanDiktalas: 0, tevesDiktalas: 0, halo: 0, haloTalalt: 0, feleslegesUj: 0, eloreJo: 0, kinalatHiba: 0, kinalatKerdes: 0 }
 const by = {}, worst = [], distQ = {}, causes = Object.fromEntries(CAUSES.map(k => [k, 0]))
 const tag = (k, v, f) => { const g = (by[k] ||= {}), o = (g[v] ||= { elem: 0, szotlan: 0, teves: 0, kerdes: 0, n: 0 }); Object.entries(f).forEach(([a, b]) => { o[a] += b }) }
 for (const c of cases) {
@@ -83,7 +84,7 @@ for (const c of cases) {
     const garbled = () => { const t = flat(c.text).split(' '); const near = t.filter(x => words.some(y => x.length >= 4 && lev(x.slice(0, 5), y) <= 2)).map(x => x); return near }
     const g = q.length || sigS.some(cover) ? [] : garbled()
     const q2 = q.length ? q : sigQ.filter(x => g.some(y => x.t.includes(y)))
-    q2.forEach(x => { x.hit = true })
+    q2.forEach(x => { x.hit = true; (x.ws ||= []).push(w) })
     if (q2.length || sigS.some(cover) || sigS.some(t => g.some(y => t.includes(y)))) { flagged++; R.jelzett++ } else { lost++; R.szotlan++; causes[silentCause(sc, w, done, sug)]++; silent.push(`${w.k}:${w.tooth ?? ''}:${w.type || w.item || w.name}`) }
   }
   const ops = c.want.filter(w => w.k === 'op')
@@ -95,6 +96,16 @@ for (const c of cases) {
   const realQ = sigQ.filter(x => !x.net)
   const nq = realQ.length + rowQ, extra = sigQ.filter(x => !x.hit).length + rowQ
   const tapN = realQ.filter(x => !x.pre).length + (realQ.some(x => x.pre) ? 1 : 0) + rowQ
+  // v2.30 2. pont 1.: felesleges kérdés (új meghatározás) = a régi (egyetlen hiányzó elemre sem vonatkozó kérdés, háló-sor) + az a kérdés, amelyre a helyes válasz
+  // az előre kijelölt érték volt, vagy a meglévő adatokból egyértelműen következett (a fogkérdés egyetlen felajánlott, illő foga a helyes)
+  const answerOf = w => (w.k === 'op' ? (w.tooth != null ? String(w.tooth) : null) : w.k === 'mat' ? w.item : null)
+  const redundant = realQ.filter(x => x.hit && (x.ws || []).some(w => { const a = answerOf(w); if (a == null) return false; if (x.sug !== undefined && x.sug === a) return true; return !!x.fog && Array.isArray(x.offer) && new Set(x.offer).size === 1 && String(x.offer[0]) === a }))
+  R.feleslegesUj += extra + redundant.length; R.eloreJo += redundant.length
+  // v2.30 1. pont 4. (B-169): a fogválasztó kínálata – a fog nélkül maradt, érvényességi adattal bíró kezelés kérdése csak illő fogat kínálhat
+  realQ.filter(x => x.fog && x.offer && (x.ws || []).some(w => w.k === 'op' && w.tooth == null && toothScopeOf(db.types, w.type))).forEach(x => {
+    R.kinalatKerdes++; const sc = (x.ws || []).map(w => toothScopeOf(db.types, w.type)).find(Boolean)
+    if (!x.offer.length || x.offer.some(n => !fitsToothScope(sc, n))) R.kinalatHiba++
+  })
   R.halo += sigQ.length - realQ.length; R.haloTalalt += sigQ.filter(x => x.net && x.hit).length
   R.teves += wrong.length; R.kerdes += nq; R.felesleges += extra; R.koppintas += tapN
   distQ[nq] = (distQ[nq] || 0) + 1
@@ -111,7 +122,7 @@ function allowed(d, c) { const t = norm(c.text); return (d.type === 'kontroll' &
 function matAllowed(m, c) { const t = norm(c.text); return (/^impl/.test(m) && /implant/.test(t)) || (m === 'leny' && /lenyomat/.test(t)) || (m === 'ideig' && /ideiglenes/.test(t)) || (/^komp3?$/.test(m) && /kompozit/.test(t)) || (m === 'cement' && /cement/.test(t)) || (m === 'obl' && /oblit/.test(t)) || (m === 'polir' && /poliroz/.test(t)) || (m === 'gutta' && /gyokertom/.test(t)) }
 const p1 = (a, b) => Math.round(a / Math.max(1, b) * 1000) / 10, p2 = (a, b) => Math.round(a / Math.max(1, b) * 100) / 100
 const out = { keszlet: set, szamolas: fix ? 'javított (v2.27)' : 'régi', diktalas: R.n, kimondottElem: R.elem, helyes: `${R.jo} (${p1(R.jo, R.elem)}%)`, jelzett: `${R.jelzett} (${p1(R.jelzett, R.elem)}%)`, szotlanVeszteseg: `${R.szotlan} (${p1(R.szotlan, R.elem)}%)`, szotlanDiktalas: `${R.szotlanDiktalas} (${p1(R.szotlanDiktalas, R.n)}%)`, tevesTetel: R.teves, tevesDiktalas: `${R.tevesDiktalas} (${p1(R.tevesDiktalas, R.n)}%)`,
-  feleslegesKerdes: R.felesleges, feleslegesPerDiktalas: p2(R.felesleges, R.n), szotlanOkok: causes, haloSor: R.halo, haloTalalt: R.haloTalalt, kerdesPerDiktalas: p2(R.kerdes, R.n), koppintasPerDiktalas: p2(R.koppintas, R.n), kerdesEloszlas: distQ, hibatlanDiktalas: `${R.hibatlan} (${p1(R.hibatlan, R.n)}%)`, bontas: Object.fromEntries(Object.entries(by).map(([k, g]) => [k, Object.fromEntries(Object.entries(g).map(([v, o]) => [v, `szótlan ${o.szotlan}/${o.elem}, téves ${o.teves}, kérdés ${p2(o.kerdes, o.n)}`]))])) }
+  feleslegesKerdes: R.felesleges, feleslegesPerDiktalas: p2(R.felesleges, R.n), feleslegesUj: R.feleslegesUj, feleslegesUjPerDiktalas: p2(R.feleslegesUj, R.n), eloreKijeloltJo: R.eloreJo, kinalat: `${R.kinalatKerdes - R.kinalatHiba}/${R.kinalatKerdes} illő`, szotlanOkok: causes, haloSor: R.halo, haloTalalt: R.haloTalalt, kerdesPerDiktalas: p2(R.kerdes, R.n), koppintasPerDiktalas: p2(R.koppintas, R.n), kerdesEloszlas: distQ, hibatlanDiktalas: `${R.hibatlan} (${p1(R.hibatlan, R.n)}%)`, bontas: Object.fromEntries(Object.entries(by).map(([k, g]) => [k, Object.fromEntries(Object.entries(g).map(([v, o]) => [v, `szótlan ${o.szotlan}/${o.elem}, téves ${o.teves}, kérdés ${p2(o.kerdes, o.n)}`]))])) }
 console.log(JSON.stringify(out, null, 1))
 const save = process.argv.find(a => a.startsWith('--ment='))?.slice(7)
 if (save) writeFileSync(save, JSON.stringify(out, null, 1) + '\n')

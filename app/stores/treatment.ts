@@ -19,7 +19,7 @@ import { freeSlots } from '~/utils/calendar'
 import { ageOn } from '~/utils/dates'
 import { itemFee, pkgForItems, recordForAppt, typeNames } from '~/utils/logic'
 import { allTeeth, SURFACE_ORDER, toothLabel, validTooth } from '~/utils/teeth'
-import { scopeChoices, toothScopeOf } from '~/utils/toothScope'
+import { scopeAgeWarn, scopeChoices, scopeTeeth, toothScopeOf } from '~/utils/toothScope'
 import { guessDocType } from '~/utils/defaults'
 import { useRepository } from '~/repositories'
 import { consumeStock, expiredOnly, previewLots, returnStock, type LotAsk } from '~/utils/stock'
@@ -1685,7 +1685,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const wHeard = [...new Set(wl.map(p => p.heard).filter((n): n is number => !!n))], wHint = [...new Set(wl.map(p => p.hint).filter((n): n is number => !!n))]
       const sCand = scope ? [...wHint, ...scopeChoices(scope, cand)] : cand
       // az egymás után, fog nélkül mondott műveletek egy kérdés („Gyökérkezelés, gyógyszeres betét – melyik fog?”)
-      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: (wHeard.length ? `hallott: ${wHeard.join(', ')} – ` : '') + [...new Set(un.map(heardType))].join(' … '), choices: toothCh(scope === 'wisdom' ? [18, 28, 38, 48] : sCand), ...(scope && wHint.length === 1 ? { suggested: String(wHint[0]) } : {}), pick: 'tooth', hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
+      // v2.30 1. pont (B-169): a gyors gombok és a „Fog…” legördülő a kezeléshez illő fogakat kínálja (tejfog-kezelésnél a tejfogakat), a páciens kora szerinti
+      // életszerűségi jelzés a kérdésnél szól; a választás megmarad, magától semmi nem kerül be (válasz nélkül „Tisztázandó”)
+      const pt = db.value.patients.find(v => v.id === x.patientId), age = pt?.birth ? ageOn(pt.birth, x.date) : null
+      const warn = scopeAgeWarn(scope, age, db.value.settings.primaryAgeLimit ?? 14)
+      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: (wHeard.length ? `hallott: ${wHeard.join(', ')} – ` : '') + [...new Set(un.map(heardType))].join(' … '), choices: toothCh(scope === 'wisdom' ? [18, 28, 38, 48] : sCand), ...(scope && wHint.length === 1 ? { suggested: String(wHint[0]) } : {}), pick: 'tooth',
+        ...(scope ? { teeth: scopeTeeth(scope) } : {}), ...(warn ? { warn } : {}), hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
         run: c => { posFlags.value.forEach(f => { x.resolved[f.key] = c }); setT(un, Number(c)) } })
     }
     // v2.28 2. pont (eldöntött kérdés): a fokozat nélkül mondott bölcsességfog-eltávolításnál a fogszám mellett a fokozatra is rákérdez; válasz nélkül a tétel

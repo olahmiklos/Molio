@@ -3,7 +3,7 @@
 // nem érvényes a kezelésre, a tétel nem kerül kérdés nélkül a fogra: fog nélkül jön létre, a „melyik fog?” kérdés a hallott fogszámot mutatja,
 // az oldal / állcsont szerint illő fog előjelölt (magától nem kerül be). Új kezelés–fog szabály kód nélkül, a díjlista adatával jön létre.
 import { TOOTH_SCOPE } from './catalog219'
-import { isPrimary, validTooth } from './teeth'
+import { isPrimary, selectTeeth, validTooth } from './teeth'
 import type { DB, ToothScope, TreatmentType } from './types'
 
 export const isWisdomTooth = (n: number) => n >= 11 && n <= 48 && n % 10 === 8 && validTooth(n)
@@ -42,6 +42,19 @@ export function scopeChoices(scope: ToothScope, cands: number[]): number[] {
   return cands.filter(n => fitsToothScope(scope, n))
 }
 
+/** v2.30 1. pont (B-169): a „melyik fog?” kérdés legördülőjének kínálata a díjlista érvényességi adata szerint (általános, nem tejfog-specifikus):
+ * tejfogra szóló kezelésnél a tejfogak (51–55, 61–65, 71–75, 81–85), bölcsességfognál a nyolcasok, maradó fogra szólónál a maradó fogak – a páciens fogazatától függetlenül */
+export function scopeTeeth(scope: ToothScope): number[] {
+  return [...selectTeeth('permanent'), ...selectTeeth('primary')].filter((n, i, a) => a.indexOf(n) === i && fitsToothScope(scope, n))
+}
+/** v2.30 1. pont 2.: életszerűségi jelzés a kérdésnél, ha a kezelés a páciens kora alapján nem életszerű (a meglévő kor-szabály határai: tejfog-korhatár, maradó fog 6 év alatt).
+ * Csak jelzés: a választás megmarad (a ritka, felnőttkori perzisztáló tejfog is rögzíthető), magától semmi nem kerül be. */
+export function scopeAgeWarn(scope: ToothScope | undefined, age: number | null | undefined, ageLimit = 14): string | undefined {
+  if (!scope || age === null || age === undefined) return undefined
+  if (scope === 'primary' && age >= Math.max(ageLimit, 14)) return `Tejfogra szóló kezelés ${age} éves páciensnél – biztosan tejfog? (felnőttnél ritka, megmaradt tejfog lehet)`
+  if ((scope === 'permanent' || scope === 'permanentRange' || scope === 'wisdom') && age < 6) return `Maradó fogra szóló kezelés ${age} éves páciensnél – biztosan maradó fog?`
+  return undefined
+}
 /** v2.29 6. pont: a díjlista érvényességi adatának pótlása a meglévő (böngészőben tárolt) díjlistához – a már megadott adat megmarad */
 export function ensureV229Scope(db: DB): DB {
   db.types.forEach(t => {

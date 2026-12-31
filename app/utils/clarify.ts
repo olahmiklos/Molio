@@ -21,6 +21,10 @@ export interface AskQ {
   suggested?: string
   /** szabad választás is: bármely fog / meglévő anyag; új anyagnál a név javítható */
   pick?: 'tooth' | 'item'
+  /** v2.30 1. pont (B-169): a „Fog…” legördülő kínálata (a díjlista érvényességi adata szerint); nincs: a páciens fogazata */
+  teeth?: number[]
+  /** v2.30 1. pont 2.: életszerűségi jelzés a kérdésnél (csak jelzés, a választás megmarad) */
+  warn?: string
   /** v2.26b 5. pont 4.: AI-javaslat (AI-jelölés; csak koppintásra kerül be) */
   ai?: boolean
   name?: string
