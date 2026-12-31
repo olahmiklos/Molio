@@ -16,7 +16,6 @@ const names = reactive<Record<string, string>>({})
 const nameOf = (q: AskQ) => names[q.key] ?? q.name ?? ''
 const choose = (q: AskQ, c: string) => tx.answerAsk(q.key, c === 'new' ? `new:${nameOf(q)}` : c)
 function other(q: AskQ, e: Event) { const el = e.target as HTMLSelectElement, v = el.value; el.value = ''; if (v) tx.answerAsk(q.key, q.pick === 'item' ? 'item:' + v : v) }
-function ok() { b.value.questions.forEach(q => { if (names[q.key] && q.suggested === 'new') choose(q, 'new') }); tx.acceptAsks() }
 /* a hiányzó adatok (nem kérdés): kattintásra pótolható */
 const editing = ref(''), draft = ref('')
 function fill(m: (typeof tx.reqMissing)[number]) { tx.fillReq(m, draft.value); editing.value = ''; draft.value = '' }
@@ -28,7 +27,7 @@ const label = computed(() => [b.value.notUnderstood.length && `Nem értettem (${
   <section v-if="on && (b.done || b.questions.length || b.rest.length || quiet)" class="ask" :class="{ open: b.questions.length }" data-test="kerdesek" aria-label="Kérdések a diktálásról">
     <div class="ask-h"><b data-test="rogzitve">{{ b.done }} tétel rögzítve</b><span v-if="b.questions.length" class="badge b-yellow">{{ b.questions.length }} kérdés</span></div>
     <div v-for="q in b.questions" :key="q.key" class="ask-q" :data-group="q.group" data-test="kerdes">
-      <div class="ask-t"><input v-if="q.name !== undefined && q.suggested === 'new'" class="inp ask-name" aria-label="Az új anyag neve" :value="nameOf(q)" data-test="kerdes-nev" @input="names[q.key] = ($event.target as HTMLInputElement).value"><span v-else>{{ q.title }}</span><span v-if="q.ai" class="badge b-blue ask-ai" title="AI-javaslat a nem értett részre – csak a koppintásodra kerül be; nem diagnosztikai és nem kezelési javaslat" data-test="kerdes-ai">AI</span><small v-if="q.heard" class="muted">„{{ q.heard }}”</small><small v-if="q.warn" class="ask-warn" data-test="kerdes-eletszeru">⚠ {{ q.warn }}</small></div>
+      <div class="ask-t"><input v-if="q.name !== undefined" class="inp ask-name" aria-label="Az új anyag neve" :value="nameOf(q)" data-test="kerdes-nev" @input="names[q.key] = ($event.target as HTMLInputElement).value"><span v-else>{{ q.title }}</span><span v-if="q.ai" class="badge b-blue ask-ai" title="AI-javaslat a nem értett részre – csak a koppintásodra kerül be; nem diagnosztikai és nem kezelési javaslat" data-test="kerdes-ai">AI</span><small v-if="q.heard" class="muted">„{{ q.heard }}”</small><small v-if="q.warn" class="ask-warn" data-test="kerdes-eletszeru">⚠ {{ q.warn }}</small></div>
       <div class="ask-a">
         <button v-for="c in q.choices" :key="c.id" class="btn" :class="{ go: q.suggested === c.id }" type="button" :aria-pressed="q.suggested === c.id" data-test="kerdes-valasz" @click="choose(q, c.id)">{{ c.id === 'new' ? 'Új anyag' : c.label }}</button>
         <select v-if="q.pick === 'tooth'" class="inp" aria-label="Más fog" data-test="kerdes-fog" @change="other(q, $event)"><option value="">{{ q.choices.length ? 'Más fog…' : 'Fog…' }}</option><option v-for="n in (q.teeth || teeth)" :key="n" :value="n">{{ n }}</option></select>
@@ -50,7 +49,7 @@ const label = computed(() => [b.value.notUnderstood.length && `Nem értettem (${
           </template>
         </div>
       </details>
-      <button v-if="b.questions.length" class="btn go ask-ok" type="button" data-test="kerdes-rendben" @click="ok">Rendben</button>
+      <button v-if="b.questions.length" class="btn go ask-ok" type="button" data-test="kerdes-rendben" @click="tx.acceptAsks()">Rendben</button>
     </div>
   </section>
 </template>

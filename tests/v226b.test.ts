@@ -58,7 +58,7 @@ describe('5. pont 2.: a kérdésblokkban', () => {
     const { t, dictate } = await store()
     dictate('36 kompozit tömés, két ampulla ubiszezin')
     const q = t.askBlock.questions.find(v => v.title.startsWith('Új anyag'))
-    expect(q?.suggested).toBe('new')
+    expect(q?.suggested).toBeUndefined() // B-170: új anyagnál nincs előre kijelölt válasz
     expect(src('../app/utils/v226b.ts')).not.toMatch(/learn\(/)
   })
 })

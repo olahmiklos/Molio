@@ -202,8 +202,8 @@ describe('5. pont 1., 1a.: kérdésblokk – semmi nem vész el szó nélkül', 
   it('legfeljebb 3 kérdés, fog › kezelés › anyag; egyetlen „Rendben”; a kimaradó tisztázandó, nem vész el', async () => {
     const l = await load(); l.dictate('Gyökérkezelés. Cerabone. Guidor. Teflon zárás. Biokerámia sealer.')
     expect(l.t.askBlock.questions).toHaveLength(3); expect(l.t.askBlock.questions.map(q => q.group)).toEqual(['fog', 'anyag', 'anyag']); expect(l.t.askBlock.rest).toHaveLength(2)
-    l.t.acceptAsks(); expect(l.db.items.some(i => i.name === 'Cerabone')).toBe(true); expect(l.t.askBlock.questions.length).toBeLessThanOrEqual(1)
-    expect([...l.t.askBlock.questions, ...l.t.askBlock.rest].map(q => q.title)).toEqual(expect.arrayContaining(['Gyökérkezelés – melyik fog?', 'Új anyag: Teflon', 'Új anyag: Biokerámia sealer']))
+    l.t.acceptAsks(); expect(l.db.items.some(i => i.name === 'Cerabone')).toBe(false); expect(l.t.askBlock.questions.length).toBeLessThanOrEqual(2) // B-170: a „Rendben” nem vesz fel új anyagot, a még fel nem tett kettő kerül sorra
+    expect([...l.t.askBlock.questions, ...l.t.askBlock.rest].map(q => q.title)).toEqual(expect.arrayContaining(['Gyökérkezelés – melyik fog?', 'Új anyag: Cerabone', 'Új anyag: Teflon', 'Új anyag: Biokerámia sealer']))
   })
   it('a nem értett rész egy sorban látszik, nem kérdez; a köznapi beszéd és a kiszűrt mondat is', async () => {
     const l = await load(); l.dictate('36-os tömés. A vrumbaló traksziját is mellé igazgattuk finoman. Holnap megyünk a Balatonra horgászni.')

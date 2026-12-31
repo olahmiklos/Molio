@@ -1056,3 +1056,12 @@ gen-nf-14-s3;NF-14;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Bal fel
 gen-nf-15-s1;NF-15;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Tizenhatos kerámia héj.;16;;16:fe04;;;;;;;
 gen-nf-15-s2;NF-15;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;26-os kerámia héj, felhelyezve.;26;;26:fe04;;;;;;;
 gen-nf-15-s3;NF-15;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Bal alsó hatos kerámia héj elkészült.;36;;36:fe04;;;;;;;
+gen-nf-16-s1;NF-16;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Negyvenhatos tömés megvolt.;46;;tomes;;;;;;;
+gen-nf-16-s2;NF-16;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;16-os tömés megtörtént.;16;;tomes;;;;;;;
+gen-nf-16-s3;NF-16;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Bal felső hatos tömés elkészült.;26;;tomes;;;;;;;
+gen-nf-17-s1;NF-17;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Az anesztézia megvolt, a 46-oson tömés.;46;;tomes;;;;;;;
+gen-nf-17-s2;NF-17;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Anesztézia megtörtént, 46-os tömés.;46;;tomes;;;;;;;
+gen-nf-17-s3;NF-17;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;46-os tömés, az érzéstelenítés rendben ment.;46;;tomes;;;;;;;
+gen-nf-18-s1;NF-18;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;26-os foghúzás, simán elment.;26;;huzas;;;;;;;
+gen-nf-18-s2;NF-18;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;A 26-oson foghúzás, minden rendben ment el.;26;;huzas;;;;;;;
+gen-nf-18-s3;NF-18;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Foghúzás a 26-oson, érzéstelenítés megtörtént.;26;;huzas;;;;;;;

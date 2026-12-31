@@ -151,6 +151,8 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
     // „hatos fogovn” – a fogszám utáni „fogon” félrehallása nem fogkő
     .replace(/(?<=(?:[a-z](?:es|os|as)|\d|\d-(?:es|os|as))\s)f[a-z]{2,6}(?![a-z])/g, w => (!/^fog(?:k|h|s|f|$|on$|at$|ra$|nal$|ba|a$|ak)/.test(w) && lev(w, 'fogon') <= 2 && /^f(?:o|g)/.test(w) ? 'fogon' : w))
   t = rewriteV220(t)
+  // B-170: „vezetéses anesztézia” = vezetéses érzéstelenítés (a műveletnév nem anyag, a kezelés nem veszhet el)
+  t = t.replace(/(?<![a-z])vezeteses\s+aneszteziat?(?![a-z])/g, 'vezeteses erzestelenites')
   // v2.25 5. pont 3. (B-145): írásjel-független tagolás – a fog nélküli szakmai töredék az előző mondathoz, az új fog + művelet külön mondatrészbe
   // az ismeretlen szó előtti határ csak az új anyagok kereséséhez kell: a félrehallott szó a javításig a szószerkezetében marad
   const segd = (x: string, names?: Set<string>) => (o.vocab ? addBounds(softenStops(x, o.vocab, isFree), o.vocab, names) : x)

@@ -171,4 +171,8 @@ export const GEN_NF: [string, { fogszám?: string[]; elvégzett?: string[]; java
   // illő (ellenőrző) mondatok – nincs kérdés
   ['{t:36} barázdazárás.', { fogszám: ['36'], elvégzett: ['36:sz05'] }],
   ['{t:46} kerámia héj{.|, felhelyezve.| elkészült.}', { fogszám: ['46'], elvégzett: ['46:fe04'] }],
+  // B-170: a diktálás igealakjai és a műveletnév – a tétel a fogon marad, „Új anyag” kérdés nincs
+  ['{t:36} tömés {megvolt|megtörtént|elkészült}.', { fogszám: ['36'], elvégzett: ['tomes'] }],
+  ['{Az anesztézia megvolt, a 46-oson tömés.|Anesztézia megtörtént, 46-os tömés.|46-os tömés, az érzéstelenítés rendben ment.}', { fogszám: ['46'], elvégzett: ['tomes'] }],
+  ['{26-os foghúzás, simán elment.|A 26-oson foghúzás, minden rendben ment el.|Foghúzás a 26-oson, érzéstelenítés megtörtént.}', { fogszám: ['26'], elvégzett: ['huzas'] }],
 ]

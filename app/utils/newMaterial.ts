@@ -43,6 +43,19 @@ const VERBISH = /(?:t(?:am|em|om|unk|uk)|j[ua]k|ni|va|ve|odott|edett)$/, ADVERB 
 const NOT_MAT = /^(?:mikroszkop|lampa|tukor|szonda|csipesz|fogo|emelo|furo|turbina|lezer|motor|keszulek|muszer|maszk|kamera|szkenner|nagyito|lupe|segitseg|modszer|technika|asszisz|radiogr|operacio|nyomas|vizhut|hutes|ero|kez|ujj)/
 /** v2.23 (B-127): művelet, elvont szó a felsorolásban („… és várakozás”) – nem anyagnév */
 const ACTION = /[a-z]{3,}(?:as|es|asa|ese|ast|est|asra|esre|assal|essel|sag|seg|elem|alom|szunet)$/
+/* B-170: igealak, igéből levágott csonk és műveletnév nem anyagnév-jelölt */
+const PARTICLE = 'meg|el|ki|be|le|fel|fol|at|ra|ossze|vissza|oda'
+/** egytagú -t végű múlt idők (ragozva is); igekötővel vagy anélkül */
+const IRREG = new RegExp(`^(?:${PARTICLE})?(?:volt|lett|ment|jott|tortent|maradt|kerult|sikerult|keszult|folyt|allt|mult|telt|halt|kelt|fajt|szunt|kezdt|hasznalt)(?:a|e|ak|ek|am|em|uk|unk)?$`)
+/** szabályos múlt idő („-tt”), illetve „-ult / -ült” */
+const PAST = /^[a-z]{2,}(?:tt(?:a|e|ak|ek|am|em|uk|unk)?|ult(?:a|ak|am|unk)?)$/
+/** igekötős, egy -t jelű múlt idő („megvizsgalt”, „kimaradt”); a „benzokaint” nem: a tő nem kezdődhet mássalhangzó-torlódással */
+const PREFIXED_PAST = new RegExp(`^(?:${PARTICLE})(?=[aeiou]|(?:sz|cs|zs|gy|ny|ty|ly|[b-df-hj-np-tv-z])[aeiou])[a-z]+(?:[ae]l|[aeio]n|[aeo]r|aj|ad)t(?:a|e|ak|ek|am|em|uk|unk)?$`)
+const PARTICLE_ONLY = new RegExp(`^(?:${PARTICLE})$`)
+/** igekötő, múlt idejű alak vagy annak a -t nélküli csonkja („megvol”, „megtorten”) */
+export const isVerbForm = (w: string) => PARTICLE_ONLY.test(w) || IRREG.test(w) || PAST.test(w) || PREFIXED_PAST.test(w) || (w.length >= 5 && IRREG.test(w + 't'))
+/** orvosi eljárás neve (az „érzéstelenítő”, „anesztetikum” anyag marad) */
+const PROCEDURE = /^(?:anesztez|erzestelenit(?:es|eni|ve)|analgez|[a-z]+(?:tomia|plasztika|szkopia|grafia|terapia))/
 const isShade = (w: string) => /^[a-d][1-4]$/.test(w) || (/^[modvblip]{1,5}$/.test(w) && new Set(w).size === w.length)
 
 const stripHy = (w: string) => w.replace(/-[a-z]{1,4}$/, '')
@@ -92,7 +105,7 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
   const starts = new Set<string>((orig.match(/(?:^|[.!?]\s+)[\p{L}\d]+/gu) || []).map(x => norm(x.replace(/^[^\p{L}\d]+/u, ''))))
   const origOf = (w: string) => { const k = ON.indexOf(w); return k >= 0 ? O[k]! : w }
   const caps = (w: string) => { const o = origOf(w); return /^\p{Lu}{2,}/u.test(o) || (/^\p{Lu}/u.test(o) && !starts.has(w)) }
-  const unk = (w: string | undefined) => !!w && !knownWord(w, vocab) && !BREAK.has(w) && !NOT_MAT.test(w) && (caps(w) || (!VERBISH.test(w) && !ADVERB.test(w)))
+  const unk = (w: string | undefined) => !!w && !knownWord(w, vocab) && !BREAK.has(w) && !NOT_MAT.test(w) && !PROCEDURE.test(w) && (caps(w) || (!VERBISH.test(w) && !ADVERB.test(w) && !isVerbForm(stripHy(w))))
   /** v2.23 (B-127): a felsorolás ismert (törzsadatban lévő) anyaga */
   const isMat = (w: string) => items.some(it => (it.kw || []).some(k => { const n = norm(k); return n.endsWith('*') ? n.length >= 4 && stripHy(w).startsWith(n.slice(0, -1)) : stripHy(w) === n }))
   for (const sent of text.split(/[.!?;\n]+(?!\d)/)) {
@@ -123,7 +136,9 @@ export function findNewMaterials(text: string, orig: string, vocab: Vocab, items
           if (!W.some(w => OLD_CTX.test(w)) && !out.some(m => matKw(m.name) === matKw(name))) out.push({ name: name.charAt(0).toUpperCase() + name.slice(1), heard: pre, next, word: W[i]! })
           inherit = false; continue
         }
-        if (!unk(W[i])) { if (!/^(?:es|meg|valamint|plusz|a|az)$/.test(W[i]!) && !knownWord(W[i]!, vocab)) inherit = false; continue }
+        // B-170: a főnevesült művelet („-ás / -és”) csak anyagnévi utótag előtt lehet anyag jelzője („… paszta”)
+        const action = !!W[i] && !caps(W[i]!) && ACTION.test(stripHy(W[i]!)) && !NOUN_KNOWN.test(W[i + 1] || '') && !NOUN_NEW.test(W[i + 1] || '')
+        if (action || !unk(W[i])) { if (!/^(?:es|meg|valamint|plusz|a|az)$/.test(W[i]!) && !knownWord(W[i]!, vocab)) inherit = false; continue }
         const p1 = W[i - 1] || '', p2 = W[i - 2] || ''
         const before = /^(?:egy|kis|keves|a|az)$/.test(p1) ? p2 : p1
         const strong = FOR.test(before) || PLACE.test(before) || (i === 0 && si > 0 && segs[si - 1]!.length === 1 && FOR.test(segs[si - 1]![0]!))
