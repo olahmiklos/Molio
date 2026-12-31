@@ -2416,7 +2416,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     seen.forEach(id => {
       const pr = d.s.personal.find(p => p.id === id), ir = d.s.interp.find(r => r.id === id)
       const r = pr || ir; if (!r) return
-      r.uses = (r.uses || 0) + 1; ran++
+      r.uses = (r.uses || 0) + 1; r.lastUsed = new Date().toISOString(); ran++
       const undone = x.undoRules.includes(id)
       const overridden = !!ir && !!ir.item && ir.qty !== undefined && x.overrides[ir.item] !== undefined && x.overrides[ir.item] !== ir.qty
       if (undone || overridden) { (r as { corrected?: number }).corrected = ((r as { corrected?: number }).corrected || 0) + 1; fixedAfter++ }

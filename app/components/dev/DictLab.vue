@@ -35,6 +35,9 @@ import DevDiag from './DevDiag.vue'
 import LabSet from './LabSet.vue'
 import LabFile from './LabFile.vue'
 import { mergeTrials } from '~/utils/labSet'
+import { buildExport, exportCsv, exportName } from '~/utils/v230'
+import { BRANCH_TAG, RELEASE_SHORT } from '~/utils/meta'
+import { useAuthStore } from '~/stores/auth'
 import { clearLog, labPersistent, loadLog, saveLog } from '~/utils/labStore'
 
 const dict = useDictStore(), voice = useVoiceStore(), tx = useTreatmentStore(), ui = useUiStore()
@@ -268,6 +271,20 @@ async function toTreatment(t: Trial) {
   ui.toast('A szimulált diktálás a próbabeteg kezelési alkalmának előnézetébe került')
   await navigateTo('/kezeles')
 }
+/* ---------- v2.30 3. pont: a tanult javítások exportja (egyetlen, éles importra kész fájl; JSON + ugyanaz CSV-ben) ---------- */
+const learnExp = ref<{ rows: number; central: boolean; name: string } | null>(null), learnBusy = ref(false)
+async function exportLearned() {
+  learnBusy.value = true
+  try {
+    const central = await dict.fetchCentral()
+    const f = buildExport({ personal: dict.s.personal, interp: dict.s.interp, answers: dict.s.answers || [], central, branch: BRANCH_TAG(), device: dict.s.deviceId, user: useAuthStore().user?.name || 'demó', demoVersion: RELEASE_SHORT })
+    const dl = (body: string, type: string, name: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name; a.click() }
+    dl(JSON.stringify(f, null, 1), 'application/json', exportName(f, 'json'))
+    dl(exportCsv(f), 'text/csv;charset=utf-8', exportName(f, 'csv'))
+    learnExp.value = { rows: f.sorok, central: !!central, name: exportName(f, 'json') }
+    ui.toast(central ? `${f.sorok} tanult szabály letöltve (helyi + központi, ágak szerint).` : `${f.sorok} tanult szabály letöltve – a központi tároló nem érhető el, a fájl csak a helyi szabályokat tartalmazza.`)
+  } finally { learnBusy.value = false }
+}
 </script>
 
 <template>
@@ -413,6 +430,12 @@ async function toTreatment(t: Trial) {
         <div class="row" style="gap:10px"><input v-model="cmpDay" type="date" class="inp auto"><input v-model.number="cmpCf" type="number" min="0" step="1" class="inp auto" placeholder="Cloudflare napi neuron" data-test="labor-cf-nap"><button class="btn sm" @click="saveCmp">Mentés</button></div>
         <div class="small" style="margin-top:6px" data-test="labor-napi-eltérés">Becsült nap ({{ cmpDay || '–' }}): <b>{{ cmpEst }}</b> neuron<template v-if="typeof cmpCf === 'number'"> · Cloudflare: <b>{{ cmpCf }}</b> · eltérés: <b>{{ cmpD.diff > 0 ? '+' : '' }}{{ cmpD.diff }}</b><template v-if="cmpD.pct !== null"> ({{ cmpD.pct > 0 ? '+' : '' }}{{ cmpD.pct }}%)</template></template></div>
         <div v-if="cmpHist.length" class="small muted" style="margin-top:4px">Korábbi összevetések: <span v-for="h in cmpHist" :key="h.day">{{ h.day }}: becslés {{ h.est }} / Cloudflare {{ h.cf }} ({{ dailyDiff(h.est, h.cf).diff > 0 ? '+' : '' }}{{ dailyDiff(h.est, h.cf).diff }}) · </span></div>
+      </div>
+      <div class="card flush" style="padding:10px;margin-top:8px" data-test="labor-tanult-export">
+        <b>Tanult javítások exportja (éles importhoz)</b>
+        <p class="small muted" style="margin:4px 0 8px">Egy fájl az összes tanult szabállyal és javaslattal (szó-, értelmezési szabály, kérdésre adott tanult válasz): a helyi és a központi (KV) szabályok ismétlődés nélkül, a teszt és a main ág sorai ágjelöléssel külön. JSON (verziózott séma) és ugyanaz CSV-ben (pontosvessző, UTF-8 BOM). Csak a javított részlet kerül bele (hallott és helyes alak), a teljes mondat és a hang nem. A szakszólista-export (Beállítások → Diktálás) változatlan.</p>
+        <div class="row" style="gap:10px"><button class="btn sm" type="button" :disabled="learnBusy" data-test="labor-tanult-export-gomb" @click="exportLearned">Tanult javítások letöltése (JSON + CSV)</button>
+          <span v-if="learnExp" class="small" data-test="labor-tanult-export-uzenet">{{ learnExp.rows }} sor · {{ learnExp.name }}{{ learnExp.central ? ' · helyi + központi' : ' · a központi tároló nem érhető el: csak a helyi szabályok' }}</span></div>
       </div>
       <div v-if="topWrong.length" class="small" style="margin-top:8px"><b>Leggyakrabban rosszul felismert (Whisper):</b> {{ topWrong.map(([w, n]) => `${w} (${n})`).join(', ') }}</div>
     </div>

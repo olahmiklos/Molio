@@ -10,6 +10,7 @@ import type { PromptStyle } from '~/utils/dict/prompt'
 import type { ResampleMode } from '~/utils/dict/audio'
 import type { Macro } from '~/utils/dict/macro'
 import { looksPersonal } from '~/utils/dict/learn'
+import type { AskRule, CentralBatch } from '~/utils/v230'
 import { differs, safePhrase, sameTarget, type InterpRule } from '~/utils/dict/interp'
 import type { LifeOverride } from '~/utils/v211'
 import { learnUpdate, ruleKey, suspendRule, stageOf } from '~/utils/v211b'
@@ -54,9 +55,11 @@ const defaults = () => ({
   combos: [] as { sig: string; at: string }[],
   dismissedCombos: [] as string[],
   /** v2.4 6. pont: a központi mentésre váró tanult javítások / rövidítések, és a központból utoljára letöltött állapot ideje */
-  learnQueue: [] as { kind: 'rule' | 'macro' | 'interp'; data: unknown }[],
+  learnQueue: [] as { kind: 'rule' | 'macro' | 'interp' | 'answer'; data: unknown }[],
   /** v2.5 4. pont: értelmezési szabályok („kifejezés → tétel / anyag / fogszám / mennyiség”), a rendelő minden felhasználójára */
   interp: [] as InterpRule[],
+  /** v2.30 2. pont 4.: a kérdésre adott tanult válaszok (2 egyező válasz után automatikus; a 3. pont exportjában is látszik) */
+  answers: [] as AskRule[],
   learnSyncedAt: '',
   personal: [] as PersonalRule[],
   qtyRules: [] as QtyRule[],
@@ -180,9 +183,13 @@ export const useDictStore = defineStore('dict', () => {
     syncing = true
     const batch = s.learnQueue.slice(0, 60)
     try {
-      const r = await fetch('/api/diktalas/tanult-javitas', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: s.deviceId, speaker: 'demo', rules: batch.filter(b => b.kind === 'rule').map(b => b.data), macros: batch.filter(b => b.kind === 'macro').map(b => b.data), interp: batch.filter(b => b.kind === 'interp').map(b => b.data) }) })
+      const r = await fetch('/api/diktalas/tanult-javitas', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: s.deviceId, speaker: 'demo', rules: batch.filter(b => b.kind === 'rule').map(b => b.data), macros: batch.filter(b => b.kind === 'macro').map(b => b.data), answers: batch.filter(b => b.kind === 'answer').map(b => b.data), interp: batch.filter(b => b.kind === 'interp').map(b => b.data) }) })
       if (r.ok) { const j = await r.json().catch(() => ({})) as { stored?: boolean }; if (j.stored !== false) s.learnQueue.splice(0, batch.length) }
     } catch { /* később újra */ } finally { syncing = false }
+  }
+  /** v2.30 3. pont: a központi (KV) tanult szabályok kötegei az exporthoz – null, ha a központi tároló nem érhető el */
+  async function fetchCentral(): Promise<CentralBatch[] | null> {
+    try { const r = await fetch('/api/diktalas/tanult-javitas'); if (!r.ok) return null; const j = await r.json() as { ok?: boolean; batches?: CentralBatch[] }; return j.ok === false ? null : (j.batches || []) } catch { return null }
   }
   /** a központilag mentett javítások letöltése (eszközcsere, böngészőtörlés után is megmaradnak); naponta legfeljebb egyszer */
   async function pullLearn(force = false) {
@@ -290,5 +297,5 @@ export const useDictStore = defineStore('dict', () => {
     s.remindN++
     return s.remindN === 1 || s.remindN % 5 === 0
   }
-  return { s, ready, noLearn, aiInfo, init, eff, learn, confirmRule, suspend, resume, learnInterp, removeInterp, syncLearn, pullLearn, trained, lastTrain, activePersonal, filterList, addPersonal, removePersonal, noteUnknown, dropUnknown, addLog, flush, suggestions, acceptSuggestion, dismissSuggestion, rates, addTraining, shouldOffer }
+  return { s, ready, noLearn, fetchCentral, aiInfo, init, eff, learn, confirmRule, suspend, resume, learnInterp, removeInterp, syncLearn, pullLearn, trained, lastTrain, activePersonal, filterList, addPersonal, removePersonal, noteUnknown, dropUnknown, addLog, flush, suggestions, acceptSuggestion, dismissSuggestion, rates, addTraining, shouldOffer }
 })

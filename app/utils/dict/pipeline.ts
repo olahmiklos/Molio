@@ -31,6 +31,8 @@ export interface PersonalRule {
   applied?: number
   /** v2.5 4. pont: hányszor kellett a lefutás után mégis javítani */
   corrected?: number
+  /** v2.30 3. pont: az utolsó lefutás ideje (az exporthoz) */
+  lastUsed?: string
   /** v2.11b 6. pont: 1. javítás = javaslat, 2. egyező javítás = automatikus, visszajavítás = felfüggesztve (hiányzik: régi / kézi szabály = automatikus) */
   stage?: 'javaslat' | 'auto' | 'felfuggesztve'
   /** az egyező javítások száma */

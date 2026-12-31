@@ -28,6 +28,8 @@ export interface InterpRule {
   /** mérés: hányszor futott le, hányszor kellett utána mégis javítani (visszavonás vagy eltérő kézi érték) */
   uses?: number
   corrected?: number
+  /** v2.30 3. pont: az utolsó lefutás ideje (az exporthoz) */
+  lastUsed?: string
   /** megjelenítéshez: „kifejezés” → „eredmény” */
   from: string
   to: string

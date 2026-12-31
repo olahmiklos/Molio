@@ -362,14 +362,16 @@ async function logEntries(req: Request, env: Env): Promise<Response> {
 
 /* ---------- v2.4 6., 15. pont: tanult javítások és rövidítések (ágak szerint) ---------- */
 async function learnSave(req: Request, env: Env, host: string): Promise<Response> {
-  let body: { device?: string; speaker?: string; rules?: unknown[]; macros?: unknown[]; interp?: unknown[] }
+  let body: { device?: string; speaker?: string; rules?: unknown[]; macros?: unknown[]; interp?: unknown[]; answers?: unknown[] }
   try { body = await req.json() } catch { return json({ ok: false }, 400) }
   if (!env.MOLIO_LOG) return json({ ok: true, stored: false }, 202)
   const br = branchOf(host)
   // v2.5 4. pont 6.: az értelmezési szabályok is (kifejezés → tétel / anyag / fogszám / mennyiség); egy köteg = egy KV-írás
   const rules = Array.isArray(body.rules) ? body.rules.slice(0, 100) : [], macros = Array.isArray(body.macros) ? body.macros.slice(0, 50) : [], interp = Array.isArray(body.interp) ? body.interp.slice(0, 100) : []
-  if (!rules.length && !macros.length && !interp.length) return json({ ok: true, stored: false, n: 0 })
-  const ok = await kvPut(env, `learn:${br}:${new Date().toISOString()}:${crypto.randomUUID().slice(0, 8)}`, JSON.stringify({ branch: br, device: String(body.device || '').slice(0, 24), speaker: String(body.speaker || 'demo').slice(0, 40), at: new Date().toISOString(), rules, macros, interp }))
+  // v2.30 2. pont 4.: a kérdésre adott tanult válaszok is (ugyanabban a kötegben, ágak szerint)
+  const answers = Array.isArray(body.answers) ? body.answers.slice(0, 100) : []
+  if (!rules.length && !macros.length && !interp.length && !answers.length) return json({ ok: true, stored: false, n: 0 })
+  const ok = await kvPut(env, `learn:${br}:${new Date().toISOString()}:${crypto.randomUUID().slice(0, 8)}`, JSON.stringify({ branch: br, device: String(body.device || '').slice(0, 24), speaker: String(body.speaker || 'demo').slice(0, 40), at: new Date().toISOString(), rules, macros, interp, answers }))
   return json({ ok: true, stored: ok, branch: br }, ok ? 200 : 202)
 }
 async function learnGet(env: Env, host: string): Promise<Response> {
