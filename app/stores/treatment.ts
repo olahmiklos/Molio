@@ -6,7 +6,7 @@ import { usePatientStore } from './patient'
 import { useSuggestionStore } from './suggestion'
 import { addDays, fmtDate, fromMin, nowMin, today, uid } from '~/utils/dates'
 import type { LotUse, Planned, PlannedItem, Surface, SurfaceMap, TreatmentRecord, VisitItem } from '~/utils/types'
-import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize, findTeeth, cardinalTooth, cardPos, numVal, ordinalOf } from '~/utils/parser'
+import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize, findTeeth, cardinalTooth, cardPos, numVal, ordinalOf, mirrorTooth } from '~/utils/parser'
 import { insertLines, negItemsExpand } from '~/utils/v219b'
 import { plainAiItems } from '~/utils/v220'
 import { screenAiOps } from '~/utils/v223'
@@ -1728,6 +1728,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const tnm = (id: string): string => (db.value.types.find(t => t.id === id)?.name.split(',')[0] || id).replace(/\s*\([^)]*\)/g, '')
   const inm = (id: string) => db.value.items.find(i => i.id === id)?.name.split(/[,(]/)[0]!.trim() || id
   type Ask = AskQ & { run: (c: string) => void }
+  /** B-171: „a másik oldalon”, „a túloldalon”, „a szemközti oldalon”, „az ellenoldalon” */
+  const OTHER_SIDE_RE = /(?:masik|szemkozti|ellentetes|tulso) oldal|tuloldal|ellenoldal/
   const toothCh = (l: number[]) => [...new Set(l)].slice(0, 4).map(n => ({ id: String(n), label: String(n) }))
   /** a fog nélkül maradt, foghoz kötött elvégzett műveletek (amelyeket a kezelés egyetlen fogához sem lehetett egyértelműen kötni) */
   const unplaced = computed(() => {
@@ -1758,13 +1760,20 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const wHeard = [...new Set(wl.map(p => p.heard).filter((n): n is number => !!n))], wHint = [...new Set(wl.map(p => p.hint).filter((n): n is number => !!n))]
       const sCand0 = scope ? [...wHint, ...scopeChoices(scope, cand)] : cand
       // v2.30b (2. pont 2.): 2–3 illő előjegyzett fog – ezek a válaszgombok (a teljes lista helyett)
-      const nar = narrowTeeth(db.value.types, un, un.flatMap(plannedTeeth)), sCand = nar ? [...wHint.filter(n => nar.includes(n)), ...nar] : sCand0
+      const nar = narrowTeeth(db.value.types, un, un.flatMap(plannedTeeth)), sCand1 = nar ? [...wHint.filter(n => nar.includes(n)), ...nar] : sCand0
+      // B-171: „a másik oldalon is” – a túloldali azonos fog (előjelölve, ha egyetlen fogról szólt az előző rész) és szomszédai; az előző rész foga nem kínálat
+      const ol = itemParse.value.done.filter(p => p.tooth === null && un.includes(p.typeId) && p.other)
+      const oMir = [...new Set(ol.map(p => p.side).filter((n): n is number => !!n))], oOf = new Set(ol.flatMap(p => p.sideOf || []))
+      const oNear = oMir.length ? oMir.flatMap(n => [n, n - 1, n + 1].filter(v => v % 10 >= 1 && v % 10 <= 8 && validTooth(v))) : [...oOf].map(mirrorTooth).filter(validTooth)
+      const sCand = ol.length ? [...oNear, ...sCand1].filter(n => !oOf.has(n)) : sCand1
+      const oSug = ol.length && oMir.length === 1 && !oOf.has(oMir[0]!) && (!scope || sCand.includes(oMir[0]!)) ? String(oMir[0]) : undefined
+      const oHeard = ol.length ? rawClauses.value.find(c => OTHER_SIDE_RE.test(norm(c))) : undefined
       // az egymás után, fog nélkül mondott műveletek egy kérdés („Gyökérkezelés, gyógyszeres betét – melyik fog?”)
       // v2.30 1. pont (B-169): a gyors gombok és a „Fog…” legördülő a kezeléshez illő fogakat kínálja (tejfog-kezelésnél a tejfogakat), a páciens kora szerinti
       // életszerűségi jelzés a kérdésnél szól; a választás megmarad, magától semmi nem kerül be (válasz nélkül „Tisztázandó”)
       const pt = db.value.patients.find(v => v.id === x.patientId), age = pt?.birth ? ageOn(pt.birth, x.date) : null
       const warn = scopeAgeWarn(scope, age, db.value.settings.primaryAgeLimit ?? 14)
-      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: (wHeard.length ? `hallott: ${wHeard.join(', ')} – ` : '') + [...new Set(un.map(heardType))].join(' … '), choices: toothCh(scope === 'wisdom' ? [18, 28, 38, 48] : sCand), ...(scope && wHint.length === 1 ? { suggested: String(wHint[0]) } : {}), pick: 'tooth',
+      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: (wHeard.length ? `hallott: ${wHeard.join(', ')} – ` : '') + (oHeard ? `${oHeard}${oOf.size ? ` (${[...oOf].join(', ')} túloldala)` : ''}` : [...new Set(un.map(heardType))].join(' … ')), choices: toothCh(scope === 'wisdom' ? [18, 28, 38, 48] : sCand), ...(scope && wHint.length === 1 ? { suggested: String(wHint[0]) } : oSug ? { suggested: oSug } : {}), pick: 'tooth',
         ...(scope ? { teeth: scopeTeeth(scope) } : {}), ...(warn ? { warn } : {}), hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
         run: c => { posFlags.value.forEach(f => { x.resolved[f.key] = c }); setT(un, Number(c)) } })
     }
@@ -1905,6 +1914,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
       // B-163: a tételt adó „bölcsességfog eltávolítása” mondatrész nem „nem értett” (ha mást is mond, az továbbra is jelez); B-172: az oldal / állcsont szava sem
       const own = n.split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/\d/.test(w) && !STOP_W.has(w))
       if (wiseSent.has(idx) && !NEG_RE.test(n) && own.some(w => WISE_WORD.test(w)) && own.every(w => WISE_PART.test(w) || /^\d*(?:ason|esen|oson)$/.test(w))) return
+      // B-171: a „másik oldalon is” mondatrész a „melyik fog?” kérdésben látszik – nem „nem értett”
+      if (OTHER_SIDE_RE.test(n) && [...itemParse.value.done, ...itemParse.value.suggested].some(p => p.other) && !clauseInfo(c).unknown.length) return
       // B-172: a bölcsességfog-eltávolítás után, külön mondatrészben mondott oldal / állcsont („…, bal felső.”) a tétel fogát adta – nem „nem értett”
       if (/^(?:(?:bal|jobb|balra|jobbra|also|felso|alul|felul|lent|fent)\s*)+$/.test(n.replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()) && [...itemParse.value.done, ...itemParse.value.suggested].some(p => isWise(p.typeId) && p.tooth !== null && p.tooth % 10 === 8)) return
       const sh = /(?<![a-z0-9])[a-d][1-4]/.test(n) && !clinicalWords(n, vocab.value)

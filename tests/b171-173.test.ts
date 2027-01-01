@@ -55,3 +55,47 @@ describe('B-172: a bölcsességfog-eltávolítás után mondott oldal / állcson
     expect(run('Kivettem a nyolcast alul balra.').items).toEqual(['38:huzas'])
   })
 })
+
+describe('B-171: „a másik oldalon is” – nem vész el szó nélkül', () => {
+  it('a hibanapló két mondata: egy tétel a kimondott fogon, a második fog nélkül, „melyik fog?” kérdéssel, a túloldali fog előjelölve', () => {
+    for (const [s, own, mir] of [['A 36-os foghúzás. A másik oldalon is húzás.', 36, 46], ['Foghúzás a 46-oson, a másik oldalon is húzás.', 46, 36]] as const) {
+      const r = run(s)
+      expect(r.items, s).toEqual([`${own}:huzas`])
+      const q = toothQ(r)!
+      expect(q, s).toBeTruthy()
+      expect(q.title, s).toContain('Foghúzás')
+      expect(q.choices[0], s).toBe(String(mir))
+      expect(q.choices, s).not.toContain(String(own))
+      expect(q.suggested, s).toBe(String(mir))
+      expect(q.heard, s).toContain(`${own} túloldala`)
+      expect(r.nu, s).toEqual([])
+    }
+  })
+  it('a válasz után a második húzás a választott fogon van', () => {
+    run('A 36-os foghúzás. A másik oldalon is húzás.')
+    const q = t.askBlock!.questions.find(v => /melyik fog\?/.test(v.title))!
+    t.answerAsk(q.key, '46')
+    expect(t.doneItems.map(i => `${i.tooth}:${i.typeId}`).sort()).toEqual(['36:huzas', '46:huzas'])
+  })
+  it('rokon alakok: túloldalon, szemközti oldalon, „ugyanez a másik oldalon”, művelet nélkül is', () => {
+    for (const [s, typ] of [['A 16-os tömés, a túloldalon is tömés.', 'tomes'], ['A 36-os foghúzás. A szemközti oldalon is.', 'huzas'], ['36 tömés. Ugyanez a másik oldalon.', 'tomes'], ['36 gyökérkezelés, a túloldalon is.', 'gyoker']] as const) {
+      const r = run(s)
+      expect(r.items.length, s).toBe(1)
+      const q = toothQ(r)!
+      expect(q, s).toBeTruthy()
+      expect(q.key, s).toContain(typ)
+      expect(q.suggested, s).toBeTruthy()
+      expect(r.nu, s).toEqual([])
+    }
+  })
+  it('több fog a másik oldalon: a túloldali fogak a válaszgombok, előjelölés nélkül', () => {
+    const r = run('A 36-os és 37-es tömés, a másik oldalon is tömés.')
+    expect(r.items).toEqual(['36:tomes', '37:tomes'])
+    expect(toothQ(r)!.choices).toEqual(['46', '47'])
+    expect(toothQ(r)!.suggested).toBeUndefined()
+  })
+  it('„másik oldal” nélkül nincs új kérdés', () => {
+    const r = run('A 36-os foghúzás.')
+    expect(r.items).toEqual(['36:huzas']); expect(r.qs).toEqual([])
+  })
+})

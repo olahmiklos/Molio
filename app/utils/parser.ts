@@ -829,7 +829,13 @@ export interface ItemPair { tooth: number | null; typeId: string; /** v2.11 2. p
   /** v2.29 6. pont (B-168 általánosítva): a hallott, de a kezelésre a díjlista szerint nem érvényes fog (pl. bölcsességfog-eltávolítás a 36-oson) – a tétel fog nélküli, a „melyik fog?” kérdés mutatja */
   heard?: number
   /** v2.29 6. pont: az elhangzott oldal / állcsont szerint illő fog – a „melyik fog?” kérdésnél előre kijelölve (magától nem kerül tételbe) */
-  hint?: number }
+  hint?: number
+  /** B-171: „a másik oldalon is” – a tétel fog nélküli (kérdés), a túloldali azonos fog az előjelölés (ha egyetlen fogról szólt az előző rész) */
+  side?: number
+  /** B-171: a „másik oldal” melyik (előzőleg mondott) fogakra vonatkozik */
+  sideOf?: number[]
+  /** B-171: a tétel „a másik oldalon is” mondatrészből való (fog nélkül, kérdéssel) */
+  other?: boolean }
 export interface SuggestPair extends ItemPair { dueDays: number | null; urgent: boolean; /** v2.11 2. pont (c): jövőre utaló kifejezésből (következő teendő) */ next?: boolean; /** v2.24 (B-132): a kész híd rögzítése */ bridgeFix?: boolean }
 export interface SideConflict { n: number; said: string; expected: string; key: string }
 export interface ItemParse {
@@ -892,6 +898,17 @@ const TOOTHLIKE = /^(?:jobb|bal)[a-z]+$|[a-z]+(?:egyes|kettes|harmas|negyes|otos
 const WISE_WORD_RE = /^(?:bolcsesseg|nyolcas)/
 /** v2.28 2. pont: a bölcsességfog-eltávolítás tételt hozó igéi (szigorúbb: a „lenyomatot vettünk” nem eltávolítás) */
 const WISE_TAKE_RE = /eltavolit|huz|extrak|^exo$|^kivet|^kivesz|^kiszed|^kioperal|mutet/
+/** B-171: „a másik oldalon (is)”, „a túloldalon”, „a szemközti oldalon”, „az ellenoldalon” – a mondatrész az előzőleg mondott fog túloldali párjáról szól */
+function otherSideAt(toks: string[], from: number, to: number): boolean {
+  for (let i = from; i <= to; i++) {
+    const t = toks[i] || ''
+    if (/^(?:tuloldal|ellenoldal|szemkozti?oldal)/.test(t)) return true
+    if (/^(?:masik|szemkozti|ellentetes|tulso)$/.test(t) && /^oldal/.test(toks[i + 1] || '')) return true
+  }
+  return false
+}
+/** B-171: a túloldali azonos fog (36 → 46, 16 → 26; tejfognál 75 → 85) */
+export function mirrorTooth(n: number): number { const q = Math.floor(n / 10), m: Record<number, number> = { 1: 2, 2: 1, 3: 4, 4: 3, 5: 6, 6: 5, 7: 8, 8: 7 }; return (m[q] ?? q) * 10 + (n % 10) }
 export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Dentition; /** v2.22: a tervezett típusok – ezek nem olvadnak be más tételbe */ planned?: string[]; /** B-148: a diktálás nem értett szavai (preprocess.unknown) */ unknown?: string[]; /** B-172: a nyers szövegben a „bölcsességfog” szó hangzott el (nem a „nyolcas”) */ wiseSaid?: boolean } = {}): ItemParse {
   const tx = tokenizeX(text)
   const toks = tx.toks.slice()
@@ -1016,6 +1033,8 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   const wiseBase = st.types.find(t => t.kw?.includes('bolcsessegfog*') && !t.variantOf)?.id
   /** v2.28: a mondatok, amelyekben a fokozat nélküli alaptétel a szóból keletkezett, illetve amelyekben kimondott fokozat (változat) volt */
   const injected = new Set<number>(), gradedSent = new Set<number>()
+  /** B-171: az utolsó elvégzett kezelés-mondatrész műveletei („… Ugyanez a másik oldalon.”) */
+  let lastDone: string[] = []
   clauses.forEach((c, ci) => {
     const rng = ranges.find(r => r.start >= c.from && r.start <= c.to)
     const own = mentions.filter(m => m.start >= c.from && m.start <= c.to)
@@ -1058,6 +1077,11 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
       }
     }
     if ([...types].some(id => !!typeOf(id)?.variantOf && isWise(typeOf(id)))) gradedSent.add(sentOf(c.from))
+    // B-171: „A 36-os foghúzás. A másik oldalon is húzás.” – a második tétel nem olvad a 36-osba, és nem kerül magától a túloldali fogra: fog nélküli tétel,
+    // „melyik fog?” kérdés, a túloldali azonos fog előjelölve; művelet nélkül („Ugyanez a másik oldalon.”, „A szemközti oldalon is.”) az előző rész műveletei
+    const other = !teeth.length && !rng && otherSideAt(toks, c.from, c.to)
+    if (other && !types.size && toks.slice(c.from, c.to + 1).some(t => t === 'is' || /^ugyan/.test(t!))) lastDone.forEach(id => types.add(id))
+    const sideFrom = other && types.size ? current.filter(n => n < 90) : null
     let cue = false
     for (let i = c.from; i <= c.to; i++) if (isCue(toks[i])) cue = true
     // v2.19b 8. pont 1.: „majd” + főnévi igenév / „később” → javasolt („A 26-ost majd ki kell húzni.”); a „tömés, majd polírozás” (utána) nem
@@ -1087,13 +1111,14 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     const scopes = [...types].map(scopeOfId).filter((x): x is NonNullable<typeof x> => !!x)
     const fitting = (l: number[]) => l.filter(n => scopes.every(sc => fitsToothScope(sc, n)))
     if (!teeth.length && scopes.length && (curStale || !saidAsScoped)) { current = fitting(current); lastSurg = fitting(lastSurg); curStale = current.length > 0 && curStale }
-    if (!teeth.length && (!current.length || postposed || curStale)) {
+    if (!sideFrom && !teeth.length && (!current.length || postposed || curStale)) {
       let a = toothAfter(ci, !current.length || postposed)
       // másik mondatból utólag mondott fog csak illő fog lehet (B-164 általánosítva)
       if (scopes.length && a.length && tx.sentEnd.has(clauses[ci]!.to + 1)) a = fitting(a)
       if (a.length) { current = a; curSent = sentOf(c.from); postposed = true; curInvalid = null; saidAsScoped = scopes.length > 0 }
     }
-    const target = bridgeFix ? fixTeeth(ci, future, teeth, rng) : teeth.length ? teeth : current
+    const target = sideFrom ? [] : bridgeFix ? fixTeeth(ci, future, teeth, rng) : teeth.length ? teeth : current
+    const sideMark = sideFrom ? { other: true, sideOf: sideFrom, ...(sideFrom.length === 1 ? { side: mirrorTooth(sideFrom[0]!) } : {}) } : null
     // v2.20 (B-104): a felsorolt fogakra mondott híd egy tétel; v2.22 3. pont: a kimondott pillérek közötti fog pótolt fogként a hídhoz tartozik
     // v2.23 (B-124): a fogszám nélkül mondott híd pillérei az előtte előkészített fogak; B-121: az ideiglenes híd tagjai (a pótolt fog is)
     const tempHere = [tempId, longTempCrown(st.types)].find(id => !!id && types.has(id))
@@ -1117,7 +1142,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
         if (RECALL_TYPES.has(id) && !future) return // ismétlődő kontroll: az Emlékeztetők kezeli (spec 8. pont); a „két hét múlva kontroll” következő teendő
         const sp = spanType(id) ? rng?.teeth || listSpan : null
         const ts: (number | null)[] = bound(id) ? (sp ? [sp[0]!] : id === tempHere && tempTeeth?.length ? tempTeeth : teeth.length || bridgeFix ? (target.length ? target : [null]) : target.some(t => fitsTooth(id, t)) ? target.filter(t => fitsTooth(id, t)) : [null]) : [null]
-        ts.forEach(t => { const p: SuggestPair = { tooth: t, typeId: id, dueDays: dueHere, urgent, ...(future ? { next: true } : {}), ...(bridgeFix && st.types.find(x => x.id === id)?.code === 'KO05' ? { bridgeFix: true } : {}), ...(sp ? { range: sp, ...(rng ? {} : { listed: true, ...pontic }) } : {}) }; suggested.push(p); group.push(p) })
+        ts.forEach(t => { const p: SuggestPair = { tooth: t, typeId: id, dueDays: dueHere, urgent, ...(t === null && sideMark ? sideMark : {}), ...(future ? { next: true } : {}), ...(bridgeFix && st.types.find(x => x.id === id)?.code === 'KO05' ? { bridgeFix: true } : {}), ...(sp ? { range: sp, ...(rng ? {} : { listed: true, ...pontic }) } : {}) }; suggested.push(p); group.push(p) })
         ;(teeth.length ? teeth : target).forEach(t => allTeeth.add(t))
       } else {
         doneTypes.add(id)
@@ -1131,10 +1156,11 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
         const ts: (number | null)[] = bound(id) ? (tg.length ? tg : [null]) : [null]
         const ty = typeOf(id); ts.forEach(t => { if (!t) return; worked.add(t); if (ty?.statusAfter === 'hianyzik') pulled.add(t); else if ((ty?.group === 'KO' && ty.code !== 'KO05') || ty?.statusAfter === 'korona') crowned.add(t) })
         const inv = bound(id) && !target.length && curInvalid !== null ? curInvalid : undefined
-        ts.forEach(t => { if (!done.some(d => d.tooth === t && d.typeId === id && d.invalid === inv)) done.push({ tooth: t, typeId: id, ...(inv !== undefined ? { invalid: inv } : {}), ...(t === null && bound(id) && !teeth.length && brokenTooth(c) ? { broken: true } : {}) }); if (t) doneTeeth.add(t) })
+        ts.forEach(t => { if (!done.some(d => d.tooth === t && d.typeId === id && d.invalid === inv)) done.push({ tooth: t, typeId: id, ...(inv !== undefined ? { invalid: inv } : {}), ...(t === null && sideMark ? sideMark : {}), ...(t === null && bound(id) && !teeth.length && brokenTooth(c) ? { broken: true } : {}) }); if (t) doneTeeth.add(t) })
       }
     })
     if (group.length) lastSug = group
+    if (!cue && types.size) lastDone = [...types]
     // a következő mondatrész határidőt adhat
     const next = clauses[ci + 1]
     if (group.length && next && hasWithin(next) && !clauseHasType(next)) {
