@@ -24,8 +24,14 @@ const label = computed(() => [b.value.notUnderstood.length && `Nem értettem (${
 </script>
 
 <template>
-  <section v-if="on && (b.done || b.questions.length || b.rest.length || quiet)" class="ask" :class="{ open: b.questions.length }" data-test="kerdesek" aria-label="Kérdések a diktálásról">
+  <section v-if="on && (b.done || b.questions.length || b.rest.length || quiet || tx.inferredMarks.length)" class="ask" :class="{ open: b.questions.length }" data-test="kerdesek" aria-label="Kérdések a diktálásról">
     <div class="ask-h"><b data-test="rogzitve">{{ b.done }} tétel rögzítve</b><span v-if="b.questions.length" class="badge b-yellow">{{ b.questions.length }} kérdés</span></div>
+    <!-- v2.30b (2. pont 7.): a kérdés nélkül bekerült értékek – egy sor összesítő, tételenként „következtetve” jelölés, egy koppintással visszavonható -->
+    <div v-if="tx.inferredMarks.length" class="ask-inf small" data-test="kovetkeztetve">
+      <span class="muted" data-test="kovetkeztetve-osszesito">{{ tx.inferLine }}</span>
+      <span v-for="m in tx.inferredMarks" :key="m.key" class="badge b-blue ask-infm" :title="`Forrás: ${m.src}`" data-test="kovetkeztetve-elem">{{ m.label }} <i>következtetve</i>
+        <button class="ask-x ask-undo" type="button" :aria-label="`Visszavonás: ${m.label}`" title="Visszavonás – helyette kérdés" data-test="kovetkeztetve-vissza" @click="tx.undoInfer(m.key)">↶</button></span>
+    </div>
     <div v-for="q in b.questions" :key="q.key" class="ask-q" :data-group="q.group" data-test="kerdes">
       <div class="ask-t"><input v-if="q.name !== undefined" class="inp ask-name" aria-label="Az új anyag neve" :value="nameOf(q)" data-test="kerdes-nev" @input="names[q.key] = ($event.target as HTMLInputElement).value"><span v-else>{{ q.title }}</span><span v-if="q.ai" class="badge b-blue ask-ai" title="AI-javaslat a nem értett részre – csak a koppintásodra kerül be; nem diagnosztikai és nem kezelési javaslat" data-test="kerdes-ai">AI</span><small v-if="q.heard" class="muted">„{{ q.heard }}”</small><small v-if="q.warn" class="ask-warn" data-test="kerdes-eletszeru">⚠ {{ q.warn }}</small></div>
       <div class="ask-a">
@@ -76,6 +82,9 @@ const label = computed(() => [b.value.notUnderstood.length && `Nem értettem (${
 .ask-n ul { margin: 2px 0 6px; padding-left: 18px; overflow-wrap: anywhere }
 .ask-m { display: flex; gap: 6px; flex-wrap: wrap }
 .ask-x { border: 0; background: none; cursor: pointer; padding: 0 2px; color: inherit }
+.ask-inf { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0 2px }
+.ask-infm i { font-style: normal; opacity: .75; font-size: .85em }
+.ask-undo { margin-left: 2px; font-weight: 700 }
 .ask-ok { min-height: 44px; min-width: 120px; margin-left: auto }
 @media (max-width: 640px) {
   .ask-q { display: block; background: #fff; border: 1px solid #f1e6c8; border-radius: 10px; padding: 10px }
@@ -85,5 +94,8 @@ const label = computed(() => [b.value.notUnderstood.length && `Nem értettem (${
   .ask-a .btn, .ask-a select { flex: 1 1 auto }
   .ask-f { flex-direction: column }
   .ask-ok { width: 100% }
+  .ask-inf { flex-direction: column; align-items: stretch }
+  .ask-infm { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px }
+  .ask-undo { min-width: 44px; min-height: 44px }
 }
 </style>

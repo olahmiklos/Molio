@@ -143,7 +143,7 @@ for (const c of cases) {
   if (lost) R.szotlanDiktalas++
   if (wrong.length) R.tevesDiktalas++
   Object.entries(c.tags).forEach(([k, v]) => tag(k, v, { elem: c.want.length, szotlan: lost, teves: wrong.length, kerdes: nq, n: 1, tevesKov: wrongInf, felesleges: extra + redundant.length, koppintas: tapN }))
-  if (lost || wrong.length || extra) worst.push({ id: c.id, text: c.text, szotlan: silent, teves: wrong, kerdes: sigQ.map(x => (x.hit ? '' : '! ') + x.text.slice(0, 90)), mutat: sig.shown })
+  if (lost || wrong.length || extra || (csop && sigQ.length)) worst.push({ id: c.id, text: c.text, szotlan: silent, teves: wrong, kerdes: sigQ.map(x => (x.hit ? '' : '! ') + x.text.slice(0, 90)), mutat: sig.shown, ...(csop ? { kovetkeztetve: (tx.inferredMarks || []).map(m => `${m.src}: ${m.label}`) } : {}) })
 }
 function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length] }
 /** a mondatban mellékesen kimondott, nem várt elemként listázott művelet (polírozás, kontroll; a kalcium-hidroxid betét díjtétele; a felületi kezelés) */

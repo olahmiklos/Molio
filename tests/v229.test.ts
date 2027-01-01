@@ -64,9 +64,9 @@ describe('v2.29 5. pont: AI-tájékoztató → „Részletek”', () => {
 })
 
 describe('v2.29 verziójelzés', () => {
-  it('Demó v2.30 – a v2.30 módosítási gyűjtő alapján készült, a build dátumával', () => {
-    expect(VERSION_LINE).toBe('Demó v2.30 – a v2.30 módosítási gyűjtő alapján készült')
-    expect(VERSION_BADGE).toMatch(/^Demó v2\.30 · gyűjtő 2\.30 · \d{4}-\d{2}-\d{2}$/)
-    expect(APP_VERSION).toBe('2.30.0')
+  it('Demó v2.30b – a v2.30 módosítási gyűjtő alapján készült, a build dátumával', () => {
+    expect(VERSION_LINE).toBe('Demó v2.30b – a v2.30 módosítási gyűjtő alapján készült')
+    expect(VERSION_BADGE).toMatch(/^Demó v2\.30b · gyűjtő 2\.30 · \d{4}-\d{2}-\d{2}$/)
+    expect(APP_VERSION).toBe('2.30.1')
   })
 })

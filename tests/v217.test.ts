@@ -319,7 +319,7 @@ describe('B-086: a karton-PDF vektoros, beágyazott betűvel', () => {
 describe('verziójelzés: demó v2.17', () => {
   it('a v2.17 Névjegy-sor megmarad (a verziójelzés a v2.18-tól „Demó v2.18 – a v2.18 módosítási gyűjtő alapján készült”)', async () => {
     const m = await import('../app/utils/meta')
-    expect(m.RELEASE_SHORT).toBe('v2.30')
+    expect(m.RELEASE_SHORT).toBe('v2.30b')
     const nv = readFileSync(new URL('../app/pages/nevjegy.vue', import.meta.url), 'utf8')
     expect(nv).toContain('<b>Új a v2.17 specifikációban:</b>')
     expect(nv).toContain('<b>Új a v2.16 specifikációban:</b>')

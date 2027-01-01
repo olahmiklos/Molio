@@ -227,4 +227,4 @@ describe('4. pont: a kimondott ideiglenes korona és sebvarrás külön díjtét
   })
 })
 
-it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.30.0'); expect(VERSION_LINE).toBe('Demó v2.30 – a v2.30 módosítási gyűjtő alapján készült') })
+it('Demó v2.25 – a v2.25 módosítási gyűjtő alapján', () => { expect(APP_VERSION).toBe('2.30.1'); expect(VERSION_LINE).toBe('Demó v2.30b – a v2.30 módosítási gyűjtő alapján készült') })

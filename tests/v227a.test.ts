@@ -117,18 +117,19 @@ describe('v2.27 2. pont – a kezelési store-ban (kérdésblokk „Nem értette
     expect(r.items).toEqual([])
   })
   it('2. alpont: anyag kezelés nélkül jelez; a mérce kapcsolója kikapcsolja', async () => {
+    // v2.30b (A változat): ha a kezelésnek pontosan egy illő tétele van (kalcium-hidroxid → ideiglenes gyógyszeres gyökértömés), az anyag oda kerül „következtetve” – tétel nélkül a sor marad
     const a = await load()
-    expect(a.dictate('Kalcium-hidroxid paszta.').net.some(l => l.startsWith('Anyag tétel nélkül'))).toBe(true)
+    expect(a.dictate('Savazó gél, bond, Gradia Flow.').net.some(l => l.startsWith('Anyag tétel nélkül'))).toBe(true)
     ;(globalThis as { __molioNetMats?: boolean }).__molioNetMats = false
     const b = await load()
-    expect(b.dictate('Kalcium-hidroxid paszta.').net).toEqual([])
+    expect(b.dictate('Savazó gél, bond, Gradia Flow.').net).toEqual([])
   })
 })
 
 describe('v2.27a verziójelzés', () => {
   it('Demó v2.28 – a specifikáció v2.28 alapján készült, a build dátumával', () => {
-    expect(RELEASE_SHORT).toBe('v2.30')
-    expect(VERSION_LINE).toBe('Demó v2.30 – a v2.30 módosítási gyűjtő alapján készült')
-    expect(VERSION_BADGE).toMatch(/^Demó v2\.30 · gyűjtő 2\.30 · \d{4}-\d{2}-\d{2}$/)
+    expect(RELEASE_SHORT).toBe('v2.30b')
+    expect(VERSION_LINE).toBe('Demó v2.30b – a v2.30 módosítási gyűjtő alapján készült')
+    expect(VERSION_BADGE).toMatch(/^Demó v2\.30b · gyűjtő 2\.30 · \d{4}-\d{2}-\d{2}$/)
   })
 })

@@ -103,7 +103,7 @@ describe('v2.8 4. pont: a kezelési tételek felső gombsora kikerült', () => {
 
 describe('verziójelzés: egyetlen forrás', () => {
   it('lábléc és export', () => {
-    expect(VERSION_LINE).toBe('Demó v2.30 – a v2.30 módosítási gyűjtő alapján készült')
-    expect(EXPORT_VERSION).toBe('demó v2.30 · gyűjtő v2.30')
+    expect(VERSION_LINE).toBe('Demó v2.30b – a v2.30 módosítási gyűjtő alapján készült')
+    expect(EXPORT_VERSION).toBe('demó v2.30b · gyűjtő v2.30')
   })
 })

@@ -20,6 +20,7 @@ import { ageOn } from '~/utils/dates'
 import { itemFee, pkgForItems, recordForAppt, typeNames } from '~/utils/logic'
 import { allTeeth, SURFACE_ORDER, toothLabel, validTooth } from '~/utils/teeth'
 import { scopeAgeWarn, scopeChoices, scopeTeeth, toothScopeOf } from '~/utils/toothScope'
+import { inferSummary, learnable, learnAnswer, learnedAnswer, matTargets, narrowTeeth, planToothFits, qtypeOf, suspendAnswer, type InferMark } from '~/utils/v230b'
 import { guessDocType } from '~/utils/defaults'
 import { useRepository } from '~/repositories'
 import { consumeStock, expiredOnly, previewLots, returnStock, type LotAsk } from '~/utils/stock'
@@ -176,6 +177,10 @@ interface Session {
   wiseGrade?: Record<string, string>
   askN?: number
   askLater?: Record<string, boolean>
+  /** v2.30b (2. pont 7.): a visszavont következtetések (kulcs → igaz) – újraértelmezéskor sem kerülnek vissza, helyettük kérdés / sor */
+  inferOff?: Record<string, boolean>
+  /** v2.30b (2. pont 2., 4.): a kérdés nélkül megadott válaszok jelölése (tanult válasz, előjegyzett fokozat) – visszavonhatók */
+  inferKept?: Record<string, InferMark>
   /** B-054: a diktálásból (a szövegből) kijelölt fogak és kezeléstípusok – a szövegből kikerülve a kezelésből is kikerülnek */
   dictTeeth?: number[]
   dictTypes?: string[]
@@ -662,10 +667,18 @@ export const useTreatmentStore = defineStore('treatment', () => {
     // v2.28 2. pont: a bölcsességfog-eltávolítás fokozat-kérdésére adott válasz (a fog-kérdés előtt és után is)
     const wg = x.wiseGrade || {}, gradeAll = () => { if (!x.recordId && Object.keys(wg).length) itemParse.value = { ...itemParse.value, done: itemParse.value.done.map(p => gradeOf(p, wg)) } }
     gradeAll()
+    planMarks.length = 0
     if (!x.recordId) {
       const at = x.askTooth || {}, fix = <T extends { tooth: number | null; typeId: string; invalid?: number }>(p: T, pre: string): T => {
         if (p.tooth !== null || p.invalid !== undefined || !isBound(p.typeId) || (!pre && pendingToothTypes.value.has(p.typeId))) return p
-        const pl = plannedTeeth(p.typeId), n = at[pre + p.typeId] ?? (pl.length === 1 ? pl[0]! : null)
+        // v2.30b (2. pont 2.): az egyetlen előjegyzett fog csak akkor kerül be kérdés nélkül, ha a kezeléshez illő fogtípus (díjlista érvényességi adata,
+        // a páciens kora) is ezt adja – „következtetve” jelöléssel, visszavonhatóan; különben kérdés marad
+        const pl = plannedTeeth(p.typeId), mk = 'terv:' + pre + p.typeId
+        let n = at[pre + p.typeId] ?? null
+        if (n === null && pl.length === 1 && !x.inferOff?.[mk] && planToothFits(db.value.types, p.typeId, pl[0]!, patientAge(), db.value.settings.primaryAgeLimit ?? 14)) {
+          n = pl[0]!; const ty = resolveForTooth(db.value.types, p.typeId, n)
+          planMarks.push({ key: mk, kind: pre ? 'kov' : 'fog', src: 'előjegyzés', label: `${tnm(p.typeId)}: ${n}. fog`, pairs: [(pre ? 'next:' : '') + `${n}:${ty}`] })
+        }
         return n ? { ...p, tooth: n, typeId: resolveForTooth(db.value.types, p.typeId, n) } : p
       }
       const d0 = itemParse.value.done, done = d0.map(p => fix(p, '')).filter((p, i, l) => l.findIndex(q => q.tooth === p.tooth && q.typeId === p.typeId && q.invalid === p.invalid) === i)
@@ -689,8 +702,68 @@ export const useTreatmentStore = defineStore('treatment', () => {
     x.dictTeeth = [...new Set(dT)]; x.dictTypes = [...new Set(dTy)]
     if (parsed.value.teeth.length) x.focusTooth = parsed.value.teeth[parsed.value.teeth.length - 1]!
     else if (x.focusTooth !== null && !x.teeth.includes(x.focusTooth)) x.focusTooth = x.teeth[0] ?? null
+    inferPlan.value = [...planMarks]
     autoRules()
+    autoInfer()
   }
+  /* ---------- v2.30b (gyűjtő v2.30 2. pont): előbb következtet, csak utána kérdez ---------- */
+  const planMarks: InferMark[] = []
+  const inferPlan = ref<InferMark[]>([])
+  const patientAge = () => { const x = s.value, pt = x && db.value.patients.find(v => v.id === x.patientId); return pt?.birth ? ageOn(pt.birth, x!.date) : null }
+  let inferring = false
+  /** 2., 4.: a kérdés helyett adott válasz – az előjegyzett fokozat, illetve a tanult válasz (2 egyező válasz után); csak a kérdés saját választási körén belül */
+  function autoInfer() {
+    const x = s.value; if (!x || x.recordId || inferring) return
+    inferring = true
+    try {
+      for (let k = 0; k < 4; k++) {
+        const d = dictStore(), off = x.inferOff || {}
+        let hit: { q: Ask; ans: string; mark: InferMark } | null = null
+        for (const q of asks.value as Ask[]) {
+          if (!learnable(q.key)) continue
+          const qt = qtypeOf(q.key), wb = wiseBaseId()
+          if (qt === 'fokozat?' && wb && !off['terv:' + q.key]) {
+            const tooth = Number(q.key.split(':')[1]) || null
+            const pv = [...new Set(x.planItems.filter(p => (p.typeId === wb || db.value.types.find(t => t.id === p.typeId)?.variantOf === wb) && (p.tooth === null || tooth === null || p.tooth === tooth)).map(p => p.typeId))]
+            if (pv.length === 1 && q.choices.some(c => c.id === pv[0])) { hit = { q, ans: pv[0]!, mark: { key: 'terv:' + q.key, kind: 'fokozat', src: 'előjegyzés', label: `${q.title.replace(/ – melyik fokozat\?$/, '')}: ${q.choices.find(c => c.id === pv[0])!.label}`, pairs: tooth ? [`${tooth}:${pv[0]}`] : [], undo: { wiseGrade: String(tooth ?? 0) } } }; break }
+          }
+          if (off['tanult:' + q.key]) continue
+          const r = learnedAnswer(d.s.answers, qt, q.heard); if (!r) continue
+          const ok = q.pick === 'tooth' ? validTooth(Number(r.answer)) && (!q.teeth || q.teeth.includes(Number(r.answer))) && !q.warn : q.choices.some(c => c.id === r.answer)
+          if (!ok) continue
+          const typeIds = q.hold?.typeIds || [], n = Number(r.answer)
+          const pairs = qt === 'fokozat?' ? [`${Number(q.key.split(':')[1]) || 'null'}:${r.answer}`] : typeIds.map(id => (qt === 'kov?' ? 'next:' : '') + `${n}:${resolveForTooth(db.value.types, id, n)}`)
+          hit = { q, ans: r.answer, mark: { key: 'tanult:' + q.key, kind: qt === 'fog?' ? 'fog' : qt === 'kov?' ? 'kov' : 'fokozat', src: 'tanult válasz', label: `${q.title.replace(/ – melyik (fog|fokozat)\?$/, '')}: ${r.label || r.answer}`, pairs, undo: qt === 'fokozat?' ? { wiseGrade: q.key.split(':')[1] } : { askTooth: qt === 'kov?' ? typeIds.map(id => 'next:' + id) : typeIds } } }
+          r.uses = (r.uses || 0) + 1; r.lastUsed = new Date().toISOString()
+          break
+        }
+        if (!hit) break
+        x.inferKept = { ...(x.inferKept || {}), [hit.mark.key]: hit.mark }
+        lastAsk[hit.q.key] = hit.q.heard
+        hit.q.run(hit.ans)
+      }
+    } finally { inferring = false }
+  }
+  /** 7.: a kérdés nélkül bekerült értékek (a tétel „következtetve” jelölése és a kérdésblokk összesítő sora) */
+  const inferredMarks = computed<InferMark[]>(() => {
+    const x = s.value; if (!x || x.recordId) return []
+    return [...inferPlan.value, ...Object.values(x.inferKept || {}), ...netInfer.value.marks]
+  })
+  const inferLine = computed(() => inferSummary(inferredMarks.value))
+  /** 7.: egy koppintással visszavonható – a helyére a kérdés (vagy a háló sora) kerül, és újraértelmezéskor sem jön vissza */
+  function undoInfer(key: string) {
+    const x = s.value; if (!x) return
+    const m = inferredMarks.value.find(v => v.key === key); if (!m) return
+    x.inferOff = { ...(x.inferOff || {}), [key]: true }
+    if (x.inferKept?.[key]) { const l = { ...x.inferKept }; delete l[key]; x.inferKept = l }
+    if (m.undo?.askTooth && x.askTooth) { const a = { ...x.askTooth }; m.undo.askTooth.forEach(k => delete a[k]); x.askTooth = a }
+    if (m.undo?.wiseGrade !== undefined && x.wiseGrade) { const g = { ...x.wiseGrade }; delete g[m.undo.wiseGrade]; x.wiseGrade = g }
+    // a visszavont tanult válasz nem érvényes tovább (újra két egyező válasz kell)
+    if (m.src === 'tanult válasz') { const qk = key.replace(/^tanult:/, ''), q = lastAsk[qk]; if (q) suspendAnswer(dictStore().s.answers, qtypeOf(qk), q) }
+    applyParse(); saveDraft()
+  }
+  /** a kérdések hallott alakja (a tanult válasz felfüggesztéséhez) */
+  const lastAsk: Record<string, string> = {}
   /** az előjegyzett (ehhez a kezeléshez előre beírt) fogak az adott művelethez */
   const plannedTeeth = (typeId: string) => {
     const base = (id: string) => { const t = db.value.types.find(v => v.id === id); return t?.variantOf || id }
@@ -1683,7 +1756,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const scope = un.map(id => toothScopeOf(db.value.types, id)).find(Boolean)
       const wl = itemParse.value.done.filter(p => p.tooth === null && un.includes(p.typeId) && p.heard)
       const wHeard = [...new Set(wl.map(p => p.heard).filter((n): n is number => !!n))], wHint = [...new Set(wl.map(p => p.hint).filter((n): n is number => !!n))]
-      const sCand = scope ? [...wHint, ...scopeChoices(scope, cand)] : cand
+      const sCand0 = scope ? [...wHint, ...scopeChoices(scope, cand)] : cand
+      // v2.30b (2. pont 2.): 2–3 illő előjegyzett fog – ezek a válaszgombok (a teljes lista helyett)
+      const nar = narrowTeeth(db.value.types, un, un.flatMap(plannedTeeth)), sCand = nar ? [...wHint.filter(n => nar.includes(n)), ...nar] : sCand0
       // az egymás után, fog nélkül mondott műveletek egy kérdés („Gyökérkezelés, gyógyszeres betét – melyik fog?”)
       // v2.30 1. pont (B-169): a gyors gombok és a „Fog…” legördülő a kezeléshez illő fogakat kínálja (tejfog-kezelésnél a tejfogakat), a páciens kora szerinti
       // életszerűségi jelzés a kérdésnél szól; a választás megmarad, magától semmi nem kerül be (válasz nélkül „Tisztázandó”)
@@ -1858,8 +1933,9 @@ export const useTreatmentStore = defineStore('treatment', () => {
    * Csak mutatás (semmi nem kerül be magától); a mondatbontás a meglévő (kezelés / státusz / paro) besorolás szerint. */
   /** 2. alpont (anyag kezelés nélkül): a mérés szerint marad (a fejlesztési készleten a felesleges kérdés ≤ +0,1 / diktálás); a mérce --halo-anyag-nelkul kapcsolója kikapcsolja (összevetéshez) */
   const NET_MATS = () => (globalThis as { __molioNetMats?: boolean }).__molioNetMats !== false
-  const netLines = computed<string[]>(() => {
-    const x = s.value; if (!x || x.recordId || x.mode !== 'treat' || !x.text.trim()) return []
+  const netLines = computed<string[]>(() => netInfer.value.lines)
+  const netInfer = computed<{ lines: string[]; marks: InferMark[] }>(() => {
+    const x = s.value; if (!x || x.recordId || x.mode !== 'treat' || !x.text.trim()) return { lines: [], marks: [] }
     const r = routeDictation(dropViewCmds(x.text), routeCtx(), { perioOn: perioOn(db.value) })
     const pe = usePerioStore(), perioT = pe.patientId === x.patientId ? Object.entries(pe.state.teeth || {}).filter(([, t]) => t.pd?.some(v => v !== null)).map(([n]) => Number(n)) : []
     const cov = new Set<number>([...items.value.map(i => i.tooth), ...suggestList.value.map(g => g.tooth), ...statusChanges.value.filter(c => !c.rest).map(c => c.tooth), ...perioT, ...shadeAsks.value.flatMap(q => q.cands), ...pendingToothQs.value.flatMap(q => [q.heard, q.alt, q.whisper, q.browser])].filter((n): n is number => !!n))
@@ -1870,7 +1946,18 @@ export const useTreatmentStore = defineStore('treatment', () => {
     ;[...itemParse.value.done, ...itemParse.value.suggested].forEach(p => { if (p.tooth === null && p.heard) { cov.add(p.heard); if (p.hint) cov.add(p.hint) } })
     const placeT = new Set(items.value.filter(i => i.tooth === null).map(i => i.typeId))
     const lines = safetyNet(r.segs, { teethOf: c => clauseInfo(c).teeth, matsOf: c => clauseInfo(c).mats, covered: n => cov.has(n) || new RegExp(`(?<!\\d)${n}(?!\\d)`).test(said), noItem: !items.value.length && !suggestList.value.length, mats: NET_MATS(), placeOnly: t => clauseInfo(t).types.some(id => placeT.has(id)) })
-    return lines.map(netLineText)
+    // v2.30b (eldöntött kérdés, A változat): az „Anyag tétel nélkül” sor anyaga a kezelés egyetlen illő tételéhez kerül („következtetve”, visszavonható);
+    // ha több tétel jöhet szóba, vagy egy sem, a sor marad
+    const cands = [...new Set([...itemParse.value.done.map(p => p.typeId), ...items.value.map(i => i.typeId)])]
+    const marks: InferMark[] = [], keep = lines.filter(l => {
+      if (l.kind !== 'anyag') return true
+      const mats = [...new Set(clauseInfo(l.text).mats)], tg = matTargets(db.value.types, cands, mats)
+      const key = 'anyag:' + mats.join('+') + '>' + (tg[0] || '')
+      if (tg.length !== 1 || x.inferOff?.[key]) return true
+      marks.push({ key, kind: 'anyag', src: 'kezelés tétele', label: `${mats.map(inm).join(', ')} → ${tnm(tg[0]!)}`, pairs: [] })
+      return false
+    })
+    return { lines: keep.map(netLineText), marks }
   })
   /** a kérdésblokk: „N tétel rögzítve”, legfeljebb 3 kérdés, a később tisztázandók, és a nem értett / csak mutatott sorok */
   const askBlock = computed(() => {
@@ -1885,6 +1972,12 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const x = s.value, q = asks.value.find(v => v.key === key); if (!x || !q || !choice) return
     x.askN = (x.askN || 0) + 1
     if (x.askLater?.[key]) { const l = { ...x.askLater }; delete l[key]; x.askLater = l }
+    // v2.30b (2. pont 4.): a válasz tanul – ugyanarra a helyzetre (kérdéstípus + hallott alak) két egyező válasz után legközelebb nem kérdez
+    if (learnable(key) && q.heard) {
+      const d = dictStore(), label = q.choices.find(c => c.id === choice)?.label || choice
+      const r = learnAnswer(d.s.answers, qtypeOf(key), q.heard, choice, label, undefined, 'demo')
+      if (r) d.s.learnQueue.push({ kind: 'answer', data: { key: r.key, qtype: r.qtype, heard: r.heard, answer: r.answer, label: r.label, count: r.count, stage: r.stage, at: new Date().toISOString() } })
+    }
     q.run(choice); saveDraft()
   }
   /** „Rendben”: az előre kijelölt válaszok elfogadása egy koppintással; aminél nincs kijelölt válasz, tisztázandó marad */
@@ -2525,7 +2618,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     s, parsed, statusParsed, patient, dentition, active, report, reportLive, finNow, refreshReport, setFin, pickReport, bnoSaid,
     startFromAppointment, startFromSuggestion, startNew, editRecord, setText, applyParse, toggleTooth, focus, toggleType,
     items, doneItems, itemTotal, planAsks, answerPlanAsk, setItemState, removeItem, addItem, undoRemove, lastRemoved, routeTail, answerPerioAsk, lastRoute, statusSketch, dropRest, dictRest, itemParse, suggestList, addSuggestion, removeSuggestion, setSuggestion, statusChanges, setStatusChange, sideConflicts, confirmConflict, dictStatus,
-    asks, askBlock, answerAsk, acceptAsks, askAgain, heldKeys, notUnderstood, netLines, rowsWarn,
+    asks, askBlock, answerAsk, acceptAsks, askAgain, heldKeys, notUnderstood, netLines, rowsWarn, inferredMarks, inferLine, undoInfer,
     ambHits, ambQuestions, ambMarked, ambOpen, answerAmb, lifeNotes, lifeOpen, acceptLife, answerLoose, sugSlot, isNextStep,
     surfaces, toggleSurface, needsSurface, missingSurface, extendedTeeth, offDentition,
     planKinds, recordedKinds, visitNow, visitDiff, setVisitKinds, setView, autoConfirmVisit, pkgSug, addPkg, addAllPkg, pkgOfferMute, mutePkg, summaryLines, sumDevs, proSrc, proCheck, proNeedsAi, runProSum, proPending, flushPro, proDelay, setProDelay, proTimerOn, proSources, setProText, resetProText, setInfoEdit, reqMissing, reqLine, dismissReq, fillReq, shadeAsks, answerShadeAsk, matShade, itemShade, diagHits, anesthLines, infoLines, sumAct, setSumLayDev, runSumAi, freeStmts, freeLines, sumUndo, sumUndoDel, setSumLayFree, forceLay, layFree, sumNeedsAi, sumDiag, conflicts, lineConf, nextSlots, acceptSlot, corrs,

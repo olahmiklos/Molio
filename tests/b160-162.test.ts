@@ -12,6 +12,8 @@ async function load() {
   const data = useDataStore(); await data.load()
   data.db.patients.push({ ...data.db.patients[2]!, id: 'p160', name: 'Próba Páciens', birth: '1985-01-01', healthWarning: '' })
   const t = useTreatmentStore()
+  // v2.30b (2. pont 4.): a tesztek egymástól függetlenek – a korábbi tesztek válaszaiból tanult szabály nem öröklődik
+  { const { useDictStore } = await import('../app/stores/dict'); const dd = useDictStore(); dd.init(); dd.s.answers = [] }
   const dictate = (text: string) => {
     t.startNew('p160'); t.setText(text, 0); t.applyParse()
     return { items: t.doneItems.map(i => `${i.tooth}:${i.typeId}`).sort(), qs: t.askBlock.questions.map(q => q.title), net: [...t.netLines], nu: [...t.askBlock.notUnderstood] }

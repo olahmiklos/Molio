@@ -28,7 +28,7 @@ const DEV: Row[] = [
   { g: 'a', v: 'illik', plan: [{ tooth: 46, typeId: 'gyoker' }], text: 'Elvégeztük a gyökérkezelést, két ampulla artikain.', want: [op(46, 'gyoker', 'gyökérkezelés'), mat('amp', 'artikain')] },
   { g: 'a', v: 'illik', plan: [{ tooth: 14, typeId: 'gy03' }], text: 'Ma végleges gyökértömés készült.', want: [op(14, 'gy03', 'végleges gyökértömés')] },
   { g: 'a', v: 'illik', plan: [{ tooth: 25, typeId: 'ideigtomes' }], text: 'Ideiglenes tömést tettünk be, Ionoseal.', want: [op(25, 'ideigtomes', 'ideiglenes tömés'), mat('ionoseal', 'Ionoseal')] },
-  { g: 'a', v: 'illik', plan: [{ tooth: 16, typeId: 'sz05' }], text: 'Barázdazárás történt savazással.', want: [op(16, 'sz05', 'barázdazárás')] },
+  { g: 'a', v: 'illik', plan: [{ tooth: 16, typeId: 'sz05' }], text: 'Barázdazárás történt savazással.', want: [op(16, 'sz05', 'barázdazárás'), mat('sav', 'savazással')] },
   { g: 'a', v: 'illik', plan: [{ tooth: 38, typeId: 'ss05_2' }], text: 'Bölcsességfog eltávolítása második fokozat, három tampon.', want: [op(38, 'ss05_2', 'bölcsességfog eltávolítása'), mat('tamp', 'tampon')] },
   { g: 'a', v: 'illik', plan: [{ tooth: 27, typeId: 'ko06' }], text: 'Korona eltávolítása megtörtént.', want: [op(27, 'ko06', 'korona eltávolítása')] },
   { g: 'a', v: 'illik', plan: [{ tooth: 44, typeId: 'huzas' }], text: 'Extrakció, egy ampulla lidokain, két tampon.', want: [op(44, 'huzas', 'extrakció'), mat('lido', 'lidokain'), mat('tamp', 'tampon')] },
