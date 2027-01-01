@@ -563,7 +563,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     parsed.value = analyze(ptext, db.value, { dentition: dentition.value })
     hits0.forEach(h => { if (effectiveChoice(h, x.ambAns || {}, d.s.ambChoices || {}) === 'dec') { const c = h.cands.find(v => v.id === 'dec'); if (c?.qty !== undefined) parsed.value.qty[h.item] = c.qty } })
     Object.entries(corr.qty).forEach(([id, q]) => { if (parsed.value.qty[id] !== undefined || db.value.items.some(i => i.id === id)) parsed.value.qty[id] = q })
-    itemParse.value = analyzeItems(ptext, db.value, { dentition: dentition.value, planned: x.planItems.map(p => p.typeId), unknown: pipe.value.unknown })
+    itemParse.value = analyzeItems(ptext, db.value, { dentition: dentition.value, planned: x.planItems.map(p => p.typeId), unknown: pipe.value.unknown, wiseSaid: /bolcsesseg/.test(norm(x.text)) })
     // B-159: a bölcsességfog (tejfog, nehéz, sebészi) foghúzás-tétele mellett ugyanazon a fogon nincs általános foghúzás
     { const before = itemParse.value.done.some(d => d.typeId === 'huzas'); itemParse.value.done = dedupeExtraction(itemParse.value.done)
       if (before && !itemParse.value.done.some(d => d.typeId === 'huzas')) { parsed.value.types = parsed.value.types.filter(t => t !== 'huzas'); itemParse.value.doneTypes = itemParse.value.doneTypes.filter(t => t !== 'huzas') } }
@@ -1708,7 +1708,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     if (clauseVocab !== vocab.value || clauseCache.size > 400) { clauseCache.clear(); clauseVocab = vocab.value }
     const hit = clauseCache.get(raw); if (hit) return hit
     const p = preprocess(raw, { vocab: vocab.value, contentFilter: false, materials: db.value.items, types: db.value.types }), st = { types: db.value.types, items: db.value.items }
-    const a = analyze(p.text, st), it = analyzeItems(p.text, st), mats = [...Object.keys(a.qty), ...Object.keys(a.rel), ...(a.typeMat || []), ...(a.nextMats || [])]
+    const a = analyze(p.text, st), it = analyzeItems(p.text, st, { wiseSaid: /bolcsesseg/.test(norm(raw)) }), mats = [...Object.keys(a.qty), ...Object.keys(a.rel), ...(a.typeMat || []), ...(a.nextMats || [])]
     const r = { teeth: a.teeth, types: [...new Set([...it.done, ...it.suggested].map(q => q.typeId))], mats, unknown: p.unknown, flags: p.flags.filter(f => f.kind === 'material' || f.kind === 'similar').map(f => String(f.data?.heard || f.data?.word || '')),
       facts: a.teeth.length > 0 || a.types.length > 0 || mats.length > 0 || it.suggested.length > 0 || a.orphanSurfaces.length > 0 || sentenceHasFacts(raw) }
     clauseCache.set(raw, r); return r
@@ -1882,7 +1882,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
     const wise = db.value.types.find(t => (t.kw || []).includes('bolcsessegfog*'))?.id
     const isWise = (id: string) => !!wise && (id === wise || db.value.types.find(t => t.id === id)?.variantOf === wise)
     const wiseDone = new Set(doneAll.value.map(i => i.typeId).filter(isWise))
-    const WISE_WORD = /^(?:bolcsesseg|nyolcas)/, WISE_PART = /^(?:bolcsesseg|nyolcas|retinalt|retineal|eltavolit|kivetel|kihuzas|sebeszi|mutet|fog|fokozat|elso|masod|harmad|harmas|kettes|egyes)/
+    const WISE_WORD = /^(?:bolcsesseg|nyolcas)/, WISE_PART = /^(?:bolcsesseg|nyolcas|retinalt|retineal|eltavolit|kivetel|kihuzas|sebeszi|mutet|fog|fokozat|elso|masod|harmad|harmas|kettes|egyes|jobb|lent|fent|also|felso|alul|felul|balra|oldal)/
     /** azok a mondatrészek (rawClauses sorszám), amelyek mondatában a kimondott fokozat adta az elvégzett tételt */
     const wiseSent = new Set<number>()
     let ci = 0
@@ -1902,9 +1902,11 @@ export const useTreatmentStore = defineStore('treatment', () => {
         const tk = tokenize(n), cand = [...findTeeth(tk).map(m => m.n), ...tk.map(t => (/^\d\d$/.test(t) ? Number(t) : cardinalTooth(t))).filter((v): v is number => !!v && isFdi(v))]
         if (cand.some(v => dictStatus.value[v]?.length)) return
       }
-      // B-163: a tételt adó „bölcsességfog eltávolítása” mondatrész nem „nem értett” (ha mást is mond, az továbbra is jelez)
+      // B-163: a tételt adó „bölcsességfog eltávolítása” mondatrész nem „nem értett” (ha mást is mond, az továbbra is jelez); B-172: az oldal / állcsont szava sem
       const own = n.split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/\d/.test(w) && !STOP_W.has(w))
       if (wiseSent.has(idx) && !NEG_RE.test(n) && own.some(w => WISE_WORD.test(w)) && own.every(w => WISE_PART.test(w) || /^\d*(?:ason|esen|oson)$/.test(w))) return
+      // B-172: a bölcsességfog-eltávolítás után, külön mondatrészben mondott oldal / állcsont („…, bal felső.”) a tétel fogát adta – nem „nem értett”
+      if (/^(?:(?:bal|jobb|balra|jobbra|also|felso|alul|felul|lent|fent)\s*)+$/.test(n.replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()) && [...itemParse.value.done, ...itemParse.value.suggested].some(p => isWise(p.typeId) && p.tooth !== null && p.tooth % 10 === 8)) return
       const sh = /(?<![a-z0-9])[a-d][1-4]/.test(n) && !clinicalWords(n, vocab.value)
       if (!sh && free.some(f => f.includes(n))) return
       const i = clauseInfo(c), known = new Set((pipe.value.steps || []).filter(v => v.kind === 'pick' || v.kind === 'personal').map(v => norm(v.from)))

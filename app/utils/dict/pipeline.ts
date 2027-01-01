@@ -2,6 +2,7 @@
 // felismert szöveg → kitaláció-szűrés → személyes javítások → közös szótár (alapszótár) → hasonlóság szerinti egyeztetés → értelmezés (parser).
 // Tiszta függvények; a felület csak a ⚠ sorokat és a változások listáját jeleníti meg.
 import { FILL_HINT } from '../v222'
+import { wiseSideAfter } from '../b172'
 import { norm } from '../dates'
 import { applyBase, FILLER_FORMS } from './base'
 import { collapseRepeats, DEFAULT_HALLU, filterHallucinations, tooDense } from './filters'
@@ -231,7 +232,8 @@ export function preprocess(raw: string, o: PipeOpts = {}): PipeResult {
   }
   // a javított szavakkal (fogszám, művelet) újra tagolva
   t = segd(t, matWords)
-  return { raw, text: t.replace(/\s+/g, ' ').trim(), cleaned, steps, flags, filteredOut: h.removed, unknown: [...new Set(unknown)], sound, contentRemoved: cf.removed, complaints: cf.complaints, advice: cf.advice, contentKept: cf.kept, free: cf.free, doubtful: cf.doubtful, commands: cf.commands }
+  // B-172: az utólag mondott oldal / állcsont a bölcsességfog szava elé
+  return { raw, text: wiseSideAfter(t.replace(/\s+/g, ' ').trim()), cleaned, steps, flags, filteredOut: h.removed, unknown: [...new Set(unknown)], sound, contentRemoved: cf.removed, complaints: cf.complaints, advice: cf.advice, contentKept: cf.kept, free: cf.free, doubtful: cf.doubtful, commands: cf.commands }
 }
 /** a szabad közlés (panasz, tanács, lefolyás, tájékoztatás, diagnózis) külön mondat marad */
 const isFree = (s: string) => { const k = freeKind(s); return (!!k && k !== 'shade') || extraKinds(s).some(x => x !== 'anesth') || /(?<![a-z])(?:faj|erzekeny|duzzad|gyullad|panasz)/.test(s) }

@@ -892,7 +892,7 @@ const TOOTHLIKE = /^(?:jobb|bal)[a-z]+$|[a-z]+(?:egyes|kettes|harmas|negyes|otos
 const WISE_WORD_RE = /^(?:bolcsesseg|nyolcas)/
 /** v2.28 2. pont: a bölcsességfog-eltávolítás tételt hozó igéi (szigorúbb: a „lenyomatot vettünk” nem eltávolítás) */
 const WISE_TAKE_RE = /eltavolit|huz|extrak|^exo$|^kivet|^kivesz|^kiszed|^kioperal|mutet/
-export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Dentition; /** v2.22: a tervezett típusok – ezek nem olvadnak be más tételbe */ planned?: string[]; /** B-148: a diktálás nem értett szavai (preprocess.unknown) */ unknown?: string[] } = {}): ItemParse {
+export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Dentition; /** v2.22: a tervezett típusok – ezek nem olvadnak be más tételbe */ planned?: string[]; /** B-148: a diktálás nem értett szavai (preprocess.unknown) */ unknown?: string[]; /** B-172: a nyers szövegben a „bölcsességfog” szó hangzott el (nem a „nyolcas”) */ wiseSaid?: boolean } = {}): ItemParse {
   const tx = tokenizeX(text)
   const toks = tx.toks.slice()
   const found = findTeeth(toks, { ctx: st, primary: opts.dentition === 'primary' })
@@ -1045,7 +1045,11 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
       // jelzője, a „nyolcas” nem fogjelölés – a kezelés felismerhető, a tétel létrejön, és a záróellenőrzés a fogjelölés ellentmondására rákérdez
       const saidTooth = mentions.some(m => m.start >= a0 && m.start <= b0)
       if (!saidTooth) for (let i = a0; i <= b0; i++) if (!toothIdx.has(i) && (isSide(toks[i]) || isJaw(toks[i]))) word = false
-      if (word && take && !again) {
+      // B-172: „Bal lent bölcsességfog eltávolítása.” – a fogjelölés („bal also nyolcas”) a bölcsességfog szavával együtt adja a 38-ast; más kezelés
+      // nem hangzott el, az ige az eltávolításé – a fokozat nélküli bölcsességfog-tétel a kimondott nyolcason (a fokozatra a program rákérdez).
+      // Csak ha a „bölcsességfog” szó hangzott el: a „Jobb alsó nyolcas eltávolítása.” (mit távolított el?) változatlanul jelzés marad (B-168)
+      const eightWord = !!opts.wiseSaid && !word && take && !types.size && mentions.some(m => m.start >= c.from && m.start <= c.to && m.n < 50 && m.n % 10 === 8 && WISE_WORD_RE.test(toks[m.end]!) && toks.slice(m.end + 1, c.to + 1).some(t => /^eltavolit/.test(t!)))
+      if ((word || eightWord) && take && !again) {
         injected.add(sentOf(c.from))
         types.add(wiseBase)
         // az eltávolítás igéje („kihúztam”) itt a bölcsességfogé, nem külön foghúzás – kivéve, ha a mondatrészben más (nem illő) fog is elhangzott:
