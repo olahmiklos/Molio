@@ -1,6 +1,6 @@
 // @ts-nocheck – Node-szkript (vite-node), a típusellenőrzés a felületi kódra vonatkozik
 // Mérce (gyűjtő v2.25, 5. pont 5. alpont): generált diktálások a kezelés teljes láncán (a valódi store-ral, AI nélkül).
-// Futtatás: npx vite-node --config vitest.config.ts scripts/merce.ts -- fejl|vizsga [--uj-vizsga|--uj-fejl] [--regi-szamolas] [--ment=fájl.json] [--hibak]   (a --hibak csak a fejlesztői készletekre engedett)
+// Futtatás: npx vite-node --config vitest.config.ts scripts/merce.ts -- fejl|vizsga [--uj-vizsga|--uj-fejl|--csoport] [--regi-szamolas] [--ment=fájl.json] [--hibak]   (a --hibak csak a fejlesztői készletekre engedett)
 // Ugyanaz a meghatározás a régi és az új kódra; a régi kódnál a ⚠ sorok és kérdések, az újnál a kérdésblokk és a „Nem értettem” sor a jelzés.
 //   szótlan veszteség: a kimondott elem (művelet a fogán / anyag) nincs az eredményben, és egyetlen látható jelzés sem említi
 //   jelzett hiány: nincs az eredményben, de kérdés vagy „Nem értettem” sor mutatja (a fog nélkül mondott műveletnél és az új anyagnál ez a helyes viselkedés)
@@ -13,6 +13,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { build } from './merce/gen'
 import { devSentences, examCases } from './merce/uj-vizsga'
 import { CAUSES, doneWanted, opOk, silentCause, typeOk } from './merce/score'
+import { groupCases } from './merce/csoportok'
 
 Object.assign(globalThis, { ref: vue.ref, computed: vue.computed, watch: vue.watch, reactive: vue.reactive, shallowRef: vue.shallowRef, useRuntimeConfig: () => ({ public: { dataSource: 'browser' } }), nextTick: vue.nextTick })
 setActivePinia(createPinia())
@@ -28,7 +29,10 @@ const uj = process.argv.includes('--uj-vizsga')
 // v2.27 1. pont: az új, generált fejlesztési készlet (soronként 3 sablonos + 3 AI); a régi számolás a --regi-szamolas kapcsolóval (összevetéshez)
 const ujFejl = process.argv.includes('--uj-fejl')
 const fix = !process.argv.includes('--regi-szamolas')
-const set = uj ? 'uj-vizsga' : ujFejl ? 'uj-fejl' : process.argv.includes('vizsga') ? 'vizsga' : 'fejl'
+// v2.30b (2. pont, eldöntött kérdés): az új mércecsoportok (előjegyzés, két diktálás, ismétlődő válasz) a --csoport kapcsolóval (fejl | vizsga)
+const csop = process.argv.includes('--csoport')
+const set0 = uj ? 'uj-vizsga' : ujFejl ? 'uj-fejl' : process.argv.includes('vizsga') ? 'vizsga' : 'fejl'
+const set = csop ? 'csoport-' + set0 : set0
 const data = useDataStore(); await data.load()
 const db = data.db
 // külön próbapáciens, rögzített fogállapot nélkül – a fogtérkép jelzései ne keveredjenek a méréshez
@@ -55,12 +59,33 @@ function signals() {
   tx.shadeAsks.forEach(a => add('fogszin'))
   return { qs, shown: [] }
 }
-const cases = uj ? examCases() : ujFejl ? examCases(devSentences()) : build(set)
-const R = { elem: 0, jo: 0, jelzett: 0, szotlan: 0, teves: 0, kerdes: 0, felesleges: 0, koppintas: 0, n: cases.length, hibatlan: 0, szotlanDiktalas: 0, tevesDiktalas: 0, halo: 0, haloTalalt: 0, feleslegesUj: 0, eloreJo: 0, felHalo: 0, felSor: 0, kinalatHiba: 0, kinalatKerdes: 0 }
+const cases = csop ? groupCases(set0 === 'vizsga' ? 'vizsga' : 'fejl') : uj ? examCases() : ujFejl ? examCases(devSentences()) : build(set)
+const { useDictStore } = await import('../app/stores/dict')
+const dictS = useDictStore()
+/** a csoportos eset előkészítése: korábbi kezelések (válaszokkal), előjegyzés, korábbi diktálás – a mért állapot az utolsó diktálás utáni */
+function answerAll(ans = {}) {
+  for (let k = 0; k < 6; k++) {
+    const q = tx.askBlock.questions.find(v => ans[v.key.split(':')[0]] !== undefined || v.suggested !== undefined)
+    if (!q) break
+    tx.answerAsk(q.key, ans[q.key.split(':')[0]] ?? q.suggested)
+  }
+}
+function dictate(text) { tx.s.askN = 0; tx.s.askLater = {}; tx.setText(text, 0); tx.applyParse() }
+function prep(c) {
+  dictS.s.answers = []; db.drafts = []
+  ;(c.hist || []).forEach(h => { tx.startNew('merce', { fresh: true }); dictate(h.text); answerAll(h.ans); db.drafts = [] })
+  if (c.plan) { const id = 'merce-appt-' + c.id; db.appointments = db.appointments.filter(a => a.id !== id); db.appointments.push({ id, patientId: 'merce', doctorId: db.doctors[0].id, roomId: db.rooms?.[0]?.id || 'r', date: '2027-01-01', start: '09:00', dur: 30, buffer: 0, typeIds: [...new Set(c.plan.map(i => i.typeId))], note: '', remind: 'none', created: '', items: c.plan.map(i => ({ ...i, surfaces: [] })) }); tx.startFromAppointment(id) }
+  else tx.startNew('merce', { fresh: true })
+  let t = ''
+  ;(c.prev || []).forEach(p => { t = (t + ' ' + p).trim(); dictate(t); answerAll(c.prevAns || {}) })
+  const full = (t + ' ' + c.text).trim(); dictate(full)
+  return full
+}
+const R = { elem: 0, jo: 0, jelzett: 0, szotlan: 0, teves: 0, kerdes: 0, felesleges: 0, koppintas: 0, n: cases.length, hibatlan: 0, szotlanDiktalas: 0, tevesDiktalas: 0, halo: 0, haloTalalt: 0, feleslegesUj: 0, eloreJo: 0, felHalo: 0, felSor: 0, kinalatHiba: 0, kinalatKerdes: 0, tevesKov: 0, kovetkeztetve: 0 }
 const kinalatHibak = [], by = {}, worst = [], distQ = {}, causes = Object.fromEntries(CAUSES.map(k => [k, 0]))
-const tag = (k, v, f) => { const g = (by[k] ||= {}), o = (g[v] ||= { elem: 0, szotlan: 0, teves: 0, kerdes: 0, n: 0 }); Object.entries(f).forEach(([a, b]) => { o[a] += b }) }
+const tag = (k, v, f) => { const g = (by[k] ||= {}), o = (g[v] ||= { elem: 0, szotlan: 0, teves: 0, kerdes: 0, n: 0, tevesKov: 0, felesleges: 0, koppintas: 0 }); Object.entries(f).forEach(([a, b]) => { o[a] += b }) }
 for (const c of cases) {
-  tx.startNew('merce'); tx.setText(c.text, 0); tx.applyParse()
+  if (csop) c.text = prep(c); else { tx.startNew('merce'); tx.setText(c.text, 0); tx.applyParse() }
   const done = tx.doneItems.map(i => ({ tooth: i.tooth, type: i.typeId, used: false }))
   const sug = tx.suggestList.map(g => ({ tooth: g.tooth, type: g.typeId }))
   const mats = Object.keys(tx.parsed.qty)
@@ -108,12 +133,16 @@ for (const c of cases) {
     if (!x.offer.length || x.offer.some(n => !fitsToothScope(sc, n))) { R.kinalatHiba++; kinalatHibak.push(`${c.text} → ${x.offer.join(',')}`) }
   })
   R.halo += sigQ.length - realQ.length; R.haloTalalt += sigQ.filter(x => x.net && x.hit).length
+  // v2.30b: a téves következtetés – a „következtetve” jelölésű (kérdés nélkül bekerült) érték hibás tételt adott
+  const inf = new Set((tx.inferredMarks || []).flatMap(m => m.pairs || []).map(k => k.replace(/^null:/, 'null:')))
+  const wrongInf = done.filter(d => inf.has(`${d.tooth}:${d.type}`) && !doneWanted(sc, ops, d)).length + sug.filter(d => inf.has(`next:${d.tooth}:${d.type}`) && !ops.some(w => w.next && w.tooth === d.tooth && typeOk(sc, d.type, w.type))).length
+  R.tevesKov += wrongInf; R.kovetkeztetve += (tx.inferredMarks || []).length
   R.teves += wrong.length; R.kerdes += nq; R.felesleges += extra; R.koppintas += tapN
   distQ[nq] = (distQ[nq] || 0) + 1
   if (!lost && !wrong.length) R.hibatlan++
   if (lost) R.szotlanDiktalas++
   if (wrong.length) R.tevesDiktalas++
-  Object.entries(c.tags).forEach(([k, v]) => tag(k, v, { elem: c.want.length, szotlan: lost, teves: wrong.length, kerdes: nq, n: 1 }))
+  Object.entries(c.tags).forEach(([k, v]) => tag(k, v, { elem: c.want.length, szotlan: lost, teves: wrong.length, kerdes: nq, n: 1, tevesKov: wrongInf, felesleges: extra + redundant.length, koppintas: tapN }))
   if (lost || wrong.length || extra) worst.push({ id: c.id, text: c.text, szotlan: silent, teves: wrong, kerdes: sigQ.map(x => (x.hit ? '' : '! ') + x.text.slice(0, 90)), mutat: sig.shown })
 }
 function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length] }
@@ -123,11 +152,11 @@ function allowed(d, c) { const t = norm(c.text); return (d.type === 'kontroll' &
 function matAllowed(m, c) { const t = norm(c.text); return (/^impl/.test(m) && /implant/.test(t)) || (m === 'leny' && /lenyomat/.test(t)) || (m === 'ideig' && /ideiglenes/.test(t)) || (/^komp3?$/.test(m) && /kompozit/.test(t)) || (m === 'cement' && /cement/.test(t)) || (m === 'obl' && /oblit/.test(t)) || (m === 'polir' && /poliroz/.test(t)) || (m === 'gutta' && /gyokertom/.test(t)) }
 const p1 = (a, b) => Math.round(a / Math.max(1, b) * 1000) / 10, p2 = (a, b) => Math.round(a / Math.max(1, b) * 100) / 100
 const out = { keszlet: set, szamolas: fix ? 'javított (v2.27)' : 'régi', diktalas: R.n, kimondottElem: R.elem, helyes: `${R.jo} (${p1(R.jo, R.elem)}%)`, jelzett: `${R.jelzett} (${p1(R.jelzett, R.elem)}%)`, szotlanVeszteseg: `${R.szotlan} (${p1(R.szotlan, R.elem)}%)`, szotlanDiktalas: `${R.szotlanDiktalas} (${p1(R.szotlanDiktalas, R.n)}%)`, tevesTetel: R.teves, tevesDiktalas: `${R.tevesDiktalas} (${p1(R.tevesDiktalas, R.n)}%)`,
-  feleslegesKerdes: R.felesleges, feleslegesPerDiktalas: p2(R.felesleges, R.n), feleslegesUj: R.feleslegesUj, feleslegesUjPerDiktalas: p2(R.feleslegesUj, R.n), eloreKijeloltJo: R.eloreJo, feleslegesBontas: { haloSorTalalatNelkul: R.felHalo, sorAtnezes: R.felSor, kerdesTalalatNelkul: R.felesleges - R.felHalo - R.felSor, eloreKijeloltJo: R.eloreJo }, kinalat: `${R.kinalatKerdes - R.kinalatHiba}/${R.kinalatKerdes} illő`, szotlanOkok: causes, haloSor: R.halo, haloTalalt: R.haloTalalt, kerdesPerDiktalas: p2(R.kerdes, R.n), koppintasPerDiktalas: p2(R.koppintas, R.n), kerdesEloszlas: distQ, hibatlanDiktalas: `${R.hibatlan} (${p1(R.hibatlan, R.n)}%)`, bontas: Object.fromEntries(Object.entries(by).map(([k, g]) => [k, Object.fromEntries(Object.entries(g).map(([v, o]) => [v, `szótlan ${o.szotlan}/${o.elem}, téves ${o.teves}, kérdés ${p2(o.kerdes, o.n)}`]))])) }
+  feleslegesKerdes: R.felesleges, feleslegesPerDiktalas: p2(R.felesleges, R.n), feleslegesUj: R.feleslegesUj, feleslegesUjPerDiktalas: p2(R.feleslegesUj, R.n), eloreKijeloltJo: R.eloreJo, feleslegesBontas: { haloSorTalalatNelkul: R.felHalo, sorAtnezes: R.felSor, kerdesTalalatNelkul: R.felesleges - R.felHalo - R.felSor, eloreKijeloltJo: R.eloreJo }, kinalat: `${R.kinalatKerdes - R.kinalatHiba}/${R.kinalatKerdes} illő`, szotlanOkok: causes, haloSor: R.halo, haloTalalt: R.haloTalalt, kerdesPerDiktalas: p2(R.kerdes, R.n), koppintasPerDiktalas: p2(R.koppintas, R.n), kerdesEloszlas: distQ, hibatlanDiktalas: `${R.hibatlan} (${p1(R.hibatlan, R.n)}%)`, kovetkeztetve: R.kovetkeztetve, tevesKovetkeztetes: R.tevesKov, bontas: Object.fromEntries(Object.entries(by).map(([k, g]) => [k, Object.fromEntries(Object.entries(g).map(([v, o]) => [v, `szótlan ${o.szotlan}/${o.elem}, téves ${o.teves}, kérdés ${p2(o.kerdes, o.n)}` + (csop ? `, koppintás ${p2(o.koppintas, o.n)}, felesleges ${o.felesleges}, téves következtetés ${o.tevesKov}` : '')]))])) }
 console.log(JSON.stringify(out, null, 1))
 const save = process.argv.find(a => a.startsWith('--ment='))?.slice(7)
 if (save) writeFileSync(save, JSON.stringify(out, null, 1) + '\n')
 if (process.argv.includes('--hibak') && (set === 'fejl' || set === 'uj-fejl')) writeFileSync('/tmp/merce-kinalat.json', JSON.stringify(kinalatHibak, null, 1))
 // a vizsgakészlet egyedi mondatai szándékosan nem írhatók ki
-if (process.argv.includes('--hibak') && (set === 'fejl' || set === 'uj-fejl')) writeFileSync('/tmp/merce-hibak.json', JSON.stringify(worst, null, 1))
+if (process.argv.includes('--hibak') && (set === 'fejl' || set === 'uj-fejl' || set === 'csoport-fejl')) writeFileSync('/tmp/merce-hibak.json', JSON.stringify(worst, null, 1))
 process.exit(0)
