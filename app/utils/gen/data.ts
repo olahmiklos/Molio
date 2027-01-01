@@ -175,4 +175,13 @@ export const GEN_NF: [string, { fogszám?: string[]; elvégzett?: string[]; java
   ['{t:36} tömés {megvolt|megtörtént|elkészült}.', { fogszám: ['36'], elvégzett: ['tomes'] }],
   ['{Az anesztézia megvolt, a 46-oson tömés.|Anesztézia megtörtént, 46-os tömés.|46-os tömés, az érzéstelenítés rendben ment.}', { fogszám: ['46'], elvégzett: ['tomes'] }],
   ['{26-os foghúzás, simán elment.|A 26-oson foghúzás, minden rendben ment el.|Foghúzás a 26-oson, érzéstelenítés megtörtént.}', { fogszám: ['26'], elvégzett: ['huzas'] }],
+  // B-171: „a másik oldalon is” – a második tétel fog nélkül (kérdés), a kimondott fog tétele marad
+  ['{A 36-os foghúzás. A másik oldalon is húzás.|Foghúzás a 36-oson, a túloldalon is húzás.|A 36-os foghúzás, a szemközti oldalon is.}', { fogszám: ['36'], elvégzett: ['36:huzas', 'huzas'] }],
+  ['{A 16-os tömés, a másik oldalon is tömés.|16-os tömés. Ugyanez a másik oldalon.|Tömés a 16-oson, a túloldalon is.}', { fogszám: ['16'], elvégzett: ['16:tomes', 'tomes'] }],
+  // B-172: a bölcsességfog-eltávolítás után mondott oldal / állcsont – tétel a kimondott nyolcason
+  ['{Bölcsességfog eltávolítása jobb fent, harmadik fokozat.|Jobb fent bölcsességfog eltávolítása, harmadik fokozat.|Bölcsességfog eltávolítása, jobb felső, harmadik fokozat.}', { fogszám: ['18'], elvégzett: ['18:ss05_3'] }],
+  ['{Bölcsességfog eltávolítása bal lent, második fokozat.|Bal lent bölcsességfog eltávolítása, második fokozat.|A bölcsességfog eltávolítása bal alsó, második fokozat.}', { fogszám: ['38'], elvégzett: ['38:ss05_2'] }],
+  // B-173: a fog nélküli ideiglenes tömés több fogú kezelésben – kérdés; egyetlen fognál (ellenőrző) a fogon marad
+  ['{36 gyökérkezelés, 24 tömés. Ideiglenes tömés.|A 36-oson gyökérkezelés, a 24-esen kompozit tömés, ideiglenes tömés.|Gyökérkezelés a 36-oson, tömés a 24-esen, ideiglenes tömés.}', { fogszám: ['36', '24'], elvégzett: ['36:gyoker', '24:tomes', 'ideigtomes'] }],
+  ['{36 gyökérkezelés, ideiglenes tömés.|A 36-oson gyökérkezelés. Ideiglenes tömés.|Gyökérkezelés a 36-oson, utána ideiglenes tömés.}', { fogszám: ['36'], elvégzett: ['36:gyoker', '36:ideigtomes'] }],
 ]

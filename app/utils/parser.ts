@@ -898,6 +898,8 @@ const TOOTHLIKE = /^(?:jobb|bal)[a-z]+$|[a-z]+(?:egyes|kettes|harmas|negyes|otos
 const WISE_WORD_RE = /^(?:bolcsesseg|nyolcas)/
 /** v2.28 2. pont: a bölcsességfog-eltávolítás tételt hozó igéi (szigorúbb: a „lenyomatot vettünk” nem eltávolítás) */
 const WISE_TAKE_RE = /eltavolit|huz|extrak|^exo$|^kivet|^kivesz|^kiszed|^kioperal|mutet/
+/** B-173: ideiglenes tömés (a kulcsszava szerint) */
+export const isTempFill = (t: { kw?: string[] } | undefined) => !!t?.kw?.some(k => /^ideiglenes(?:en)? (?:tom|zar|lezar)/.test(k))
 /** B-171: „a másik oldalon (is)”, „a túloldalon”, „a szemközti oldalon”, „az ellenoldalon” – a mondatrész az előzőleg mondott fog túloldali párjáról szól */
 function otherSideAt(toks: string[], from: number, to: number): boolean {
   for (let i = from; i <= to; i++) {
@@ -1013,9 +1015,12 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
   }
   // B-133: a korona / híd rögzítése kimondott fog nélkül csak az ebben a kezelésben koronához előkészített fogé; a ma kihúzott fogra koronai, tömési, gyökérkezelési tétel nem kerül
   const typeOf = (id: string) => st.types.find(t => t.id === id)
-  const pulled = new Set<number>(), crowned = new Set<number>(), worked = new Set<number>()
+  const pulled = new Set<number>(), crowned = new Set<number>(), worked = new Set<number>(), filled = new Set<number>()
   const fitsTooth = (id: string, n: number) => {
     const t = typeOf(id); if (!t) return true
+    // B-173: a fog nélkül mondott ideiglenes tömés nem kerül magától arra a fogra, amelyen ebben a kezelésben már végleges tömés készült,
+    // ha a kezelésben más fog is van („36 gyökérkezelés, 24 tömés. Ideiglenes tömés.”) – fog nélküli tétel, a program rákérdez
+    if (isTempFill(t) && filled.has(n) && [...worked].some(m => m !== n)) return false
     if (t.code === 'KO05') return !pulled.has(n) && (crowned.has(n) || !worked.has(n))
     return !(pulled.has(n) && ['KO', 'TO', 'GY'].includes(t.group || '') && !t.span)
   }
@@ -1154,7 +1159,7 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
         if (isSurgical(st.types.find(t => t.id === id)) && id !== sutId && target.length) lastSurg = [...target]
         const tg = teeth.length || bridgeFix || tgt !== target ? tgt : tgt.filter(t => fitsTooth(id, t))
         const ts: (number | null)[] = bound(id) ? (tg.length ? tg : [null]) : [null]
-        const ty = typeOf(id); ts.forEach(t => { if (!t) return; worked.add(t); if (ty?.statusAfter === 'hianyzik') pulled.add(t); else if ((ty?.group === 'KO' && ty.code !== 'KO05') || ty?.statusAfter === 'korona') crowned.add(t) })
+        const ty = typeOf(id); ts.forEach(t => { if (!t) return; worked.add(t); if (ty?.statusAfter === 'tomott') filled.add(t); if (ty?.statusAfter === 'hianyzik') pulled.add(t); else if ((ty?.group === 'KO' && ty.code !== 'KO05') || ty?.statusAfter === 'korona') crowned.add(t) })
         const inv = bound(id) && !target.length && curInvalid !== null ? curInvalid : undefined
         ts.forEach(t => { if (!done.some(d => d.tooth === t && d.typeId === id && d.invalid === inv)) done.push({ tooth: t, typeId: id, ...(inv !== undefined ? { invalid: inv } : {}), ...(t === null && sideMark ? sideMark : {}), ...(t === null && bound(id) && !teeth.length && brokenTooth(c) ? { broken: true } : {}) }); if (t) doneTeeth.add(t) })
       }

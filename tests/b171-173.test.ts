@@ -99,3 +99,31 @@ describe('B-171: „a másik oldalon is” – nem vész el szó nélkül', () =
     expect(r.items).toEqual(['36:huzas']); expect(r.qs).toEqual([])
   })
 })
+
+describe('B-173: a fog nélküli ideiglenes tömés nem kerül csendben a végleges tömést kapott fogra', () => {
+  it('a hibanapló két mondata (és rokona): nincs 24-es ideiglenes tömés, „melyik fog?” kérdés a kezelés fogaival, a gyökérkezelt 36-os előre kijelölve', () => {
+    for (const s of ['36 gyökérkezelés, 24 tömés. Ideiglenes tömés.', 'A 36-oson gyökérkezelés, a 24-esen kompozit tömés, ideiglenes tömés.', 'Gyökérkezelés a 36-oson, tömés a 24-esen, ideiglenes tömés.']) {
+      const r = run(s)
+      expect(r.items, s).toEqual(['24:tomes', '36:gyoker'])
+      const q = toothQ(r)!
+      expect(q.key, s).toContain('ideigtomes')
+      expect(q.choices.slice(0, 2), s).toEqual(['36', '24'])
+      expect(q.suggested, s).toBe('36')
+      expect(r.inferred, s).toEqual([])
+      expect(r.nu, s).toEqual([])
+    }
+  })
+  it('a válasz után az ideiglenes tömés a választott fogon', () => {
+    run('36 gyökérkezelés, 24 tömés. Ideiglenes tömés.')
+    const q = t.askBlock!.questions.find(v => /melyik fog\?/.test(v.title))!
+    t.answerAsk(q.key, '36')
+    expect(t.doneItems.map(i => `${i.tooth}:${i.typeId}`).sort()).toEqual(['24:tomes', '36:gyoker', '36:ideigtomes'])
+  })
+  it('egyetlen fogú kezelésben és a gyökérkezelés után közvetlenül mondva nincs új kérdés', () => {
+    for (const [s, want] of [['36 gyökérkezelés, ideiglenes tömés.', ['36:gyoker', '36:ideigtomes']], ['24 tömés, ideiglenes tömés.', ['24:ideigtomes', '24:tomes']], ['A 24-es tömés, a 36-os gyökérkezelés, ideiglenes tömés.', ['24:tomes', '36:gyoker', '36:ideigtomes']]] as const) {
+      const r = run(s)
+      expect(r.items, s).toEqual(want)
+      expect(r.qs, s).toEqual([])
+    }
+  })
+})

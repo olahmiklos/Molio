@@ -6,7 +6,7 @@ import { usePatientStore } from './patient'
 import { useSuggestionStore } from './suggestion'
 import { addDays, fmtDate, fromMin, nowMin, today, uid } from '~/utils/dates'
 import type { LotUse, Planned, PlannedItem, Surface, SurfaceMap, TreatmentRecord, VisitItem } from '~/utils/types'
-import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize, findTeeth, cardinalTooth, cardPos, numVal, ordinalOf, mirrorTooth } from '~/utils/parser'
+import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize, findTeeth, cardinalTooth, cardPos, numVal, ordinalOf, mirrorTooth, isTempFill } from '~/utils/parser'
 import { insertLines, negItemsExpand } from '~/utils/v219b'
 import { plainAiItems } from '~/utils/v220'
 import { screenAiOps } from '~/utils/v223'
@@ -1768,12 +1768,17 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const sCand = ol.length ? [...oNear, ...sCand1].filter(n => !oOf.has(n)) : sCand1
       const oSug = ol.length && oMir.length === 1 && !oOf.has(oMir[0]!) && (!scope || sCand.includes(oMir[0]!)) ? String(oMir[0]) : undefined
       const oHeard = ol.length ? rawClauses.value.find(c => OTHER_SIDE_RE.test(norm(c))) : undefined
+      // B-173: a fog nélküli ideiglenes tömés több fogú kezelésben – a válaszgombok a kezelés fogai; életszerűségi szűkítés: a végleges tömést kapott
+      // fogra nem életszerű, így ha egyetlen fog marad, az előre kijelölt (kérdés marad, magától nem kerül be)
+      const tf = un.length > 0 && un.every(id => isTempFill(db.value.types.find(v => v.id === id))), tfAll = tf ? [...new Set(doneAll.value.map(i => i.tooth).filter((n): n is number => !!n))] : []
+      const tfOk = tfAll.filter(n => !doneAll.value.some(i => i.tooth === n && db.value.types.find(v => v.id === i.typeId)?.statusAfter === 'tomott'))
+      const tfSug = tf && tfAll.length > 1 && tfOk.length === 1 && !oSug ? String(tfOk[0]) : undefined
       // az egymás után, fog nélkül mondott műveletek egy kérdés („Gyökérkezelés, gyógyszeres betét – melyik fog?”)
       // v2.30 1. pont (B-169): a gyors gombok és a „Fog…” legördülő a kezeléshez illő fogakat kínálja (tejfog-kezelésnél a tejfogakat), a páciens kora szerinti
       // életszerűségi jelzés a kérdésnél szól; a választás megmarad, magától semmi nem kerül be (válasz nélkül „Tisztázandó”)
       const pt = db.value.patients.find(v => v.id === x.patientId), age = pt?.birth ? ageOn(pt.birth, x.date) : null
       const warn = scopeAgeWarn(scope, age, db.value.settings.primaryAgeLimit ?? 14)
-      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: (wHeard.length ? `hallott: ${wHeard.join(', ')} – ` : '') + (oHeard ? `${oHeard}${oOf.size ? ` (${[...oOf].join(', ')} túloldala)` : ''}` : [...new Set(un.map(heardType))].join(' … ')), choices: toothCh(scope === 'wisdom' ? [18, 28, 38, 48] : sCand), ...(scope && wHint.length === 1 ? { suggested: String(wHint[0]) } : oSug ? { suggested: oSug } : {}), pick: 'tooth',
+      out.push({ key: 'fog?:' + un.join('+'), group: 'fog', title: `${un.map(tnm).join(', ')} – melyik fog?`, heard: (wHeard.length ? `hallott: ${wHeard.join(', ')} – ` : '') + (oHeard ? `${oHeard}${oOf.size ? ` (${[...oOf].join(', ')} túloldala)` : ''}` : [...new Set(un.map(heardType))].join(' … ')), choices: toothCh(scope === 'wisdom' ? [18, 28, 38, 48] : tfAll.length > 1 ? [...tfOk, ...tfAll, ...sCand] : sCand), ...(scope && wHint.length === 1 ? { suggested: String(wHint[0]) } : oSug ? { suggested: oSug } : tfSug ? { suggested: tfSug } : {}), pick: 'tooth',
         ...(scope ? { teeth: scopeTeeth(scope) } : {}), ...(warn ? { warn } : {}), hold: { typeIds: un, surfaces: surf(null), pairs: un.map(id => pairKey(null, id)) },
         run: c => { posFlags.value.forEach(f => { x.resolved[f.key] = c }); setT(un, Number(c)) } })
     }
