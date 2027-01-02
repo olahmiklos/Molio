@@ -13,7 +13,7 @@ import { fittingTooth, fitsToothScope, toothScopeOf } from './toothScope'
 import { compositeShade, futureTokens, rewriteContext, rewriteV220, SHADE_TOK, shadeOfTok } from './v220'
 import { bridgeKin, bridgeSpan, fillName, isSurgical, sutureIn, sutureItem, sutureType, tempCrownType, existingSuture } from './v222'
 import { bridgeAbutments, futureLead, longTempCrown, PREP_TOK, TEMP_BRIDGE_TOK } from './v223'
-import { NEG_STOP, NEG_TOK, OLD_FILL_MARK, PERFECT_TOK, rewriteAllWisdom, rewritePerfect, rewriteRemoval, rewriteRootSteps, rootStepsOf } from './v219b'
+import { NEG_STOP, NEG_TOK, OLD_FILL_MARK, PERFECT_TOK, rewriteAllWisdom, rewritePerfect, rewriteRemoval, rewriteRootSteps, isRootSentence, rootStepsOf, rootTempClose } from './v219b'
 
 export const NUMW: Record<string, number> = {
   egy: 1, egyet: 1, ket: 2, ketto: 2, kettot: 2, harom: 3, harmat: 3, negy: 4, negyet: 4, ot: 5, otot: 5, hat: 6, hatot: 6, het: 7, hetet: 7,
@@ -1334,17 +1334,37 @@ export function removalNotes(text: string, st: ParseCtx): string[] {
   })
   return out
 }
-/** 7. pont 2.: a gyökérkezelés kimondott lépései fogonként (legalább két lépésnél) – a tétel részlete és összefoglaló-sor */
+/** 7. pont 2.: a gyökérkezelés kimondott lépései fogonként (legalább két lépésnél; B-175: az ideiglenes zárás egymagában is, díj nélküli jelölésként) – a tétel részlete és összefoglaló-sor */
 export function rootStepLines(text: string, st: ParseCtx): { tooth: number | null; steps: string[]; text: string }[] {
   const out: { tooth: number | null; steps: string[]; text: string }[] = []
+  let root = false, rootTeeth: number[] = []
+  const add = (tooth: number | null, steps: string[]) => {
+    const prev = out.find(o => o.tooth === tooth)
+    if (prev) steps.forEach(x => { if (!prev.steps.includes(x)) prev.steps.push(x) })
+    else out.push({ tooth, steps: [...steps], text: '' })
+    const o = prev || out[out.length - 1]!
+    o.text = `${tooth ? tooth + ': ' : ''}gyökérkezelés lépései: ${o.steps.join(', ')}.`
+  }
   String(text || '').split(/(?<=[.!?;])\s+|\n+/).forEach(sen => {
     const n = norm(sen), steps = rootStepsOf(n)
-    if (steps.length < 2) return
-    const teeth = findTeeth(tokenize(sen), { ctx: st }).map(m => m.n)
-    const tooth = teeth.length ? teeth[teeth.length - 1]! : null
-    const prev = out.find(o => o.tooth === tooth)
-    if (prev) { steps.forEach(x => { if (!prev.steps.includes(x)) prev.steps.push(x) }); prev.text = `${tooth ? tooth + ': ' : ''}gyökérkezelés lépései: ${prev.steps.join(', ')}.`; return }
-    out.push({ tooth, steps, text: `${tooth ? tooth + ': ' : ''}gyökérkezelés lépései: ${steps.join(', ')}.` })
+    root = isRootSentence(n, root)
+    if (!root) return
+    const teethOf = (x: string) => findTeeth(tokenize(x), { ctx: st }).map(m => m.n)
+    // a gyökérkezelt fogak: a gyökérkezelést kimondó mondatrész fogai (a többi tétel fogára a jelölés nem kerül át)
+    const clauses = sen.split(/[,:]/)
+    const named = clauses.flatMap((c, i) => {
+      if (!/gyoker|csatorn|trepan/.test(norm(c))) return []
+      for (let k = i; k >= 0; k--) { const m = teethOf(clauses[k]!); if (m.length) return m }
+      return teethOf(c)
+    })
+    if (named.length) rootTeeth = [...new Set(named)]
+    const teeth = teethOf(sen)
+    if (steps.length >= 2) { add(teeth.length ? teeth[teeth.length - 1]! : null, steps); return }
+    // B-175: az egylépéses gyökérkezelés ideiglenes zárása; más fogra kimondott zárás nem kerül a gyökérkezelt fogra
+    if (!rootTempClose(n)) return
+    const own = clauses.filter(c => rootTempClose(norm(c))).flatMap(teethOf)
+    if (own.length && rootTeeth.length && !own.some(x => rootTeeth.includes(x))) return
+    ;(rootTeeth.length ? rootTeeth : [null]).forEach(tooth => add(tooth, ['ideiglenes zárás']))
   })
   return out
 }

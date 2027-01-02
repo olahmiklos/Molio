@@ -7,7 +7,7 @@ import { useSuggestionStore } from './suggestion'
 import { addDays, fmtDate, fromMin, nowMin, today, uid } from '~/utils/dates'
 import type { LotUse, Planned, PlannedItem, Surface, SurfaceMap, TreatmentRecord, VisitItem } from '~/utils/types'
 import { analyze, analyzeItems, anyKw, analyzeStatus, fillNotes, inferredPairs, negatedFacts, rootStepLines, type ItemParse, type NegFacts, type NegPair, type ParseResult, type StatusParse, tokenize, findTeeth, cardinalTooth, cardPos, numVal, ordinalOf, mirrorTooth, isTempFill } from '~/utils/parser'
-import { insertLines, negItemsExpand } from '~/utils/v219b'
+import { closeOnly, insertLines, negItemsExpand } from '~/utils/v219b'
 import { plainAiItems } from '~/utils/v220'
 import { screenAiOps } from '~/utils/v223'
 import { aiDiff, allowedTeeth, nextStepFrom, pairLabels, recordedMat, saidMaterials, screenAiTeeth, toothHints, toothShades } from '~/utils/v221'
@@ -1905,10 +1905,13 @@ export const useTreatmentStore = defineStore('treatment', () => {
       const hit = cl.some(c => clauseInfo(c).types.some(id => wiseDone.has(id)))
       cl.forEach(() => { if (hit) wiseSent.add(ci); ci++ })
     })
+    // B-175: a külön mondott ideiglenes zárás a gyökérkezelés díj nélküli lépéseként látszik – nem „nem értett” rész
+    const closeNoted = rootStepLines(parseText.value, db.value).some(r => r.steps.includes('ideiglenes zárás'))
     rawClauses.value.forEach((c0, idx) => {
       // B-154: a felismert BNO-diagnózis nem „nem értett” rész
       const c = maskBno(c0).trim(); if (!c) return
       const n = norm(c)
+      if (closeNoted && closeOnly(n)) return
       // B-161: a javító szó („bocs”, „nem, bocs”, „javítom”) és a paro-mérés mondatrésze nem „nem értett” rész
       if (CORR_RE.test(n.replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()) || perioSents.some(v => v.includes(n))) return
       // B-161: a fogállapot-mondat („37 szuvas”, „18 hiányzik”) a fogállapot-változások közé kerül – nem „nem értett” rész
