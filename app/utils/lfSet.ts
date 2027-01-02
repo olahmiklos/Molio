@@ -497,9 +497,9 @@ function nextMatLine(t: string, st: { items: Item[]; types: TreatmentType[] }): 
   return l.length ? [{ id: 'nxt:mat', section: 'Terv / következő teendő', text: `Anyag a következő alkalomra: ${l.map(id => st.items.find(i => i.id === id)!.name.split(' (')[0]!.split(',')[0]!).join(', ')}.`, ai: false }] : []
 }
 /** v2.19b: az összefoglaló kiegészítő sorai a kezelési szövegből */
-export function v219bLines(t: string, st: { items: Item[]; types: TreatmentType[] }, c: { items: Item[]; types: TreatmentType[] }, done: { tooth: number | null; typeId: string }[]): SummaryLine[] {
+export function v219bLines(t: string, st: { items: Item[]; types: TreatmentType[] }, c: { items: Item[]; types: TreatmentType[] }, done: { tooth: number | null; typeId: string }[], tempFree?: number[]): SummaryLine[] {
   return [
-    ...rootStepLines(t, st).map((r, k) => ({ id: 'gyl:' + k, section: 'Elvégzett kezelés', text: r.text, ai: false })),
+    ...rootStepLines(t, st, tempFree).map((r, k) => ({ id: 'gyl:' + k, section: 'Elvégzett kezelés', text: r.text, ai: false })),
     ...removalNotes(t, st).map((x, k) => ({ id: 'rm:' + k, section: 'Megjegyzés', text: x, ai: false })),
     ...nextMatLine(t, st),
     ...negNotes(negatedFacts(t, st), c.types, c.items, done).map((x, k) => ({ id: 'neg:' + k, section: 'Megjegyzés', text: x, ai: false })),

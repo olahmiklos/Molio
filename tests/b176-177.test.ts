@@ -1,3 +1,4 @@
+// B-176: gyökérkezelt fogon a fogszámmal mondott ideiglenes zárás / tömés díj nélküli lépés.
 // B-177 (hibajavítási gyorsút): a meglévő ideiglenes zárás / tömés eltávolítása, megbontása, kiesése, tagadása nem ad díjas Ideiglenes tömés tételt.
 import { describe, expect, it } from 'vitest'
 import * as vue from 'vue'
@@ -54,5 +55,44 @@ describe('B-177: eltávolított / megbontott / kiesett ideiglenes zárás – ni
     const r = run(text)
     expect(r.items).toEqual(['36:ideigtomes'])
     expect(r.fee).toBeGreaterThan(0)
+  })
+})
+
+describe('B-176: ideiglenes zárás / tömés a gyökérkezelt fogon – díj nélkül', () => {
+  const rootFee = () => run('36 gyökérkezelés.').fee
+  it.each([
+    'Gyökérkezelés a 36-oson. A 36-oson ideiglenes zárás.',
+    'A 36-oson ideiglenes zárás. Gyökérkezelés a 36-oson.',
+    'Gyökérkezelés a 36-oson, a 36-osra ideiglenes tömés.',
+    'A 36-oson ideiglenes tömés. A 36-oson gyökérkezelés.',
+  ])('„%s” → csak gyökérkezelés, lépés és anyag', text => {
+    const fee = rootFee(), r = run(text)
+    expect(r.items).toEqual(['36:gyoker'])
+    expect(r.fee).toBe(fee)
+    expect(r.notes['36:gyoker']).toContain('ideiglenes zárás')
+    expect(r.lines).toContain('36: gyökérkezelés lépései: ideiglenes zárás.')
+    expect(r.mats).toContain('Ideiglenes tömőanyag 1 adag')
+    expect(r.nu).toEqual([])
+  })
+  it('trepanálás mellett is', () => {
+    const r = run('Trepanálás a 36-oson. A 36-oson ideiglenes zárás.')
+    expect(r.items).toEqual(['36:gy01'])
+    expect(r.notes['36:gy01']).toContain('ideiglenes zárás')
+  })
+  it.each([
+    'Gyökérkezelés a 36-oson. A 24-esen ideiglenes zárás.',
+    '36 gyökérkezelés. A 24-esen ideiglenes tömés.',
+  ])('más fogon díjas marad: „%s”', text => {
+    const r = run(text)
+    expect(r.items).toEqual(['24:ideigtomes', '36:gyoker'])
+    expect(r.fee).toBe(rootFee() + run('A 24-esen ideiglenes zárás.').fee)
+    expect(r.lines.some(l => l.startsWith('24: gyökérkezelés'))).toBe(false)
+  })
+  it('két fogra mondva csak a gyökérkezelt fogon díjmentes', () => {
+    expect(run('A 36-oson és a 24-esen ideiglenes zárás. Gyökérkezelés a 36-oson.').items).toEqual(['24:ideigtomes', '36:gyoker'])
+  })
+  // fogszám nélkül mondott „ideiglenes tömés”: a korábbi díjszabás változatlan (külön döntés)
+  it('fogszám nélkül mondva a korábbi viselkedés marad', () => {
+    expect(run('A 46-os gyökérkezelés meg ideiglenes tömés.').items).toEqual(['46:gyoker', '46:ideigtomes'])
   })
 })

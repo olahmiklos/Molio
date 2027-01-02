@@ -568,6 +568,8 @@ export const useTreatmentStore = defineStore('treatment', () => {
     { const before = itemParse.value.done.some(d => d.typeId === 'huzas'); itemParse.value.done = dedupeExtraction(itemParse.value.done)
       if (before && !itemParse.value.done.some(d => d.typeId === 'huzas')) { parsed.value.types = parsed.value.types.filter(t => t !== 'huzas'); itemParse.value.doneTypes = itemParse.value.doneTypes.filter(t => t !== 'huzas') } }
     if (itemParse.value.absorbed) parsed.value.types = parsed.value.types.filter(t => !itemParse.value.absorbed!.includes(t))
+    // B-176: a díj nélküli ideiglenes zárás anyaga látszik (a tétel csomagja nélkül is) – fogankénti egy adag
+    if (itemParse.value.tempFree && parsed.value.qty.ideig === undefined && db.value.items.some(i => i.id === 'ideig')) parsed.value.qty.ideig = itemParse.value.tempFree.length + itemParse.value.done.filter(p => isTempFill(db.value.types.find(t => t.id === p.typeId))).length
     // v2.19b (gyűjtő v2.19 3. pont): a tagadott műveletek / anyagok; 6. pont 6., 8. pont 2.: a „tömés” szó nélkül / befejezett alakból következtetett tételek
     negated.value = negatedFacts(ptext, db.value)
     inferred.value = inferredPairs(ptext, db.value)
@@ -837,7 +839,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
   const canals = computed<Record<number, string[]>>(() => { const t = s.value?.text || ''; return /gy[oö]k|csatorn/i.test(t) ? Object.fromEntries(Object.entries(detailFacts(t, teethOfS).byTooth).filter(([, v]) => v.csatornak?.length).map(([n, v]) => [n, v.csatornak!])) : {} })
   const rootNotes = computed<Record<string, string>>(() => {
     const out: Record<string, string> = {}
-    const steps = rootStepLines(parseText.value, db.value)
+    const steps = rootStepLines(parseText.value, db.value, itemParse.value.tempFree)
     // v2.25 (B-144): a felsorolt gyökerek / csatornák a gyökérkezelés részleteként, nem felszínként
     itemParse.value.done.forEach(p => { const c = p.tooth ? canals.value[p.tooth] : undefined; if (c?.length && p.typeId === 'gyoker') out[`${p.tooth}:${p.typeId}`] = `csatornák: ${c.join(', ')}` })
     if (!steps.length) return out
@@ -1347,7 +1349,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
       next: [...suggestList.value.map(g => `${isNextStep(g) ? 'Következő teendő' : 'Javasolt'}: ${g.tooth ? toothLabel(g.tooth) + ' – ' : ''}${tn(g.typeId)}${g.due ? ' (' + fmtDate(g.due) + '-ig)' : ''}${g.book ? `, időpont: ${fmtDate(g.book.date)} ${g.book.time}` : ''}.`), ...Object.entries(x.notDone).map(([k, n]) => { const [t, id] = k.split(':'); return `Nem történt meg: ${Number(t) ? toothLabel(t) + ' – ' : ''}${tn(id!)}${n ? ' – ' + n : ''}.` })],
     }, sumDevs.value, [...freeLines.value, ...eventExtra.value])
     // v2.19b (gyűjtő v2.19 3. pont 9., 4. pont 3., 7. pont 2.): a tagadott (csomag szerint várt) lépés, a régi tömés eltávolítása, a gyökérkezelés lépései
-    const lines = insertLines(lines0, v219bLines(parseText.value, db.value, db.value, doneItems.value.map(i => ({ tooth: i.tooth, typeId: i.typeId }))))
+    const lines = insertLines(lines0, v219bLines(parseText.value, db.value, db.value, doneItems.value.map(i => ({ tooth: i.tooth, typeId: i.typeId })), itemParse.value.tempFree))
     // v2.11c 13. pont 3.: a pontosítás által módosult sor jelölve (✦) marad átnézésre
     const cl = corrs.value.length ? [...corrs.value, ...keptCorr.value.list] : keptCorr.value.list
     const unitOf = (id: string) => db.value.items.find(i => i.id === id)?.unit || ''
@@ -1906,7 +1908,7 @@ export const useTreatmentStore = defineStore('treatment', () => {
       cl.forEach(() => { if (hit) wiseSent.add(ci); ci++ })
     })
     // B-175: a külön mondott ideiglenes zárás a gyökérkezelés díj nélküli lépéseként látszik – nem „nem értett” rész
-    const closeNoted = rootStepLines(parseText.value, db.value).some(r => r.steps.includes('ideiglenes zárás'))
+    const closeNoted = rootStepLines(parseText.value, db.value, itemParse.value.tempFree).some(r => r.steps.includes('ideiglenes zárás'))
     rawClauses.value.forEach((c0, idx) => {
       // B-154: a felismert BNO-diagnózis nem „nem értett” rész
       const c = maskBno(c0).trim(); if (!c) return

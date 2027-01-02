@@ -192,4 +192,7 @@ export const GEN_NF: [string, { fogszám?: string[]; elvégzett?: string[]; java
   ['{36-os fog, az ideiglenes zárást eltávolítottam.|36-os fog, kivettem az ideiglenes tömést.|A 36-oson eltávolítottam az ideiglenes zárást.}', { fogszám: ['36'], elvégzett: [] }],
   ['{A 36-oson megbontottam az ideiglenes zárást.|36-os, az ideiglenes tömést megbontottam.|Megbontottam az ideiglenes tömést a 36-oson.}', { fogszám: ['36'], elvégzett: [] }],
   ['{A 36-oson kiesett az ideiglenes tömés.|Kiesett az ideiglenes zárás a 36-osból.|A 36-oson nem zártam le ideiglenesen.}', { fogszám: ['36'], elvégzett: [] }],
+  // B-176: a gyökérkezelt fogra fogszámmal, külön (akár előbb) mondott ideiglenes zárás / tömés díj nélkül; más fogon díjas marad
+  ['{Gyökérkezelés a 36-oson. A 36-oson ideiglenes zárás.|A 36-oson ideiglenes zárás. Gyökérkezelés a 36-oson.|Gyökérkezelés a 36-oson, a 36-osra ideiglenes tömés.}', { fogszám: ['36'], elvégzett: ['36:gyoker'], anyag: ['ideig'] }],
+  ['{Gyökérkezelés a 36-oson. A 24-esen ideiglenes zárás.|A 24-esen ideiglenes zárás. Gyökérkezelés a 36-oson.|36 gyökérkezelés. A 24-esen ideiglenes tömés.}', { fogszám: ['36', '24'], elvégzett: ['36:gyoker', '24:ideigtomes'] }],
 ]

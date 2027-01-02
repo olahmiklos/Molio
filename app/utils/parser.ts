@@ -850,6 +850,8 @@ export interface ItemParse {
   conflicts: SideConflict[]
   /** v2.22 4. pont 5.: a fogelőkészítésben már benne lévő, ezért külön tételt nem képző típusok */
   absorbed?: string[]
+  /** B-176: a gyökérkezelt fogak, amelyeken az ideiglenes zárás / tömés díj nélküli lépés (külön tétel nincs) */
+  tempFree?: number[]
 }
 /** a fog említése a javaslat jelzőszavával: „tömés szükséges”, „javasolt”, „kell”, „indokolt”, „érdemes” */
 const SUGGEST_CUES = ['szukseges', 'szukseg', 'javasol', 'javasl', 'kell', 'indokol', 'ajanl', 'erdemes', 'tervez', 'esedekes']
@@ -1263,7 +1265,29 @@ export function analyzeItems(text: string, st: ParseCtx, opts: { dentition?: Den
     delete p.range; delete p.listed; delete p.pontic
     if (hint !== undefined) p.hint = hint
   }
-  return { done, suggested, suggestOnlyTeeth, doneTypes: [...doneTypes], conflicts, ...(absorbed.length ? { absorbed } : {}) }
+  const free = freeTempFill({ done, doneTypes: [...doneTypes], absorbed }, st.types, namedTempTeeth(text, st), opts.planned)
+  return { suggested, suggestOnlyTeeth, conflicts, ...free }
+}
+/** B-176: a fogszámmal az ideiglenes zárásra / tömésre mondott fogak (a gyökérkezelést is kimondó mondatrész fogszáma a gyökérkezelésé) */
+function namedTempTeeth(text: string, st: ParseCtx): number[] {
+  return String(text || '').split(/[.!?;,\n]+/).flatMap(c => {
+    const n = norm(c)
+    if (!/ideiglenes(en)?\s+(le\s+)?((lett|van)\s+)?(le)?(zar|tom)|(le)?zar[a-z]*(\s+le)?\s+ideiglenesen/.test(n) || /gyoker|csatorn|trepan|betet|kalcium/.test(n)) return []
+    return findTeeth(tokenize(c), { ctx: st }).map(m => m.n)
+  })
+}
+/** B-176 (v2.19 7. pont): az ugyanabban a kezelésben gyökérkezelt fogra fogszámmal mondott ideiglenes zárás / tömés nem külön díjas tétel – a mondatok
+ * sorrendjétől függetlenül. Az előjegyzett (tervezett) ideiglenes tömés tétel marad. */
+function freeTempFill(p: { done: ItemPair[]; doneTypes: string[]; absorbed?: string[] }, types: TreatmentType[], named: number[], planned?: string[]): { done: ItemPair[]; doneTypes: string[]; absorbed?: string[]; tempFree?: number[] } {
+  const typeOf = (id: string) => types.find(t => t.id === id)
+  // gyökérkezelés, trepanálás és a gyökérkezelés lépései (a GY05 csapberagasztás nem az)
+  const isRoot = (id: string) => { const t = typeOf(id); return id === 'gyoker' || (!!t && t.group === 'GY' && t.code !== 'GY05') }
+  const roots = new Set(p.done.filter(d => d.tooth !== null && isRoot(d.typeId)).map(d => d.tooth))
+  const gone = p.done.filter(d => d.tooth !== null && roots.has(d.tooth) && named.includes(d.tooth) && isTempFill(typeOf(d.typeId)) && !planned?.includes(d.typeId))
+  if (!gone.length) return p
+  const done = p.done.filter(d => !gone.includes(d))
+  const dropped = [...new Set(gone.map(d => d.typeId))].filter(id => !done.some(d => d.typeId === id))
+  return { done, doneTypes: p.doneTypes.filter(id => !dropped.includes(id)), absorbed: [...(p.absorbed || []), ...dropped], tempFree: [...new Set(gone.map(d => d.tooth!))] }
 }
 
 /* =====================================================================
@@ -1335,7 +1359,7 @@ export function removalNotes(text: string, st: ParseCtx): string[] {
   return out
 }
 /** 7. pont 2.: a gyökérkezelés kimondott lépései fogonként (legalább két lépésnél; B-175: az ideiglenes zárás egymagában is, díj nélküli jelölésként) – a tétel részlete és összefoglaló-sor */
-export function rootStepLines(text: string, st: ParseCtx): { tooth: number | null; steps: string[]; text: string }[] {
+export function rootStepLines(text: string, st: ParseCtx, tempFree?: number[]): { tooth: number | null; steps: string[]; text: string }[] {
   const out: { tooth: number | null; steps: string[]; text: string }[] = []
   let root = false, rootTeeth: number[] = []
   const add = (tooth: number | null, steps: string[]) => {
@@ -1366,6 +1390,8 @@ export function rootStepLines(text: string, st: ParseCtx): { tooth: number | nul
     if (own.length && rootTeeth.length && !own.some(x => rootTeeth.includes(x))) return
     ;(rootTeeth.length ? rootTeeth : [null]).forEach(tooth => add(tooth, ['ideiglenes zárás']))
   })
+  // B-176: a gyökérkezelt fogra külön (fogszámmal, akár másik mondatban vagy előbb) mondott ideiglenes zárás / tömés is lépésként látszik
+  ;(tempFree ?? (/ideiglenes/.test(norm(text)) ? analyzeItems(text, st).tempFree : undefined) ?? []).forEach(tooth => add(tooth, ['ideiglenes zárás']))
   return out
 }
 /** v2.22 (B-116): a törzsadatban alapból nem szereplő, kimondott tömőanyag a tömés fogához – „amalgám” (a tétel megjegyzése és az összefoglaló sora) */

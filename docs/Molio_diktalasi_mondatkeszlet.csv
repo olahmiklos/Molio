@@ -1101,3 +1101,9 @@ gen-nf-29-s3;NF-29;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Megbont
 gen-nf-30-s1;NF-30;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;A 36-oson kiesett az ideiglenes tömés.;36;;;;;;;;;
 gen-nf-30-s2;NF-30;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Kiesett az ideiglenes zárás a 36-osból.;36;;;;;;;;;
 gen-nf-30-s3;NF-30;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;A 36-oson nem zártam le ideiglenesen.;36;;;;;;;;;
+gen-nf-31-s1;NF-31;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Gyökérkezelés a 36-oson. A 36-oson ideiglenes zárás.;36;;36:gyoker;;ideig;;;;;
+gen-nf-31-s2;NF-31;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;A 36-oson ideiglenes zárás. Gyökérkezelés a 36-oson.;36;;36:gyoker;;ideig;;;;;
+gen-nf-31-s3;NF-31;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Gyökérkezelés a 36-oson, a 36-osra ideiglenes tömés.;36;;36:gyoker;;ideig;;;;;
+gen-nf-32-s1;NF-32;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Gyökérkezelés a 36-oson. A 24-esen ideiglenes zárás.;36 24;;36:gyoker 24:ideigtomes;;;;;;;
+gen-nf-32-s2;NF-32;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;A 24-esen ideiglenes zárás. Gyökérkezelés a 36-oson.;36 24;;36:gyoker 24:ideigtomes;;;;;;;
+gen-nf-32-s3;NF-32;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;36 gyökérkezelés. A 24-esen ideiglenes tömés.;36 24;;36:gyoker 24:ideigtomes;;;;;;;
