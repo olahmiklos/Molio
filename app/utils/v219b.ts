@@ -79,10 +79,27 @@ export function rootStepsOf(n: string): string[] {
   ROOT_STEPS.forEach(([re, name]) => { const m = new RegExp(re.source, 'g'); let x: RegExpExecArray | null; while ((x = m.exec(n))) { if (!hits.some(h => h.name === name)) hits.push({ at: x.index, name }) } })
   return hits.sort((a, b) => a.at - b.at).map(h => h.name)
 }
+/* B-175: az „ideiglenes lezárás / zárás”, „ideiglenesen lezártam / lezárva” kimondott alakjai = ideiglenes tömés (TO03 tétel) */
+const TEMP_CLOSE = /(?<![a-z])(?:ideiglenes(?:en)?\s+(?:le\s+)?(?:(?:lett|van)\s+)?(?:le)?zar(?:as[a-z]*|t[a-z]*|va|om|juk|tunk)?(?:\s+le)?|(?:le)?zar(?:tam|tuk|ta|va|t)(?:\s+le)?\s+ideiglenesen)(?![a-z])/g
+/** a gyógyszeres betét (GY04 „ideiglenes gyökértömés”) maga az ideiglenes zárás: mellette nincs külön díjas tétel (v2.19 7. pont, LF-068) */
+const MED_INSERT = /kalcium|calxyl|gyogyszeres\s+betet/
+/** a meglévő zárás eltávolítása, megbontása, elvesztése – nem ma készült tétel */
+const CLOSE_GONE = /eltavolit|kivett|kivesz|kiszed|leszed|levett|felbont|megbont|felnyit|kinyit|megnyit|kifur|kiesett|elveszett|erkezett/
+function rewriteTempClose(t: string): string {
+  let medBefore = false
+  return t.split(/(?<=[.!?;\n])/).map(s => {
+    // a külön mondatban, önmagában mondott zárás az előző mondat betétjéhez tartozik
+    const med = MED_INSERT.test(s) || (medBefore && !s.replace(TEMP_CLOSE, '').replace(/(?<![a-z])(es|majd|utana|vegul)(?![a-z])|[^a-z0-9]/g, ''))
+    medBefore = MED_INSERT.test(s)
+    const root = /gyoker|csatorn|trepan|kalcium|betet/.test(s)
+    // betét / eltávolítás mellett a korábbi működés: a gyökérkezelés mondatában csak ideiglenes tömőanyag-felhasználás
+    const matOnly = (c: string) => (root || med ? c.replace(/(?<![a-z])ideiglenes(en)?\s+(le)?zar[a-z]*/g, 'ideiglenes') : c)
+    return s.split(/([,:])/).map(c => (med || CLOSE_GONE.test(c) ? matOnly(c) : c.replace(TEMP_CLOSE, 'ideiglenes tomes'))).join('')
+  }).join('')
+}
 /** a lépések szavainak átírása az értelmező kulcsszavaira: trepanálás → első ülés (GY01, „csatornafeltárás”); tágítás → gyökérkezelés; „kontroll röntgen” → röntgen */
 export function rewriteRootSteps(t: string): string {
-  // „ideiglenes zárás” a gyökérkezelés mellett csak ideiglenes tömőanyag-felhasználás (külön díjas tétel nélkül)
-  t = t.split(/(?<=[.!?;\n])/).map(s => (/gyoker|csatorn|trepan|kalcium|betet/.test(s) ? s.replace(/(?<![a-z])ideiglenes(en)?\s+(le)?zar[a-z]*/g, 'ideiglenes') : s)).join('')
+  t = rewriteTempClose(t)
   return t
     .replace(/(?<![a-z])(trepanal[a-z]*|trepanaci[a-z]*)(?![a-z])/g, 'csatornafeltaras')
     .replace(/(?<![a-z])(csatornatagit[a-z]*|gepi\s+tagit[a-z]*)(?![a-z])/g, 'gyokerkezeles')

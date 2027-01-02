@@ -184,4 +184,8 @@ export const GEN_NF: [string, { fogszám?: string[]; elvégzett?: string[]; java
   // B-173: a fog nélküli ideiglenes tömés több fogú kezelésben – kérdés; egyetlen fognál (ellenőrző) a fogon marad
   ['{36 gyökérkezelés, 24 tömés. Ideiglenes tömés.|A 36-oson gyökérkezelés, a 24-esen kompozit tömés, ideiglenes tömés.|Gyökérkezelés a 36-oson, tömés a 24-esen, ideiglenes tömés.}', { fogszám: ['36', '24'], elvégzett: ['36:gyoker', '24:tomes', 'ideigtomes'] }],
   ['{36 gyökérkezelés, ideiglenes tömés.|A 36-oson gyökérkezelés. Ideiglenes tömés.|Gyökérkezelés a 36-oson, utána ideiglenes tömés.}', { fogszám: ['36'], elvégzett: ['36:gyoker', '36:ideigtomes'] }],
+  // B-175: az ideiglenes lezárás / zárás nem vész el a gyökérkezelés mellett – Ideiglenes tömés tétel
+  ['{46-os gyökérkezelés, végül ideiglenes lezárás.|A 46-oson gyökérkezelést végeztem, a végén ideiglenes zárás került rá.|Gyökérkezelés a 46-oson, utána ideiglenes zárást tettem be.}', { fogszám: ['46'], elvégzett: ['46:gyoker', '46:ideigtomes'] }],
+  ['{A 36-os gyökérkezelése után ideiglenesen lezártuk.|36-os fog, gyökérkezelés, a fogat ideiglenesen lezárva hagytam.|Gyökérkezelést csináltam a 36-oson, aztán lezártam ideiglenesen.}', { fogszám: ['36'], elvégzett: ['36:gyoker', '36:ideigtomes'] }],
+  ['{Trepanálás a 16-oson, ideiglenes lezárás.|A 16-ost trepanáltam, majd ideiglenesen lezártam.|16-os trepanáció, ideiglenes zárással.}', { fogszám: ['16'], elvégzett: ['16:gy01', '16:ideigtomes'] }],
 ]
