@@ -188,4 +188,8 @@ export const GEN_NF: [string, { fogszám?: string[]; elvégzett?: string[]; java
   ['{46-os gyökérkezelés, végül ideiglenes lezárás.|A 46-oson gyökérkezelést végeztem, a végén ideiglenes zárás került rá.|Gyökérkezelés a 46-oson, utána ideiglenes zárást tettem be.}', { fogszám: ['46'], elvégzett: ['46:gyoker'], anyag: ['ideig'] }],
   ['{A 36-os gyökérkezelése után ideiglenesen lezártuk.|36-os fog, gyökérkezelés, a fogat ideiglenesen lezárva hagytam.|Gyökérkezelést csináltam a 36-oson, aztán lezártam ideiglenesen.}', { fogszám: ['36'], elvégzett: ['36:gyoker'], anyag: ['ideig'] }],
   ['{Trepanálás a 16-oson, ideiglenes lezárás.|A 16-ost trepanáltam, majd ideiglenesen lezártam.|16-os trepanáció, ideiglenes zárással.}', { fogszám: ['16'], elvégzett: ['16:gy01'], anyag: ['ideig'] }],
+  // B-177: a meglévő ideiglenes zárás / tömés eltávolítása, megbontása, kiesése nem új ideiglenes tömés – nincs tétel (megjegyzés-sor)
+  ['{36-os fog, az ideiglenes zárást eltávolítottam.|36-os fog, kivettem az ideiglenes tömést.|A 36-oson eltávolítottam az ideiglenes zárást.}', { fogszám: ['36'], elvégzett: [] }],
+  ['{A 36-oson megbontottam az ideiglenes zárást.|36-os, az ideiglenes tömést megbontottam.|Megbontottam az ideiglenes tömést a 36-oson.}', { fogszám: ['36'], elvégzett: [] }],
+  ['{A 36-oson kiesett az ideiglenes tömés.|Kiesett az ideiglenes zárás a 36-osból.|A 36-oson nem zártam le ideiglenesen.}', { fogszám: ['36'], elvégzett: [] }],
 ]

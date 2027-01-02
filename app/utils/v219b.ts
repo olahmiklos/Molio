@@ -54,7 +54,7 @@ export function rewriteRemoval(t: string): string {
   return p.join('')
 }
 /** a régi / ideiglenes tömés eltávolításának jelölői (a tokenizált szövegben) – összefoglaló-megjegyzés, nem tétel */
-export const OLD_FILL_MARK: Record<string, string> = { regitomes: 'régi tömés eltávolítva', regiideiglenes: 'ideiglenes tömés eltávolítva' }
+export const OLD_FILL_MARK: Record<string, string> = { regitomes: 'régi tömés eltávolítva', regiideiglenes: 'ideiglenes tömés eltávolítva', kiesettideiglenes: 'ideiglenes tömés kiesett', bontottideiglenes: 'ideiglenes tömés megbontva' }
 
 /* =====================================================================
  * 7. pont: a gyökérkezelés lépései és a „kontroll röntgen”
@@ -85,6 +85,34 @@ const TEMP_CLOSE = /(?<![a-z])(?:ideiglenes(?:en)?\s+(?:le\s+)?(?:(?:lett|van)\s
 const ROOT_CTX = /gyoker|csatorn|trepan|kalcium|calxyl|gyogyszeres\s+betet|betet/
 /** a meglévő zárás eltávolítása, megbontása, elvesztése – nem ma készült zárás */
 const CLOSE_GONE = /eltavolit|kivett|kivesz|kiszed|leszed|levett|felbont|megbont|felnyit|kinyit|megnyit|kifur|kiesett|elveszett|erkezett/
+/* B-177: a meglévő ideiglenes zárás / tömés eltávolítása, megbontása, kiesése nem ma készült tömés – jelölő (összefoglaló-megjegyzés), nem tétel.
+ * Az ige csak közvetlenül a zárás / tömés mellett számít („a szuvasodást eltávolítottam és ideiglenes zárás” tétel marad). */
+const GONE_NOUN = '(?<![a-z])ideiglenes(?:\\s+(?:le)?zaras[a-z]*|\\s+tomes[a-z]*|en\\s+(?:le)?zart)(?![a-z])'
+const GONE_GAP = '(?:(?:a|az|mar|is|ki|le|korabbi|regi|\\d\\d(?:[\\s-]*[a-z]+)?|fog[a-z]*)\\s+){0,3}'
+const GONE_KIND: [string, string, boolean][] = [
+  // [ige, jelölő, csak tárgyraggal („a zárást / tömést”) – a „megnyitás” a fogra is vonatkozhat]
+  ['(?:eltavolit|kivett|kivesz|kiszed|leszed|levett|levesz|kifur)[a-z]*', 'regiideiglenes', false],
+  ['(?:megbont|felbont)[a-z]*', 'bontottideiglenes', false],
+  ['(?:felnyit|kinyit|megnyit)[a-z]*', 'bontottideiglenes', true],
+  ['(?:kiesett|kiesik|kiesve|kihullott|leesett|lejott|elveszett|elveszitette)[a-z]*', 'kiesettideiglenes', false],
+]
+export function rewriteTempGone(t: string): string {
+  return t.split(/([,.;!?:\n]+)/).map(c => {
+    // pótlás, visszahelyezés: a tömés ma elkészült – a mondatrész változatlan
+    if (!/ideiglenes/.test(c) || /(?<![a-z])(potol|potlas|csere|kicserel|vissza|ujra|ujbol)/.test(c)) return c
+    for (const [verb, mark, acc] of GONE_KIND) {
+      const noun = acc ? `(?=${GONE_NOUN.replace('(?<![a-z])', '')})(?=ideiglenes\\s+[a-z]+t(?![a-z]))${GONE_NOUN}` : GONE_NOUN
+      const after = new RegExp(`${noun}(?=\\s+${GONE_GAP}${verb})`), before = new RegExp(`(?<=(?<![a-z])${verb}\\s+${GONE_GAP})${noun}`)
+      for (const re of [after, before]) if (re.test(c)) return c.replace(re, mark)
+    }
+    return c
+  }).join('')
+}
+/** a mondatrész csak az ideiglenes zárás / tömés eltávolítását mondja (a jelölő-sor látszik, nem „nem értett” rész) */
+export function goneOnly(n: string): boolean {
+  const noun = new RegExp(GONE_NOUN, 'g'), verb = new RegExp(`(?<![a-z])(?:${GONE_KIND.map(k => k[0]).join('|')})(?![a-z])`, 'g')
+  return noun.test(n) && verb.test(n) && !n.replace(noun, ' ').replace(verb, ' ').replace(/(?<![a-z])(a|az|mar|is|ki|le|fog[a-z]*|\d\d(?:[\s-]*[a-z]+)?)(?![a-z])|[^a-z0-9]/g, '')
+}
 /** a mondat csak a zárást mondja (fogszám és új tárgy nélkül) – az előző mondat gyökérkezeléséhez tartozik */
 export const closeOnly = (s: string) => s.search(TEMP_CLOSE) >= 0 && !s.replace(TEMP_CLOSE, '').replace(/(?<![a-z])(es|majd|utana|aztan|vegul|(a\s+)?vegen|(a\s+)?fog(at)?)(?![a-z])|[^a-z0-9]/g, '')
 /** a mondatok a gyökérkezelési környezet jelölésével */
@@ -104,7 +132,7 @@ export function rootTempClose(n: string): boolean {
 export const isRootSentence = (n: string, prevRoot: boolean) => ROOT_CTX.test(n) || (prevRoot && (closeOnly(n) || /^[^a-z0-9]*((a\s+)?vegen\s+|utana\s+|majd\s+)?ideiglenes(\s+zar[a-z]*)?[^a-z0-9]*$/.test(n)))
 /** a lépések szavainak átírása az értelmező kulcsszavaira: trepanálás → első ülés (GY01, „csatornafeltárás”); tágítás → gyökérkezelés; „kontroll röntgen” → röntgen */
 export function rewriteRootSteps(t: string): string {
-  t = rewriteTempClose(t)
+  t = rewriteTempClose(rewriteTempGone(t))
   return t
     .replace(/(?<![a-z])(trepanal[a-z]*|trepanaci[a-z]*)(?![a-z])/g, 'csatornafeltaras')
     .replace(/(?<![a-z])(csatornatagit[a-z]*|gepi\s+tagit[a-z]*)(?![a-z])/g, 'gyokerkezeles')

@@ -1092,3 +1092,12 @@ gen-nf-26-s3;NF-26;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Gyöké
 gen-nf-27-s1;NF-27;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Trepanálás a 16-oson, ideiglenes lezárás.;16;;16:gy01;;ideig;;;;;
 gen-nf-27-s2;NF-27;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;A 16-ost trepanáltam, majd ideiglenesen lezártam.;16;;16:gy01;;ideig;;;;;
 gen-nf-27-s3;NF-27;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;16-os trepanáció, ideiglenes zárással.;16;;16:gy01;;ideig;;;;;
+gen-nf-28-s1;NF-28;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;36-os fog, az ideiglenes zárást eltávolítottam.;36;;;;;;;;;
+gen-nf-28-s2;NF-28;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;36-os fog, kivettem az ideiglenes tömést.;36;;;;;;;;;
+gen-nf-28-s3;NF-28;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;A 36-oson eltávolítottam az ideiglenes zárást.;36;;;;;;;;;
+gen-nf-29-s1;NF-29;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;A 36-oson megbontottam az ideiglenes zárást.;36;;;;;;;;;
+gen-nf-29-s2;NF-29;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;36-os, az ideiglenes tömést megbontottam.;36;;;;;;;;;
+gen-nf-29-s3;NF-29;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Megbontottam az ideiglenes tömést a 36-oson.;36;;;;;;;;;
+gen-nf-30-s1;NF-30;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;A 36-oson kiesett az ideiglenes tömés.;36;;;;;;;;;
+gen-nf-30-s2;NF-30;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;Kiesett az ideiglenes zárás a 36-osból.;36;;;;;;;;;
+gen-nf-30-s3;NF-30;Nem illő fog (v2.29);fejlesztési;sablon;2026-12-26;;A 36-oson nem zártam le ideiglenesen.;36;;;;;;;;;
